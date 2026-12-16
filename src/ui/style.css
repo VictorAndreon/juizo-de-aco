@@ -266,3 +266,16 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 .go.quiet { background: rgba(0,0,0,0.35); border-color: rgba(255,255,255,0.22); box-shadow: none; }
 .go.quiet:hover { background: rgba(60,10,10,0.5); }
 .end.champion h1 { color: #ead3a0; text-shadow: 0 3px 0 #000, 0 0 50px rgba(255,190,90,0.35); }
+
+/* ---------- batalha em times ---------- */
+#teamhud { position: fixed; inset: 0; pointer-events: none; }
+#teamhud.hidden { display: none; }
+#teamhud .tm-score { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; align-items: baseline; gap: 14px;
+  font-family: var(--font); font-size: 17px; letter-spacing: 0.14em; text-transform: uppercase; text-shadow: 0 2px 6px #000; }
+#teamhud .tm-score b { font-size: 30px; font-weight: 700; }
+#teamhud .tm-score i { font-style: normal; color: var(--faint); }
+#teamhud .t0 { color: #d8605a; } #teamhud .t1 { color: #6f93e0; }
+#teamhud .tm-ally { position: absolute; left: -6px; top: -6px; width: 11px; height: 11px; border: 1.5px solid #f0b0a8; background: rgba(150,20,20,0.85);
+  box-shadow: 0 0 6px rgba(0,0,0,0.8); rotate: 45deg; }
+#teamhud .tm-ally.hidden { display: none; }
+#teamhud .tm-watch { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); font-size: 17px; font-style: italic; color: var(--dim); text-shadow: 0 2px 6px #000; }

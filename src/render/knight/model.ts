@@ -13,16 +13,21 @@ export const HERALDRY: [number, number][] = [
   [0x123c50, 0x2c2c2c], [0x6a3418, 0x1e2a1e], [0x2a1e3a, 0x4a3a20], [0x88281c, 0x18181c],
 ];
 
+/** Batalha em times: pano e calças de cada time (vermelho, azul). */
+export const TEAM_COLORS: [number, number][] = [[0x8a1414, 0x2a2420], [0x183a86, 0x2a2a30]];
+
 export interface KnightLook {
   heraldry: number;
+  /** time (-1 = nenhum): troca a heráldica pela cor do time e põe braçadeiras */
+  team: number;
   /** tom de pele */
   skin: number;
   beard: boolean;
 }
 
-export function lookFor(id: number): KnightLook {
+export function lookFor(id: number, team = -1): KnightLook {
   const skins = [0xc08a6a, 0xa87256, 0xd19c7c, 0x8a5a40, 0xb88468];
-  return { heraldry: id % HERALDRY.length, skin: skins[(id * 7) % skins.length], beard: id % 3 !== 1 };
+  return { heraldry: id % HERALDRY.length, team, skin: skins[(id * 7) % skins.length], beard: id % 3 !== 1 };
 }
 
 const STEEL = 0xb8bcc2;
@@ -42,7 +47,7 @@ function twoSided(profile: [number, number][], o: LatheOpts, thick = 0.004): Geo
 
 export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder {
   const mb = new ModelBuilder();
-  const [her, her2] = HERALDRY[look.heraldry];
+  const [her, her2] = look.team >= 0 ? TEAM_COLORS[look.team % TEAM_COLORS.length] : HERALDRY[look.heraldry];
   const has = (piece: string) => Object.values(eq.armor).some((a) => a && a.piece === piece);
   const helmet = eq.armor.helmet?.piece ?? null;
   const chest = eq.armor.chest?.piece ?? null;
@@ -63,7 +68,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   };
 
   // ---------------- base: corpo vestido (gibão acolchoado, calças, botas) ----------------
-  const torsoCloth = chest === 'brigandine' ? her : GAMBESON;
+  const torsoCloth = chest === 'brigandine' || look.team >= 0 ? her : GAMBESON;
   add('cloth', B.Pelvis, lathe([[0.15, -0.17], [0.172, -0.1], [0.178, -0.02], [0.17, 0.06], [0.165, 0.11]], { sz: 0.74, backFlat: 0.1 }), torsoCloth);
   add('cloth', B.Abdomen, lathe([[0.164, -0.05], [0.16, 0.04], [0.165, 0.13], [0.18, 0.22]], { sz: 0.72 }), torsoCloth);
   add('cloth', B.Chest, lathe([[0.176, -0.06], [0.19, 0.02], [0.203, 0.1], [0.2, 0.16], [0.172, 0.215], [0.115, 0.245], [0.07, 0.255]], { sz: 0.68, ridge: 0.06, ridgeSharp: 3, backFlat: 0.12 }), torsoCloth);
@@ -292,6 +297,10 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
     ], STEEL);
   }
   cur = null;
+  if (look.team >= 0) {
+    // braçadeiras do time por cima de qualquer braço (pano, malha ou placa): quem é quem no meio da briga
+    addSide('cloth', B.UpperArmR, B.UpperArmL, () => lathe([[0.088, -0.225], [0.093, -0.212], [0.094, -0.17], [0.089, -0.158]], { segs: 16 }), her);
+  }
   void has;
   return mb;
 }

@@ -43,6 +43,7 @@ import { Match, LOADOUT_INFO, type MatchCfg } from './game/match.ts';
 import { grabPilot } from './game/grabpilot.ts';
 import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newTourney, parseTourney, type TourneyState } from './game/tourney.ts';
 import { TourneyBanner } from './ui/tourneyui.ts';
+import { TeamHud, TEAM_NAMES } from './ui/teamhud.ts';
 
 declare global {
   interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match } }
@@ -51,7 +52,7 @@ window.__juizo = { ready: false, frames: 0, errors: [] };
 window.addEventListener('error', (e) => window.__juizo.errors.push(String(e.message)));
 
 const params = new URLSearchParams(location.search);
-type Scene = 'menu' | 'duel' | 'sandbox' | 'bench' | 'vale' | 'br' | 'lesson';
+type Scene = 'menu' | 'duel' | 'sandbox' | 'bench' | 'vale' | 'br' | 'lesson' | 'team';
 
 /** Roteiro de demonstração (vídeos de verificação): entrada do jogador por tempo. */
 function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
@@ -189,6 +190,18 @@ async function boot() {
   const brhud = new BrHud();
   const lessonHud = new LessonHud();
   const banner = new TourneyBanner();
+  const teamHud = new TeamHud();
+  const headV = new THREE.Vector3();
+  /** tela: cabeça de um cavaleiro (marca dos aliados) */
+  const headOnScreen = (id: number) => {
+    const h = views.kv.bonePos(id, B.Head);
+    if (!h) return null;
+    headV.copy(h); headV.y += 0.32;
+    const dist = headV.distanceTo(gfx.camera.position);
+    headV.project(gfx.camera);
+    if (headV.z > 1 || Math.abs(headV.x) > 1.1 || Math.abs(headV.y) > 1.1) return null;
+    return { x: (headV.x * 0.5 + 0.5) * innerWidth, y: (-headV.y * 0.5 + 0.5) * innerHeight, dist };
+  };
   // torneio: salvo no navegador (continua de onde parou); `inTourney` = a luta atual é do torneio
   const T_KEY = 'juizo.tourney', T_BEST = 'juizo.tourney.best';
   const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -277,7 +290,9 @@ async function boot() {
         applySettings(menu.settings);
         if (navigator.webdriver || params.has('audio')) audio.start();
       } else audio.setWorld(w);
-      if (match.sim.br) { brhud.setWorld(w); brDeadAt = -1; brOverAt = -1; brWatching = false; brFinal = false; }
+      brDeadAt = -1;
+      if (match.sim.br) { brhud.setWorld(w); brOverAt = -1; brWatching = false; brFinal = false; }
+      teamHud.show(match.cfg.mode === 'team');
       cine.active = false; slowT = 0; slowScale = 1; redFlash = 0; punch = 0; glow = 0; endAt = -1; cineEndT = -1; restartAt = -1;
       fxFrozen = false; bolts.length = 0;
       window.__juizo.sim = match.sim;
@@ -329,7 +344,7 @@ async function boot() {
 
   const toMenu = async () => {
     scene = 'menu';
-    inTourney = false; banner.hide();
+    inTourney = false; banner.hide(); teamHud.show(false);
     brhud.show(false);
     paused = false; loop.paused = false; hud.setPaused(false); hud.show(false);
     input.enabled = false; input.clear();
@@ -381,6 +396,21 @@ async function boot() {
     seed++;
     await load(lessonCfg(id));
   };
+  let lastTeam: MatchCfg | null = null;
+  const teamCfg = (s: Settings, sd: number): MatchCfg => {
+    const diff = (params.get('diff') as Difficulty | null) ?? s.difficulty;
+    return { mode: 'team', seed: sd, loadout: params.get('loadout') ?? s.loadout, foe: 'duelist', difficulty: diff in DIFFICULTIES ? diff : 'cavaleiro', ai: 'bot',
+      teamSize: Number(params.get('size') ?? s.teamSize) || 4, allBots: params.has('allbots') };
+  };
+  const startTeam = async (cfg: MatchCfg) => {
+    scene = 'team';
+    menu.show(false); hud.show(true); hud.hideEnd(); hud.setPaused(false); brhud.show(false); banner.hide();
+    paused = false; loop.paused = false;
+    input.enabled = true; input.clear();
+    lockPointer(canvas);
+    lastTeam = cfg; inTourney = false;
+    await load(cfg);
+  };
   const tourneyBout = async () => {
     if (!tourney || tourney.over) { tourney = newTourney(tourney?.loadout ?? menu.settings.loadout); saveTourney(); }
     const c = currentChampion(tourney)!;
@@ -394,6 +424,7 @@ async function boot() {
       if (tourney?.won) void toMenu(); else void tourneyBout();
       return;
     }
+    if (scene === 'team') { seed++; void startTeam({ ...(lastTeam ?? teamCfg(menu.settings, seed)), seed }); return; }
     if (scene === 'br') { seed++; void startBr({ ...(lastBr ?? brCfg(menu.settings, seed)), seed }); return; }
     if (lastDuel) void startDuel({ ...lastDuel, seed: lastDuel.seed + 1 });
   };
@@ -417,6 +448,7 @@ async function boot() {
   };
 
   menu.onDuel = (s) => { seed++; void startDuel(duelCfg(s, seed)); };
+  menu.onTeam = (s) => { seed++; void startTeam(teamCfg(s, seed)); };
   menu.onTourney = (fresh) => {
     if (fresh || !tourney || tourney.over) { tourney = newTourney(menu.settings.loadout); saveTourney(); }
     void tourneyBout();
@@ -437,7 +469,7 @@ async function boot() {
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (locked) { everLocked = true; if (paused) resume(); }
-    else if ((scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson') && everLocked && !shot && !demo) pause();
+    else if ((scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson' || scene === 'team') && everLocked && !shot && !demo) pause();
   });
   window.addEventListener('keydown', (e) => {
     if (scene === 'menu' || shot) return;
@@ -448,7 +480,7 @@ async function boot() {
       else if (e.code === 'Space' && brhud.resultVisible && !match.sim.br?.over) brWatch();
       return;
     }
-    if (scene === 'br' && e.code === 'Space' && (!match.player || match.player.dead) && !paused) match.nextSpectate();
+    if ((scene === 'br' || scene === 'team') && e.code === 'Space' && (!match.player || match.player.dead) && !paused) match.nextSpectate();
     if (e.code === 'Escape') {
       if (!paused) pause();
       else if (!document.pointerLockElement && performance.now() - pausedAt > 350) resume();
@@ -467,13 +499,13 @@ async function boot() {
     if (loading || !match) return;
     const m = match, p = m.player;
     let frame: InputFrame | null = null;
-    if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson') && !m.autopiloted && !p.dead) {
+    if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson' || scene === 'team') && !m.autopiloted && !p.dead) {
       if (input.lockToggle) {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
         else {
           let best = -1, bd = 14;
-          for (const k of m.sim.knights) if (k !== p && !k.dead) { const d = k.distanceTo(p); if (d < bd) { bd = d; best = k.id; } }
+          for (const k of m.sim.knights) if (k !== p && !k.dead && !p.isAlly(k)) { const d = k.distanceTo(p); if (d < bd) { bd = d; best = k.id; } }
           m.lockTarget = best;
         }
       }
@@ -509,7 +541,7 @@ async function boot() {
         }
         continue;
       }
-      if (e.type === 'death' && e.knight === pid && e.cause !== 'execution' && (scene === 'duel' || scene === 'br') && !shot) {
+      if (e.type === 'death' && e.knight === pid && e.cause !== 'execution' && (scene === 'duel' || scene === 'br' || scene === 'team') && !shot) {
         replayDue = t + 1.3; replayDeath = match.simT; replayKiller = e.killer;
       }
       if (watch < -1) continue;
@@ -587,7 +619,7 @@ async function boot() {
     if (!me) return null;
     if (match.lockTarget >= 0 && !match.sim.knights[match.lockTarget].dead) return match.sim.knights[match.lockTarget];
     let best: Knight | null = null, bd = 9;
-    for (const k of match.sim.knights) if (k !== me && !k.dead) { const d = k.distanceTo(me); if (d < bd) { bd = d; best = k; } }
+    for (const k of match.sim.knights) if (k !== me && !k.dead && !me.isAlly(k)) { const d = k.distanceTo(me); if (d < bd) { bd = d; best = k; } }
     return best;
   };
   const focus = new THREE.Vector3(), lockPos = new THREE.Vector3(), mid = new THREE.Vector3();
@@ -657,7 +689,7 @@ async function boot() {
       replay.rt += dt * 0.35;
       for (const k of sim.knights) if (replayBuf.sample(k.id, replay.rt, rpPose)) views.kv.pose(k.id, rpPose);
       if (replay.rt >= replay.to) endReplay();
-    } else if (!fxFrozen && (scene === 'duel' || scene === 'br') && p && !p.dead) {
+    } else if (!fxFrozen && (scene === 'duel' || scene === 'br' || scene === 'team') && p && !p.dead) {
       const tv = m.simT - (1 - alpha) / 60;
       const near: number[] = [];
       for (const k of sim.knights) if (!k.dead && (k === p || k.distanceTo(p) < 25)) near.push(k.id);
@@ -680,8 +712,8 @@ async function boot() {
     if (audio) audio.rain = sw.rain;
 
     // câmera: no BR, morto, segue quem te matou (ou o líder) depois de um instante no seu corpo
-    if (scene === 'br' && p?.dead && brDeadAt < 0) { brDeadAt = t; m.lockTarget = -1; }
-    const camK = scene === 'br' && (!p || (p.dead && t - brDeadAt > 2.5)) && m.spectate >= 0 ? sim.knights[m.spectate] : p;
+    if ((scene === 'br' || scene === 'team') && p?.dead && brDeadAt < 0) { brDeadAt = t; m.lockTarget = -1; }
+    const camK = (scene === 'br' || scene === 'team') && (!p || (p.dead && t - brDeadAt > 2.5)) && m.spectate >= 0 ? sim.knights[m.spectate] : p;
     const wasCine = cine.active;
     if (replay) {
       // de lado da linha entre os dois, girando devagar, em volta do meio deles
@@ -746,7 +778,7 @@ async function boot() {
     if (hud.visible) {
       const ch = m.cfg.champion ? championById(m.cfg.champion) : undefined;
       const diff = m.cfg.mode !== 'duel' ? null : ch ? (ch.boss ? null : championDiff(ch).name) : DIFFICULTIES[m.cfg.difficulty].name;
-      hud.update(dt, camK, scene === 'br' ? brFoe(camK) : m.foe, diff);
+      hud.update(dt, camK, scene === 'br' || scene === 'team' ? brFoe(camK) : m.foe, diff);
       let shown = false;
       if (m.lockTarget >= 0 && !cine.active) {
         const c = views.kv.bonePos(m.lockTarget, B.Chest);
@@ -784,7 +816,7 @@ async function boot() {
     }
     if (m.result && scene === 'duel' && !hud.endVisible && !cine.active && !replay && replayDue < 0 && t - endAt > 2.4 && (cineEndT < 0 || t - cineEndT > 1.2) && !shot) {
       hud.showEnd(m.result, p?.id ?? -1, m.stats, m.result.at);
-      if (tEnd) hud.endTourney(...tEnd);
+      if (tEnd) hud.endTexts(...tEnd);
     }
     if (m.result && scene === 'menu' && t - endAt > 5 && !shot) { seed++; void load(menuCfg(seed)); return; }
     // BR: resultado alguns segundos depois de morrer (dá para continuar assistindo) e de novo no fim
@@ -801,6 +833,17 @@ async function boot() {
       }
     }
     if (shot !== 'torneio') banner.update(dt);
+    if (scene === 'team') teamHud.update(m, camK && camK !== p ? camK.id : -1, headOnScreen);
+    // times: tela de fim depois que um lado acabou (e do replay, se você morreu por último)
+    if (m.result && scene === 'team' && !hud.endVisible && !cine.active && !replay && replayDue < 0 && t - endAt > 2.6 && !shot) {
+      const won = !!p && m.result.team === p.team;
+      hud.showEnd(m.result, p?.id ?? -1, m.stats, m.result.at);
+      const other = m.result.team === 0 ? TEAM_NAMES[1] : TEAM_NAMES[0];
+      hud.endTexts(won ? 'Vitória' : (m.result.team ?? -1) < 0 ? 'Ninguém sai andando' : 'Derrota',
+        (m.result.team ?? -1) < 0 ? '' : `Os ${other.toLowerCase()} caíram todos${won && p?.dead ? ' (você não viu o fim)' : ''}.`, 'Outra batalha', won);
+      input.enabled = false; input.clear();
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
     // treino guiado: painel; concluída, a próxima lição entra sozinha (a última volta ao menu)
     if (m.lesson) {
       const L = m.lesson, i = LESSONS.indexOf(L.def), last = i === LESSONS.length - 1;
@@ -861,6 +904,10 @@ async function boot() {
   } else if (scene === 'br') {
     await startBr(brCfg(menu.settings, seed));
     if (shot) { input.enabled = false; brhud.show(params.get('view') !== 'wall'); hud.show(params.get('view') !== 'wall'); }
+  } else if (scene === 'team') {
+    hud.show(true);
+    await startTeam(teamCfg(menu.settings, seed));
+    if (shot) input.enabled = false;
   } else if (scene === 'lesson') {
     hud.show(true);
     await load(lessonCfg(params.get('lesson') ?? LESSONS[0].id));
@@ -960,6 +1007,22 @@ async function boot() {
     }
     fxFrozen = true;
   }
+  if (shot === 'times' && player) {
+    // batalha em times: as linhas se encontram; para no primeiro golpe do "jogador" (ou em `at` s)
+    match.autopilot('campeao');
+    const maxT = Number(params.get('at') ?? 14);
+    for (let i = 0; i < maxT * 60; i++) {
+      match.step(null);
+      const ev = match.pending;
+      const hit = match.simT > 6 && ev.some((e) => e.type === 'hit' && e.attacker === player.id && e.damage > 4);
+      gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
+      fx.onEvents(ev);
+      gore.update(1 / 60, sim, camQ); fx.update(1 / 60);
+      ev.length = 0;
+      if (hit) break;
+    }
+    fxFrozen = true;
+  }
   if ((shot === 'aviso' || shot === 'aparo') && player) {
     // aviso do golpe (o anel fechando no meio da janela do parry) ou o instante de um aparo perfeito do "jogador"
     match.autopilot('carrasco');
@@ -1034,7 +1097,7 @@ async function boot() {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino' || shot === 'torneio';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino' || shot === 'torneio' || shot === 'times';
   loop.start();
 }
 

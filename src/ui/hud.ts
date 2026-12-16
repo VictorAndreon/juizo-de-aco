@@ -296,9 +296,10 @@ export class Hud {
     e.classList.remove('champion');
     e.querySelector('h1')!.textContent = won ? 'Vitória' : res.winner < 0 ? 'Ninguém sai andando' : 'Morto';
     e.querySelector('h2')!.textContent = won ? `O adversário: ${deathText(res.cause, res.region)}` : `Você: ${deathText(res.cause, res.region)}`;
-    const s = stats[player], o = stats.find((_, i) => i !== player);
+    const s = stats[player];
     const mm = Math.floor(seconds / 60), ss = Math.floor(seconds % 60);
-    e.querySelector('.end-stats')!.innerHTML = `
+    e.querySelector('.end-stats')!.innerHTML = `${stats.length > 2 ? `
+      <div><b>${s.kills}</b><span>abates</span></div>` : ''}
       <div><b>${mm}:${String(ss).padStart(2, '0')}</b><span>duração</span></div>
       <div><b>${s.hits}</b><span>golpes que entraram</span></div>
       <div><b>${s.gaps}</b><span>nas frestas</span></div>
@@ -306,14 +307,14 @@ export class Hud {
       <div><b>${s.ripostes}</b><span>respostas que entraram</span></div>${s.ringen ? `
       <div><b>${s.ringen}</b><span>agarrões que deram certo</span></div>` : ''}
       <div><b>${Math.round(s.damage)}</b><span>dano feito</span></div>
-      <div><b>${Math.round(o?.damage ?? 0)}</b><span>dano sofrido</span></div>`;
+      <div><b>${Math.round(s.taken)}</b><span>dano sofrido</span></div>`;
     e.querySelector('.end-buttons [data-a="rematch"]')!.innerHTML = 'Revanche <kbd>R</kbd>';
     e.classList.remove('hidden');
     this.endShown = true;
   }
 
-  /** Torneio: troca o título, a linha de baixo e o botão principal da tela de fim. */
-  endTourney(title: string, sub: string, next: string, champion = false) {
+  /** Torneio e times: troca o título, a linha de baixo e o botão principal da tela de fim. */
+  endTexts(title: string, sub: string, next: string, champion = false) {
     const e = this.els.end;
     e.querySelector('h1')!.textContent = title;
     if (sub) e.querySelector('h2')!.textContent = sub;

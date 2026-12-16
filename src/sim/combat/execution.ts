@@ -43,7 +43,7 @@ export function findExecVictim(k: Knight): Knight | null {
   let best: Knight | null = null, bd = EXEC.range;
   const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
   for (const o of k.host.knights) {
-    if (o === k || !executable(o)) continue;
+    if (o === k || k.isAlly(o) || !executable(o)) continue;
     // distância até o ponto mais próximo do corpo (pelve ou cabeça: caído, o corpo é comprido)
     let d = Infinity;
     for (const b of [B.Pelvis, B.Chest, B.Head]) {

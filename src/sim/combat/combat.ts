@@ -171,7 +171,7 @@ export class Combat {
     const k = this.k;
     let best: Knight | null = null, bd = 3.8;
     for (const o of k.host.knights) {
-      if (o === k || o.dead || !o.combat.attacking) continue;
+      if (o === k || o.dead || !o.combat.attacking || k.isAlly(o)) continue;
       const d = k.distanceTo(o);
       if (d < bd) { bd = d; best = o; }
     }

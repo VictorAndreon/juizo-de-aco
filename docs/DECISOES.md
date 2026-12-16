@@ -306,3 +306,21 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Medido em Node** (bot campeão de duelista no lugar do jogador, 8 seeds cada): vence 7, 6, 6, 4, 5, 3 e 2 das 8.
   Um bot carrasco vence de 7 a 9 de 10 contra os seis primeiros e 1 de 10 contra o Juiz. O Juiz é para ser difícil;
   se ficar injusto na mão, os números dele estão no JSON.
+
+## Batalha em times
+- **Onde:** a esplanada ao sul das ruínas do castelo, no vale (plana, sem árvores, perto de onde o BR termina). Duas
+  linhas a 22 m, frente a frente; a segunda fila um pouco atrás. 4×4, 6×6 ou 8×8 (menu → Batalha em times).
+- **Você é vermelho** e escolhe a armadura; os outros vêm sorteados entre duelista, malha, placa completa e bruto.
+  A dificuldade vale para todos (aliados e inimigos).
+- **Aliado não é inimigo** (`Knight.isAlly`): lâmina, chute, choque de lâminas, execução, agarrão e a leitura de
+  ameaça da guarda ignoram o mesmo time. Sem fogo amigo: numa briga de 16, um corte de aliado nas costas seria
+  frequente e frustrante, não interessante.
+- **IA:** a mesma de duelo, com o alvo escolhido pela partida: o inimigo mais perto, mas fica com o atual, troca para
+  quem acabou de feri-lo e evita ser o terceiro em cima do mesmo (dois num, o resto procura outro). Revê a cada 0,5 s.
+- **Leitura:** pano e calças na cor do time (vermelho, azul) e braçadeiras por cima de qualquer braço; losango
+  vermelho sobre a cabeça dos aliados; placar de vivos no alto. Tab trava só em inimigo; o painel do adversário mostra
+  o travado ou o inimigo mais perto.
+- **Morto:** replay, depois a câmera segue o aliado vivo mais perto (Espaço troca). A tela de fim vem quando um lado
+  acaba: Vitória/Derrota, abates, "Outra batalha" (R).
+- **Medido em Node** (só bots, cavaleiro): 6×6 em 12 seeds, vermelhos 7 × 5 azuis, 31 a 67 s por batalha; 8×8 a
+  1,8–2,3 ms por passo da sim.

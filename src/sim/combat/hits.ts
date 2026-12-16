@@ -89,7 +89,7 @@ export class HitSystem {
     for (const a of ks) {
       if (a.dead) continue;
       for (const v of ks) {
-        if (v === a || v.dead || v.invulnerable) continue;
+        if (v === a || v.dead || v.invulnerable || a.isAlly(v)) continue;
         if (a.distanceTo(v) > 3.4) continue;
         this.bladeHit(a, v);
         this.kickHit(a, v);
@@ -136,7 +136,7 @@ export class HitSystem {
   // ---------------------------------------------------------------- choque de lâminas
   private clash(a: Knight, b: Knight) {
     const A = this.blades[a.id], Bb = this.blades[b.id];
-    if (!A.ok || !Bb.ok || a.dead || b.dead) return;
+    if (!A.ok || !Bb.ok || a.dead || b.dead || a.isAlly(b)) return;
     if (a.distanceTo(b) > 3.2) return;
     if (A.maxSpd < 2 && Bb.maxSpd < 2) return;
     const key = a.id * 256 + b.id;

@@ -13,11 +13,10 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 - **Treino guiado: pronto** (9 lições, `src/game/lessons.ts`; DECISOES "Treino guiado"). Print `treino` para o PC.
 - **Replay da morte: pronto** (`src/render/replay.ts`; DECISOES "Replay da morte"). Conferir no browser do PC.
 - **Torneio: pronto** (7 campeões em `data/tourney.json`; DECISOES "Torneio"). Print `torneio` para o PC.
+- **Batalha em times: pronta** (4×4 a 8×8 na esplanada do castelo; DECISOES "Batalha em times"). Print `times` para o PC.
 - Leia: `CLAUDE.md`, `docs/DESIGN.md`, `docs/DECISOES.md`, `docs/DIARIO.md`, `README.md`.
 
 ## Próximos (planos combinados com o dono, nesta ordem)
-- **Batalha em times:** 4×4 a 8×8, cores de time. `Knight.team` já existe (-1 = todos contra todos; `grabTarget` já
-  ignora aliados). Falta: aliados fora de `trackThreat`, `HitSystem`, IA de BR/duelo e mira; HUD e resultado por time.
 - **Online (F7):** servidor Node autoritativo com a mesma sim, WebSocket, predição do próprio cavaleiro e interpolação
   dos outros, salas por código, bots completando as vagas, testes com clientes headless e atraso simulado.
 - Para cada item: testes verdes, prints, DECISOES/DIARIO/README, commit e push nos dois branches.

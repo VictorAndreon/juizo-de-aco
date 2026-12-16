@@ -234,3 +234,13 @@
   botão da tela de fim). `?scene=duel&champion=juiz` abre uma luta avulsa contra um campeão (não conta no salvo).
 - Teste `tests/torneio.test.ts` (escada coerente, chances, salvo, campeão aplicado na partida).
 - Print `torneio` (faixa do Juiz no começo da luta) para o PC; sem Chromium na nuvem.
+
+## Batalha em times
+- Sim: `Knight.isAlly`; `HitSystem` (choque, lâmina, chute), `trackThreat` e `findExecVictim` ignoram aliados
+  (o `grabTarget` já ignorava).
+- `Match`: modo `team` (vale, LOD de física como no BR), `teamSize`, alvo por time (`teamTarget`), resultado com
+  `team`, espectar aliado, `KnightStats.kills`, `teamAlive`.
+- Render: `lookFor(id, team)` com `TEAM_COLORS` e braçadeiras. UI: `src/ui/teamhud.ts` (placar, losangos, quem
+  você assiste), menu → Batalha em times, tela de fim com abates e "dano sofrido" pelo que você levou.
+- `?scene=team&size=8` abre direto; `allbots` só bots. Teste `tests/times.test.ts` (sem fogo amigo, 4×4 termina).
+- Print `times` (6×6, as linhas se encontrando) para o PC.

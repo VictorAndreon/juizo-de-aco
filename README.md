@@ -10,7 +10,7 @@ git checkout claude/clever-davinci-nlvxls
 npm install
 npm run dev
 ```
-Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem te ataca fecha até o golpe chegar: dourado = hora de aparar, branco = aparo perfeito (Opções → Aviso de golpe). Menu → Torneio: sete campeões em sequência até o Juiz de Aço (o progresso fica salvo). Menu → Treino tem 9 lições curtas (guarda, aparo, resposta, fresta, chute, mordschlag, agarrar, execução). Ao morrer (fora a execução) vem um replay em câmera lenta; Espaço pula. Atalhos por URL: `?scene=duel`, `?scene=lesson&lesson=aparo`, `?scene=br` (battle royale), `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
+Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem te ataca fecha até o golpe chegar: dourado = hora de aparar, branco = aparo perfeito (Opções → Aviso de golpe). Menu → Torneio: sete campeões em sequência até o Juiz de Aço (o progresso fica salvo). Menu → Treino tem 9 lições curtas (guarda, aparo, resposta, fresta, chute, mordschlag, agarrar, execução). Ao morrer (fora a execução) vem um replay em câmera lenta; Espaço pula. Atalhos por URL: `?scene=duel`, `?scene=lesson&lesson=aparo`, `?scene=br` (battle royale), `?scene=team&size=8` (batalha em times), `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
 
 ## Controles
 | Tecla | Ação |

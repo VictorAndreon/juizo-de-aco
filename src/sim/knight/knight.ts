@@ -822,6 +822,8 @@ export class Knight {
   }
 
   distanceTo(o: Knight): number { return vDistXZ(this.pos, o.pos); }
+  /** Mesmo time (batalha em times): a lâmina, o chute, a execução e a leitura de ameaça ignoram aliados. */
+  isAlly(o: Knight): boolean { return o !== this && this.team >= 0 && o.team === this.team; }
 }
 
 

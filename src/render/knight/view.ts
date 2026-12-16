@@ -136,7 +136,7 @@ class KnightVisual {
     this.meshes.length = 0;
     this.bases.length = 0;
     const mats = knightMaterials();
-    const mb: ModelBuilder = buildKnightModel(k.eq, lookFor(k.id));
+    const mb: ModelBuilder = buildKnightModel(k.eq, lookFor(k.id, k.team));
     for (const [mat, geo] of mb.geometries()) {
       const mesh = new THREE.SkinnedMesh(geo, mats[mat]);
       this.bases.push({

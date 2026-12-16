@@ -8,9 +8,9 @@ import { LESSONS } from '../game/lessons.ts';
 import { CHAMPIONS, TOURNEY_CHANCES, type TourneyState } from '../game/tourney.ts';
 import { ladderHtml } from './tourneyui.ts';
 
-export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode }
+export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -34,6 +34,7 @@ export class Menu {
   onTraining: (s: Settings) => void = () => {};
   onLesson: (id: string) => void = () => {};
   onBr: (s: Settings) => void = () => {};
+  onTeam: (s: Settings) => void = () => {};
   /** torneio: `fresh` começa outro (com a armadura escolhida); senão continua o salvo */
   onTourney: (fresh: boolean) => void = () => {};
   onPreset: (p: PresetName) => void = () => {};
@@ -60,6 +61,7 @@ export class Menu {
           <button data-p="options">Opções</button>
           <button data-p="controls">Controles</button>
           <button data-p="br">Battle royale</button>
+          <button data-p="team">Batalha em times</button>
           <button disabled title="fase 7">Online <em>em breve</em></button>
         </nav>
         <section class="panel" data-panel="duel">
@@ -91,6 +93,19 @@ export class Menu {
           <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, '')).join('')}</div>
           <p class="hint"><kbd>E</kbd> revistar e saquear · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> trocar de arma · <kbd>G</kbd> largar · <kbd>B</kbd> enfaixar · morto, <kbd>Espaço</kbd> troca quem você assiste</p>
           <button class="go" data-a="br">Entrar no vale</button>
+        </section>
+        <section class="panel" data-panel="team">
+          <h3>Batalha em times · a esplanada do castelo</h3>
+          <p>Duas linhas frente a frente ao sul das ruínas. Você é vermelho, com a sua armadura; os outros vêm armados como a sorte quiser.
+          Aliados não se ferem. Morto, você assiste o resto da batalha.</p>
+          <h3>Tamanho</h3>
+          <div class="cards">${['4', '6', '8'].map((n) => card('teamSize', n, `${n} contra ${n}`, '')).join('')}</div>
+          <h3>Sua armadura e arma</h3>
+          <div class="cards">${lo.map((k) => card('loadout', k, LOADOUT_INFO[k].name, '')).join('')}</div>
+          <h3>Dificuldade de todos</h3>
+          <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, '')).join('')}</div>
+          <p class="hint"><kbd>Tab</kbd> trava só em inimigos · losango vermelho sobre os aliados · morto, <kbd>Espaço</kbd> troca quem você assiste</p>
+          <button class="go" data-a="team">Para a batalha</button>
         </section>
         <section class="panel" data-panel="training">
           <h3>Treino guiado</h3>
@@ -144,6 +159,7 @@ export class Menu {
     if (b.dataset.a === 'train') this.onTraining(this.settings);
     if (b.dataset.a === 'lesson') this.onLesson(b.dataset.l!);
     if (b.dataset.a === 'br') this.onBr(this.settings);
+    if (b.dataset.a === 'team') this.onTeam(this.settings);
     if (b.dataset.a === 'tcont') this.onTourney(false);
     if (b.dataset.a === 'tnew') this.onTourney(true);
   }

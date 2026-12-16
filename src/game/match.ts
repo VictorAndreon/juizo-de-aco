@@ -14,10 +14,11 @@ import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
 import type { WorldDef } from '../sim/world/types.ts';
 import { heightAt } from '../sim/world/terrain.ts';
+import { VALLEY } from '../sim/world/valley.ts';
 import { LessonRun, lessonById } from './lessons.ts';
 import { championById, championDiff, championName } from './tourney.ts';
 
-export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br' | 'lesson';
+export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br' | 'lesson' | 'team';
 
 export interface MatchCfg {
   mode: MatchMode;
@@ -45,12 +46,14 @@ export interface MatchCfg {
   zoneScale?: number;
   /** treino guiado: id da lição (modo 'lesson') */
   lesson?: string;
+  /** batalha em times: cavaleiros por time (4 a 8) */
+  teamSize?: number;
   /** torneio: id do campeão (duelo; manda na armadura, no nome, na dificuldade e no estilo do adversário) */
   champion?: string;
 }
 
-export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; ringen: number; blocks: number; severs: number; taken: number }
-export interface MatchResult { winner: number; loser: number; cause: string; region: string; at: number }
+export interface KnightStats { kills: number; hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; ringen: number; blocks: number; severs: number; taken: number }
+export interface MatchResult { winner: number; loser: number; cause: string; region: string; at: number; /** times: o time que venceu (-1 = ninguém) */ team?: number }
 
 /** Nome legível de cada conjunto (menu, HUD). */
 export const LOADOUT_INFO: Record<string, { name: string; desc: string }> = {
@@ -94,7 +97,7 @@ export class Match {
 
   static worldFor(mode: MatchMode, map?: MatchCfg['map'], seed = 1): WorldDef {
     if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : sandboxWorld();
-    if (mode === 'explore' || mode === 'br') return valleyWorld(seed);
+    if (mode === 'explore' || mode === 'br' || mode === 'team') return valleyWorld(seed);
     return mode === 'duel' || mode === 'menu' || mode === 'lesson' ? courtyardWorld() : sandboxWorld();
   }
 
@@ -104,7 +107,7 @@ export class Match {
     const br = cfg.mode === 'br';
     const sim = await Sim.create({
       seed: cfg.seed, mode: br ? 'br' : cfg.mode === 'duel' || cfg.mode === 'menu' ? 'duel' : 'sandbox', world, testProps: br ? 0 : testProps,
-      br: br ? { zoneScale: cfg.zoneScale } : undefined, ragBudget: cfg.ragBudget ?? (br ? 4 : undefined),
+      br: br ? { zoneScale: cfg.zoneScale } : undefined, ragBudget: cfg.ragBudget ?? (br || cfg.mode === 'team' ? 4 : undefined),
     });
     const m = new Match(cfg, sim);
     m.spawn();
@@ -137,6 +140,30 @@ export class Match {
       }
       sim.br!.setup();
       if (this.player) sim.lod!.focus = [this.player.id];
+    } else if (cfg.mode === 'team') {
+      // esplanada ao sul do castelo (plana, sem árvores): duas linhas a 22 m, você no meio do time vermelho
+      const n = Math.max(2, Math.min(8, cfg.teamSize ?? 4));
+      const r = new Rng(cfg.seed * 613 + 5);
+      const C = VALLEY.castle, cz = C.z - 42, t = sim.world.terrain!;
+      const names = [...BR_NAMES];
+      for (let i = names.length - 1; i > 0; i--) { const j = r.int(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
+      const pool = ['duelist', 'mail', 'fullplate', 'brute', 'duelist', 'mail'];
+      let ni = 0;
+      for (const team of [0, 1]) {
+        const z = cz + (team === 0 ? -11 : 11), yaw = team === 0 ? 0 : Math.PI;
+        for (let i = 0; i < n; i++) {
+          // você no meio da linha da frente; os outros alternam para os lados, a segunda fila um pouco atrás
+          const slot = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2);
+          const x = C.x + slot * 2.4 + r.range(-0.3, 0.3), zz = z + (team === 0 ? -1 : 1) * (Math.abs(slot) % 2) * 0.8;
+          const isPlayer = team === 0 && i === 0 && !cfg.allBots;
+          const lo2 = isPlayer ? lo(cfg.loadout) : pool[r.int(pool.length)];
+          const k = sim.addKnight({ x, y: heightAt(t, x, zz) + 0.1, z: zz }, yaw, lo2, isPlayer ? 'Você' : names[ni++ % names.length]);
+          k.team = team;
+          if (isPlayer) this.player = k;
+          else this.bots[k.id] = new DuelBot(k, cfg.difficulty, cfg.seed * 37 + k.id * 3);
+        }
+      }
+      if (sim.lod) sim.lod.focus = this.player ? [this.player.id] : [];
     } else if (cfg.mode === 'lesson') {
       // treino guiado: os dois no meio do pátio, a `dist` m; ninguém morre de golpe (só a execução mata)
       const def = lessonById(cfg.lesson ?? '') ?? lessonById('guarda')!;
@@ -185,7 +212,7 @@ export class Match {
     for (const k of sim.knights) {
       this.brBots[k.id] ??= null;
       this.inputs[k.id] = neutralInput(k.yaw);
-      this.stats[k.id] = { hits: 0, damage: 0, gaps: 0, parries: 0, perfect: 0, ripostes: 0, ringen: 0, blocks: 0, severs: 0, taken: 0 };
+      this.stats[k.id] = { kills: 0, hits: 0, damage: 0, gaps: 0, parries: 0, perfect: 0, ripostes: 0, ringen: 0, blocks: 0, severs: 0, taken: 0 };
       this.bots[k.id] ??= null;
     }
   }
@@ -202,7 +229,7 @@ export class Match {
   /** O adversário do jogador no duelo (ou o primeiro outro cavaleiro). */
   get foe(): Knight | null {
     const p = this.player;
-    return this.sim.knights.find((k) => k !== p) ?? null;
+    return this.sim.knights.find((k) => k !== p && !(p && p.isAlly(k))) ?? null;
   }
 
   /** Um passo da sim. playerFrame = entrada do jogador já amostrada (ou null). */
@@ -228,6 +255,7 @@ export class Match {
     for (const e of sim.events) { this.pending.push(e); this.tally(e); }
     this.lesson?.onEvents(sim.events);
     if (this.cfg.mode === 'br') this.brUpdate();
+    if (this.cfg.mode === 'team') this.teamUpdate();
     if (!this.result && (this.cfg.mode === 'duel' || this.cfg.mode === 'menu')) {
       const alive = sim.knights.filter((k) => !k.dead);
       if (alive.length <= 1 && sim.knights.length >= 2) {
@@ -248,6 +276,34 @@ export class Match {
     }
     if (!p && (this.spectate < 0 || sim.knights[this.spectate].dead)) this.spectate = this.leader();
     if (br.over && br.winner >= 0 && (!p || p.dead)) this.spectate = br.winner;
+    const f = p && !p.dead ? p.id : this.spectate;
+    if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
+  }
+
+  /** Vivos de um time. */
+  teamAlive(team: number): number { let n = 0; for (const k of this.sim.knights) if (k.team === team && !k.dead) n++; return n; }
+
+  /** Times: resultado quando um lado acaba; morto, a câmera segue um aliado vivo (senão quem sobrou). */
+  private teamUpdate() {
+    const sim = this.sim, p = this.player;
+    if (!this.result) {
+      const a = this.teamAlive(0), b = this.teamAlive(1);
+      if (a === 0 || b === 0) {
+        const team = a > 0 ? 0 : b > 0 ? 1 : -1;
+        const w = sim.knights.find((k) => k.team === team && !k.dead);
+        const pid = p?.id ?? -1;
+        this.result = { winner: w?.id ?? -1, loser: pid, cause: this.deathCause, region: this.deathRegion, at: this.simT, team };
+      }
+    }
+    if (p && p.dead && (this.spectate < 0 || sim.knights[this.spectate].dead)) {
+      let best = -1, bd = 1e9;
+      for (const k of sim.knights) {
+        if (k.dead || k === p) continue;
+        const d = k.distanceTo(p) + (k.team === p.team ? 0 : 1000);
+        if (d < bd) { bd = d; best = k.id; }
+      }
+      this.spectate = best;
+    }
     const f = p && !p.dead ? p.id : this.spectate;
     if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
   }
@@ -276,7 +332,32 @@ export class Match {
   private deathCause = '';
   private deathRegion = '';
 
+  /** Times: alvo atual de cada bot (fica com ele; troca para quem o feriu ou para um inimigo bem mais perto/livre). */
+  private readonly teamTgt: number[] = [];
+
+  private teamTarget(k: Knight): Knight | null {
+    const sim = this.sim;
+    const cur = this.teamTgt[k.id] >= 0 ? sim.knights[this.teamTgt[k.id]] : undefined;
+    const keep = cur && !cur.dead;
+    if (keep && (sim.tick + k.id * 7) % 30 !== 0) return cur;
+    // quantos aliados já miram cada inimigo (espalha o time: dois em cima de um, o resto procura outro)
+    const on = new Map<number, number>();
+    for (const o of sim.knights) if (o !== k && !o.dead && k.isAlly(o) && this.teamTgt[o.id] >= 0) on.set(this.teamTgt[o.id], (on.get(this.teamTgt[o.id]) ?? 0) + 1);
+    let best: Knight | null = null, bs = 1e9;
+    const hurt = sim.time - k.hurtT < 2 && k.killer >= 0 ? k.killer : -1;
+    for (const o of sim.knights) {
+      if (o === k || o.dead || o.team === k.team) continue;
+      let sc = k.distanceTo(o) + Math.max(0, (on.get(o.id) ?? 0) - 1) * 4;
+      if (o === cur) sc -= 2.5;
+      if (o.id === hurt) sc -= 4;
+      if (sc < bs) { bs = sc; best = o; }
+    }
+    this.teamTgt[k.id] = best?.id ?? -1;
+    return best ?? cur ?? null;
+  }
+
   private targetFor(k: Knight): Knight | null {
+    if (this.cfg.mode === 'team') return this.teamTarget(k);
     let best: Knight | null = null, bd = 1e9;
     for (const o of this.sim.knights) {
       if (o === k || o.dead) continue;
@@ -297,7 +378,11 @@ export class Match {
     else if (e.type === 'clash' && !e.parry && e.blocker >= 0) s[e.blocker].blocks++;
     else if (e.type === 'grapple' && e.ok && e.move !== 'release' && e.move !== 'break' && s[e.knight]) s[e.knight].ringen++;
     else if (e.type === 'sever' && e.attacker >= 0 && s[e.attacker]) s[e.attacker].severs++;
-    else if (e.type === 'death' && !this.deathCause) { this.deathCause = e.cause; this.deathRegion = e.region; }
+    else if (e.type === 'death') {
+      if (e.killer >= 0 && e.killer !== e.knight && s[e.killer]) s[e.killer].kills++;
+      // causa: a do jogador (times: pode morrer antes do fim); senão a primeira morte
+      if (!this.deathCause || (this.player && e.knight === this.player.id)) { this.deathCause = e.cause; this.deathRegion = e.region; }
+    }
   }
 
   dispose() { this.sim.dispose(); }

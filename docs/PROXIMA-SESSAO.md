@@ -14,11 +14,15 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 - **Replay da morte: pronto** (`src/render/replay.ts`; DECISOES "Replay da morte"). Conferir no browser do PC.
 - **Torneio: pronto** (7 campeões em `data/tourney.json`; DECISOES "Torneio"). Print `torneio` para o PC.
 - **Batalha em times: pronta** (4×4 a 8×8 na esplanada do castelo; DECISOES "Batalha em times"). Print `times` para o PC.
+- **Online (F7): pronto** (`src/net/`, `npm run server`; DECISOES "Online (F7)"). Entradas determinísticas, servidor
+  autoritativo, salas por código, bots nas vagas, testado com atraso simulado em Node. Sem predição do próprio corpo
+  (explicado na DECISOES). Conferir no PC com duas abas e, se possível, com um amigo na rede.
 - Leia: `CLAUDE.md`, `docs/DESIGN.md`, `docs/DECISOES.md`, `docs/DIARIO.md`, `README.md`.
 
 ## Próximos (planos combinados com o dono, nesta ordem)
-- **Online (F7):** servidor Node autoritativo com a mesma sim, WebSocket, predição do próprio cavaleiro e interpolação
-  dos outros, salas por código, bots completando as vagas, testes com clientes headless e atraso simulado.
+- **F8 Polimento:** sensação, variedade (animações, gritos, VFX), otimização e o que ficou do diário: base da muralha
+  de fogo clara demais de perto, mapa do canto sem estradas, bots presos em cercas baixas, baú sem animação de abrir.
+  Se o atraso do online incomodar: predição com rollback (salvar/restaurar a sim inteira).
 - Para cada item: testes verdes, prints, DECISOES/DIARIO/README, commit e push nos dois branches.
 
 ## Regras de trabalho

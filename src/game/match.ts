@@ -50,7 +50,14 @@ export interface MatchCfg {
   teamSize?: number;
   /** torneio: id do campeão (duelo; manda na armadura, no nome, na dificuldade e no estilo do adversário) */
   champion?: string;
+  /** online: os humanos da sala, na ordem dos assentos (o resto das vagas vira bot) */
+  seats?: Seat[];
+  /** online: qual assento é você (-1 = servidor, só assiste) */
+  me?: number;
 }
+
+/** Um humano numa partida online. team: times (0/1); nos outros modos é ignorado. */
+export interface Seat { name: string; loadout: string; team: number }
 
 export interface KnightStats { kills: number; hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; ringen: number; blocks: number; severs: number; taken: number }
 export interface MatchResult { winner: number; loser: number; cause: string; region: string; at: number; /** times: o time que venceu (-1 = ninguém) */ team?: number }
@@ -89,6 +96,10 @@ export class Match {
   result: MatchResult | null = null;
   /** treino guiado em curso */
   lesson: LessonRun | null = null;
+  /** online: cavaleiro de cada assento (índice = assento) */
+  readonly seatKnights: Knight[] = [];
+  /** online: foco do LOD de física fixo (os humanos), igual no servidor e em todos os clientes */
+  netFocus: number[] | null = null;
 
   private constructor(cfg: MatchCfg, sim: Sim) {
     this.cfg = cfg;
@@ -128,12 +139,15 @@ export class Match {
       const names = [...BR_NAMES];
       for (let i = names.length - 1; i > 0; i--) { const j = r.int(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
       const di = Math.max(0, DIFFICULTY_ORDER.indexOf(cfg.difficulty));
+      const seats = cfg.seats;
       for (let i = 0; i < n; i++) {
         const s0 = sim.world.spawns[order[i]];
-        const isPlayer = i === 0 && !cfg.allBots;
-        const k = sim.addKnight(s0.pos, s0.yaw, LOOT.start.loadout, isPlayer ? 'Você' : names[i % names.length]);
+        const seat = seats?.[i];
+        const isPlayer = seats ? i === cfg.me : i === 0 && !cfg.allBots;
+        const k = sim.addKnight(s0.pos, s0.yaw, LOOT.start.loadout, seat ? seat.name : isPlayer ? 'Você' : names[i % names.length]);
+        if (seat) this.seatKnights[i] = k;
         if (isPlayer) this.player = k;
-        else {
+        if (!seat && !isPlayer) {
           const d = DIFFICULTY_ORDER[Math.max(0, Math.min(3, di + r.int(3) - 1))];
           this.brBots[k.id] = new BrBot(k, d, cfg.seed * 31 + i);
         }
@@ -149,18 +163,22 @@ export class Match {
       for (let i = names.length - 1; i > 0; i--) { const j = r.int(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
       const pool = ['duelist', 'mail', 'fullplate', 'brute', 'duelist', 'mail'];
       let ni = 0;
+      // online: os humanos de cada time ocupam as primeiras vagas dele
+      const bySide = [0, 1].map((tm) => (cfg.seats ?? []).map((st, si) => ({ st, si })).filter((x) => x.st.team === tm));
       for (const team of [0, 1]) {
         const z = cz + (team === 0 ? -11 : 11), yaw = team === 0 ? 0 : Math.PI;
         for (let i = 0; i < n; i++) {
           // você no meio da linha da frente; os outros alternam para os lados, a segunda fila um pouco atrás
           const slot = i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2);
           const x = C.x + slot * 2.4 + r.range(-0.3, 0.3), zz = z + (team === 0 ? -1 : 1) * (Math.abs(slot) % 2) * 0.8;
-          const isPlayer = team === 0 && i === 0 && !cfg.allBots;
-          const lo2 = isPlayer ? lo(cfg.loadout) : pool[r.int(pool.length)];
-          const k = sim.addKnight({ x, y: heightAt(t, x, zz) + 0.1, z: zz }, yaw, lo2, isPlayer ? 'Você' : names[ni++ % names.length]);
+          const hs = cfg.seats ? bySide[team][i] : undefined;
+          const isPlayer = cfg.seats ? !!hs && hs.si === cfg.me : team === 0 && i === 0 && !cfg.allBots;
+          const lo2 = hs ? lo(hs.st.loadout) : isPlayer ? lo(cfg.loadout) : pool[r.int(pool.length)];
+          const k = sim.addKnight({ x, y: heightAt(t, x, zz) + 0.1, z: zz }, yaw, lo2, hs ? hs.st.name : isPlayer ? 'Você' : names[ni++ % names.length]);
           k.team = team;
+          if (hs) this.seatKnights[hs.si] = k;
           if (isPlayer) this.player = k;
-          else this.bots[k.id] = new DuelBot(k, cfg.difficulty, cfg.seed * 37 + k.id * 3);
+          if (!hs && !isPlayer) this.bots[k.id] = new DuelBot(k, cfg.difficulty, cfg.seed * 37 + k.id * 3);
         }
       }
       if (sim.lod) sim.lod.focus = this.player ? [this.player.id] : [];
@@ -197,6 +215,14 @@ export class Match {
       const b = sim.addKnight(sp[1].pos, sp[1].yaw, lo(cfg.foe), botName);
       this.bots[a.id] = new DuelBot(a, 'campeao', cfg.seed * 2 + 1);
       this.bots[b.id] = new DuelBot(b, 'campeao', cfg.seed * 2 + 2);
+    } else if (cfg.seats) {
+      // duelo online: um ou dois humanos; faltando um, o bot da dificuldade da sala
+      const [a, b] = cfg.seats;
+      const ka = sim.addKnight(sp[0].pos, sp[0].yaw, lo(a.loadout), a.name);
+      const kb = sim.addKnight(sp[1].pos, sp[1].yaw, lo(b?.loadout ?? cfg.foe), b ? b.name : botName);
+      this.seatKnights[0] = ka;
+      if (b) this.seatKnights[1] = kb; else this.bots[kb.id] = new DuelBot(kb, cfg.difficulty, cfg.seed * 2 + 2);
+      this.player = cfg.me === 0 ? ka : cfg.me === 1 && b ? kb : null;
     } else {
       const near = !!cfg.near;
       const oy = near ? (sp[0].pos.y + sp[1].pos.y) / 2 : 0;
@@ -215,6 +241,8 @@ export class Match {
       this.stats[k.id] = { kills: 0, hits: 0, damage: 0, gaps: 0, parries: 0, perfect: 0, ripostes: 0, ringen: 0, blocks: 0, severs: 0, taken: 0 };
       this.bots[k.id] ??= null;
     }
+    if (cfg.seats) this.netFocus = this.seatKnights.filter(Boolean).map((k) => k.id);
+    if (this.netFocus && sim.lod) sim.lod.focus = this.netFocus;
   }
 
   /** O jogador passa a ser dirigido por um bot (vídeos, prints, modo demonstração). */
@@ -250,6 +278,17 @@ export class Match {
       }
     }
     override?.(this);
+    this.advance();
+  }
+
+  /** Online (cliente): um passo com as entradas que o servidor usou (todas, bots incluídos). Não pensa nenhum bot. */
+  stepNet(frames: InputFrame[]) {
+    for (let i = 0; i < this.inputs.length; i++) if (frames[i]) Object.assign(this.inputs[i], frames[i]);
+    this.advance();
+  }
+
+  private advance() {
+    const { sim } = this;
     sim.step(this.inputs);
     this.simT += 1 / 60;
     for (const e of sim.events) { this.pending.push(e); this.tally(e); }
@@ -277,7 +316,7 @@ export class Match {
     if (!p && (this.spectate < 0 || sim.knights[this.spectate].dead)) this.spectate = this.leader();
     if (br.over && br.winner >= 0 && (!p || p.dead)) this.spectate = br.winner;
     const f = p && !p.dead ? p.id : this.spectate;
-    if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
+    if (sim.lod && !this.netFocus) sim.lod.focus = f >= 0 ? [f] : [];
   }
 
   /** Vivos de um time. */
@@ -305,7 +344,7 @@ export class Match {
       this.spectate = best;
     }
     const f = p && !p.dead ? p.id : this.spectate;
-    if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
+    if (sim.lod && !this.netFocus) sim.lod.focus = f >= 0 ? [f] : [];
   }
 
   /** Vivo com mais abates (desempate: mais vida). */

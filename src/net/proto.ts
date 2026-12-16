@@ -1,0 +1,86 @@
+// Protocolo do online. O servidor roda a partida de verdade e manda, a cada passo, as entradas que usou
+// para todos os cavaleiros (as dos bots também). Cada cliente roda a mesma sim com as mesmas entradas:
+// a sim é determinística (mesma seed, mesmo binário do Jolt), então todos veem a mesma luta sem mandar estado.
+// A cada segundo o servidor manda um resumo do estado (hash); se o do cliente divergir, ele avisa.
+import type { InputFrame } from '../sim/input.ts';
+import type { Difficulty } from '../sim/ai/duelist.ts';
+import type { MatchCfg } from '../game/match.ts';
+import type { Sim } from '../sim/sim.ts';
+
+export const NET_VERSION = 1;
+export const NET_PORT = 8787;
+/** Passos de entrada por mensagem do servidor (2 = 30 mensagens/s). */
+export const FRAMES_PER_MSG = 2;
+/** De quantos em quantos passos o servidor manda o hash do estado. */
+export const HASH_EVERY = 60;
+
+export type NetMode = 'duel' | 'team' | 'br';
+
+export interface RoomCfg { mode: NetMode; difficulty: Difficulty; teamSize: number; count: number }
+export interface LobbyPlayer { seat: number; name: string; loadout: string; team: number; host: boolean; online: boolean }
+
+/** Entrada quantizada em inteiros (a mesma conta de quantizeInput: decode(encode(x)) é exato). */
+export type WireInput = [moveX: number, moveZ: number, yaw: number, pitch: number, buttons: number, lockTarget: number, slot: number];
+
+export function encodeInput(i: InputFrame): WireInput {
+  return [Math.round(i.moveX * 127), Math.round(i.moveZ * 127), Math.round(i.yaw * 10000), Math.round(i.pitch * 10000), i.buttons | 0, i.lockTarget | 0, i.slot | 0];
+}
+export function decodeInput(w: WireInput, out?: InputFrame): InputFrame {
+  const f = out ?? { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, lockTarget: -1, slot: -1 };
+  f.moveX = w[0] / 127; f.moveZ = w[1] / 127; f.yaw = w[2] / 10000; f.pitch = w[3] / 10000;
+  f.buttons = w[4]; f.lockTarget = w[5]; f.slot = w[6];
+  return f;
+}
+
+// ---- mensagens do cliente ----
+export type ClientMsg =
+  | { t: 'hello'; v: number; name: string }
+  | { t: 'create'; cfg: RoomCfg; loadout: string }
+  | { t: 'join'; code: string; loadout: string }
+  | { t: 'loadout'; loadout: string }
+  | { t: 'team'; team: number }
+  | { t: 'start' }
+  /** a partida do cliente está montada (o servidor só começa a contar passos quando todos estão prontos) */
+  | { t: 'ready' }
+  | { t: 'again' }
+  | { t: 'leave' }
+  /** entradas do jogador, na ordem (seq = número da primeira) */
+  | { t: 'in'; seq: number; f: WireInput[] }
+  /** cliente divergiu (para o log do servidor) */
+  | { t: 'desync'; tick: number };
+
+// ---- mensagens do servidor ----
+export type ServerMsg =
+  | { t: 'welcome'; v: number }
+  | { t: 'error'; msg: string }
+  | { t: 'lobby'; code: string; cfg: RoomCfg; players: LobbyPlayer[]; you: number; running: boolean }
+  /** começa uma partida: tudo que o cliente precisa para criar a mesma Match */
+  | { t: 'start'; cfg: MatchCfg; you: number }
+  /** entradas usadas pelo servidor a partir do passo `tick` (uma lista por passo, um item por cavaleiro) */
+  | { t: 'f'; tick: number; f: WireInput[][] }
+  | { t: 'hash'; tick: number; h: number }
+  | { t: 'left'; seat: number; name: string };
+
+/** Resumo do estado: posição, vida e postura de cada cavaleiro, bit a bit (FNV-1a sobre os float64). */
+export function simHash(sim: Sim): number {
+  const buf = new DataView(new ArrayBuffer(8));
+  let h = 0x811c9dc5;
+  const mix = (v: number) => {
+    buf.setFloat64(0, v);
+    for (let i = 0; i < 8; i++) { h ^= buf.getUint8(i); h = Math.imul(h, 0x01000193); }
+  };
+  for (const k of sim.knights) {
+    const p = k.body.pos[0];
+    mix(p.x); mix(p.y); mix(p.z); mix(k.hp); mix(k.stamina); mix(k.dead ? 1 : 0);
+  }
+  mix(sim.tick);
+  return h >>> 0;
+}
+
+/** Código de sala: 4 letras sem as que confundem (I, O, L). */
+export function roomCode(n: number): string {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  let s = '';
+  for (let i = 0; i < 4; i++) { s += A[n % A.length]; n = Math.floor(n / A.length); }
+  return s;
+}

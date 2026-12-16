@@ -1,0 +1,146 @@
+// Cliente do online: fala com o servidor, guarda as entradas que chegam e entrega um passo por vez.
+// Funciona no navegador e no Node (o WebSocket global dos dois); o transporte pode ser trocado (testes com atraso).
+import type { InputFrame } from '../sim/input.ts';
+import type { Sim } from '../sim/sim.ts';
+import type { MatchCfg } from '../game/match.ts';
+import {
+  decodeInput, encodeInput, simHash, NET_VERSION,
+  type ClientMsg, type LobbyPlayer, type RoomCfg, type ServerMsg, type WireInput,
+} from './proto.ts';
+
+/** O que o cliente precisa de um socket (WebSocket serve; os testes embrulham com atraso). */
+export interface Transport {
+  send(data: string): void;
+  close(): void;
+  onopen: (() => void) | null;
+  onmessage: ((ev: { data: unknown }) => void) | null;
+  onclose: (() => void) | null;
+  onerror: (() => void) | null;
+}
+
+export interface LobbyState { code: string; cfg: RoomCfg; players: LobbyPlayer[]; you: number; running: boolean }
+
+/** Passos guardados antes de começar a tocar (absorve a variação da rede). */
+export const PLAYOUT_TARGET = 2;
+
+export class NetClient {
+  readonly ws: Transport;
+  lobby: LobbyState | null = null;
+  /** a partida que o servidor mandou montar (cfg já com `me`) */
+  startCfg: MatchCfg | null = null;
+  connected = false;
+  closed = false;
+  error = '';
+  /** passos recebidos e ainda não dados */
+  private readonly frames: WireInput[][] = [];
+  /** índice do próximo passo que chega / do próximo a dar */
+  private recvTick = 0;
+  stepped = 0;
+  private readonly hashes = new Map<number, number>();
+  /** o estado local divergiu do servidor neste passo (-1 = nunca) */
+  desyncAt = -1;
+  /** hashes conferidos (iguais ou não) */
+  checked = 0;
+  /** já começou a tocar (pré-carga feita) */
+  private playing = false;
+  private seq = 0;
+  private outbox: WireInput[] = [];
+
+  onLobby: (l: LobbyState) => void = () => {};
+  onStart: (cfg: MatchCfg) => void = () => {};
+  onError: (msg: string) => void = () => {};
+  onLeft: (name: string) => void = () => {};
+  onClose: () => void = () => {};
+
+  constructor(ws: Transport, name: string) {
+    this.ws = ws;
+    ws.onopen = () => {
+      this.connected = true;
+      this.ws.send(JSON.stringify({ t: 'hello', v: NET_VERSION, name } satisfies ClientMsg));
+      for (const m of this.early) this.ws.send(m);
+      this.early.length = 0;
+    };
+    ws.onmessage = (ev) => { if (typeof ev.data === 'string') this.onMsg(JSON.parse(ev.data) as ServerMsg); };
+    ws.onclose = () => { this.closed = true; this.onClose(); };
+    ws.onerror = () => { if (!this.connected) { this.error = 'Não consegui falar com o servidor.'; this.onError(this.error); } };
+  }
+
+  static connect(url: string, name: string): NetClient {
+    return new NetClient(new WebSocket(url) as unknown as Transport, name);
+  }
+
+  /** mensagens pedidas antes de a conexão abrir (criar/entrar logo no clique) */
+  private readonly early: string[] = [];
+  send(m: ClientMsg) {
+    if (this.closed) return;
+    if (!this.connected) { this.early.push(JSON.stringify(m)); return; }
+    this.ws.send(JSON.stringify(m));
+  }
+  create(cfg: RoomCfg, loadout: string) { this.send({ t: 'create', cfg, loadout }); }
+  join(code: string, loadout: string) { this.send({ t: 'join', code, loadout }); }
+  close() { this.closed = true; this.ws.close(); }
+
+  private onMsg(m: ServerMsg) {
+    switch (m.t) {
+      case 'welcome': break;
+      case 'error': this.error = m.msg; this.onError(m.msg); break;
+      case 'lobby': this.lobby = { code: m.code, cfg: m.cfg, players: m.players, you: m.you, running: m.running }; this.onLobby(this.lobby); break;
+      case 'start':
+        this.frames.length = 0; this.recvTick = 0; this.stepped = 0; this.hashes.clear(); this.desyncAt = -1; this.playing = false;
+        this.outbox = []; this.seq = 0;
+        this.startCfg = { ...m.cfg, me: m.you };
+        this.onStart(this.startCfg);
+        break;
+      case 'f':
+        if (m.tick !== this.recvTick) return; // fora de ordem não acontece no WebSocket; se acontecer, ignora
+        for (const f of m.f) this.frames.push(f);
+        this.recvTick += m.f.length;
+        break;
+      case 'hash': this.hashes.set(m.tick, m.h); break;
+      case 'left': this.onLeft(m.name); break;
+    }
+  }
+
+  /** A partida local está montada: o servidor pode começar a contar. */
+  ready() { this.send({ t: 'ready' }); }
+
+  /** Entrada deste passo do jogador (vai junto com a do passo seguinte se o servidor estiver longe). */
+  sendInput(f: InputFrame) {
+    this.outbox.push(encodeInput(f));
+    this.send({ t: 'in', seq: this.seq, f: this.outbox });
+    this.seq += this.outbox.length;
+    this.outbox = [];
+  }
+
+  /** Passos esperando para serem dados. */
+  get buffered() { return this.frames.length; }
+
+  /** Quantos passos dar agora: nenhum até juntar a pré-carga; mais de um se ficou para trás. */
+  due(): number {
+    const n = this.frames.length;
+    if (!this.playing) { if (n < PLAYOUT_TARGET) return 0; this.playing = true; }
+    if (n === 0) { this.playing = false; return 0; } // secou: junta de novo antes de seguir (evita tremer)
+    if (n > 30) return Math.min(n - PLAYOUT_TARGET, 8);
+    return n > PLAYOUT_TARGET + 3 ? 2 : 1;
+  }
+
+  /** Próximo passo (entradas de todos os cavaleiros), ou null. */
+  next(): InputFrame[] | null {
+    const w = this.frames.shift();
+    if (!w) return null;
+    return w.map((x) => decodeInput(x));
+  }
+
+  /** Depois de dar o passo: confere o hash do servidor, se houver para este passo. */
+  check(sim: Sim) {
+    this.stepped++;
+    const h = this.hashes.get(this.stepped);
+    if (h === undefined) return;
+    this.hashes.delete(this.stepped);
+    this.checked++;
+    if (this.desyncAt < 0 && simHash(sim) !== h) {
+      this.desyncAt = this.stepped;
+      this.send({ t: 'desync', tick: this.stepped });
+    }
+  }
+}

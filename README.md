@@ -32,8 +32,17 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | Espaço (morto) | assistir outro cavaleiro |
 | Esc | pausa · F3 desempenho |
 
+## Online com amigos
+```bash
+npm run build      # o servidor entrega o jogo compilado
+npm run server     # porta 8787 (PORT=... muda); mostra os endereços da máquina
+```
+Os amigos abrem `http://SEU-IP:8787` → Online → um cria a sala e passa o código de quatro letras, os outros entram com
+ele. Duelo, times ou battle royale; as vagas que faltarem ficam com bots. Pela internet, abra a porta 8787 no roteador.
+A página do GitHub Pages (https) não consegue falar com o servidor: use o endereço do servidor.
+
 ## Ferramentas
-- `npm test` · `npm run typecheck`
+- `npm test` · `npm run typecheck` · `npm run server` (online)
 - `npm run duelos -- --n=100` — 100 duelos bot×bot em Node (resumo de causas de morte e vitórias)
 - `npm run shots` — prints em `shots/` · `npm run bench -- --headed` — ms/quadro com a GPU do PC
 - `npm run sons` — prévias dos sons em `sons/`

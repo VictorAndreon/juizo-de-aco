@@ -44,6 +44,8 @@ import { grabPilot } from './game/grabpilot.ts';
 import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newTourney, parseTourney, type TourneyState } from './game/tourney.ts';
 import { TourneyBanner } from './ui/tourneyui.ts';
 import { TeamHud, TEAM_NAMES } from './ui/teamhud.ts';
+import { NetClient } from './net/client.ts';
+import { NET_PORT, type NetMode } from './net/proto.ts';
 
 declare global {
   interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match } }
@@ -191,6 +193,14 @@ async function boot() {
   const lessonHud = new LessonHud();
   const banner = new TourneyBanner();
   const teamHud = new TeamHud();
+  // online: a conexão com o servidor (null = fora) e a etiqueta da sala no canto
+  let net: NetClient | null = null;
+  const netEl = document.createElement('div');
+  netEl.id = 'net';
+  netEl.className = 'hidden';
+  document.getElementById('ui')!.appendChild(netEl);
+  let netNote = '', netNoteT = 0;
+  const online = () => !!net && !!match?.cfg.seats;
   const headV = new THREE.Vector3();
   /** tela: cabeça de um cavaleiro (marca dos aliados) */
   const headOnScreen = (id: number) => {
@@ -279,7 +289,7 @@ async function boot() {
       match = await Match.create(cfg);
       views = new Views(gfx, match);
       const w = match.sim.world, sw = match.sim.weather;
-      if (params.has('wx')) { sw.setProgress(Number(params.get('wx'))); sw.driven = true; }
+      if (params.has('wx') && !cfg.seats) { sw.setProgress(Number(params.get('wx'))); sw.driven = true; }
       applyWeather();
       env.setLights(w.lights);
       env.bakeEnvMap(); bakedNight = sw.night;
@@ -344,6 +354,8 @@ async function boot() {
 
   const toMenu = async () => {
     scene = 'menu';
+    if (net) { net.close(); net = null; menu.setLobby(null); }
+    netEl.classList.add('hidden');
     inTourney = false; banner.hide(); teamHud.show(false);
     brhud.show(false);
     paused = false; loop.paused = false; hud.setPaused(false); hud.show(false);
@@ -411,6 +423,85 @@ async function boot() {
     lastTeam = cfg; inTourney = false;
     await load(cfg);
   };
+  // ---------------- online ----------------
+  /** Endereço do WebSocket: o campo Servidor do menu, ou o servidor que entregou esta página. */
+  const netUrl = (s: Settings): string | null => {
+    let a = s.server.trim();
+    const https = location.protocol === 'https:';
+    if (!a) return `${https ? 'wss' : 'ws'}://${location.host}/ws`;
+    if (/^https?:\/\//.test(a)) a = a.replace(/^http/, 'ws');
+    if (!/^wss?:\/\//.test(a)) a = `ws://${a}`;
+    const u = new URL(a);
+    if (!u.port && u.protocol === 'ws:') u.port = String(NET_PORT);
+    if (u.pathname === '/' || !u.pathname) u.pathname = '/ws';
+    if (https && u.protocol === 'ws:') return null; // página https não pode abrir ws:// (o navegador bloqueia)
+    return u.toString();
+  };
+  const ensureNet = (s: Settings): NetClient | null => {
+    if (net && !net.closed) return net;
+    let url: string | null;
+    try { url = netUrl(s); } catch { url = null; }
+    if (!url) {
+      menu.setLobby(null, location.protocol === 'https:' && s.server
+        ? 'Esta página é https e o navegador não deixa ela falar com ws://. Abra o jogo pelo endereço do servidor (http://IP:8787).'
+        : 'Endereço do servidor inválido.');
+      return null;
+    }
+    const c = NetClient.connect(url, s.netName || 'Cavaleiro');
+    net = c;
+    c.onLobby = (l) => { if (scene === 'menu') menu.setLobby(l); };
+    c.onError = (msg) => { if (scene === 'menu') menu.setLobby(c.lobby, msg); else { netNote = msg; netNoteT = t; } };
+    c.onStart = (cfg) => void startOnline(cfg);
+    c.onLeft = (name) => { netNote = `${name} caiu; um bot luta no lugar.`; netNoteT = t; };
+    c.onClose = () => {
+      if (net !== c) return;
+      net = null;
+      if (scene === 'menu') menu.setLobby(null, c.connected ? 'A conexão caiu.' : 'Não consegui falar com o servidor.');
+      else { netNote = 'A conexão com o servidor caiu.'; netNoteT = t; }
+    };
+    return c;
+  };
+  menu.onNetCreate = (s) => {
+    const c = ensureNet(s);
+    if (!c) return;
+    menu.setLobby(null, 'Conectando…');
+    const mode = (['duel', 'team', 'br'].includes(s.netMode) ? s.netMode : 'duel') as NetMode;
+    c.create({ mode, difficulty: s.difficulty, teamSize: Number(s.teamSize) || 4, count: 16 }, s.loadout);
+  };
+  menu.onNetJoin = (s, code) => {
+    if (!/^[A-Z]{4}$/.test(code)) { menu.setLobby(null, 'O código tem quatro letras.'); return; }
+    const c = ensureNet(s);
+    if (!c) return;
+    menu.setLobby(null, 'Conectando…');
+    c.join(code, s.loadout);
+  };
+  menu.onNetStart = () => net?.send({ t: 'start' });
+  menu.onNetTeam = () => { const l = net?.lobby; const me = l?.players[l.you]; if (me) net!.send({ t: 'team', team: me.team ? 0 : 1 }); };
+  menu.onNetLeave = () => { net?.close(); net = null; menu.setLobby(null); };
+  /** O servidor mandou montar a partida: mesma cfg (seed, assentos) que ele e os outros usam. */
+  const startOnline = async (cfg: MatchCfg) => {
+    scene = cfg.mode === 'team' ? 'team' : cfg.mode === 'br' ? 'br' : 'duel';
+    inTourney = false;
+    menu.show(false); hud.show(true); hud.hideEnd(); hud.setPaused(false); banner.hide();
+    brhud.show(cfg.mode === 'br'); brhud.hideResult();
+    paused = false; loop.paused = false;
+    input.enabled = true; input.clear();
+    lockPointer(canvas);
+    netNote = ''; netEl.classList.remove('hidden');
+    await load(cfg);
+    net?.ready();
+  };
+  /** Etiqueta da sala (e o aviso se o estado local divergir do servidor). */
+  const netLabel = () => {
+    if (!online()) { netEl.classList.add('hidden'); return; }
+    const c = net!, bad = c.desyncAt >= 0;
+    const note = netNote && t - netNoteT < 6 ? `<br>${netNote}` : '';
+    netEl.classList.remove('hidden');
+    netEl.classList.toggle('warn', bad);
+    netEl.innerHTML = `Online · sala <b>${c.lobby?.code ?? ''}</b>${c.buffered > 8 ? ' · alcançando o servidor' : ''}`
+      + (bad ? `<br>Esta partida divergiu do servidor no passo ${c.desyncAt}: o que você vê pode não ser o que os outros veem.` : '') + note;
+  };
+
   const tourneyBout = async () => {
     if (!tourney || tourney.over) { tourney = newTourney(tourney?.loadout ?? menu.settings.loadout); saveTourney(); }
     const c = currentChampion(tourney)!;
@@ -419,6 +510,7 @@ async function boot() {
     banner.show(c, tourney.stage, tourney.chances);
   };
   const rematch = () => {
+    if (online()) { net!.send({ t: 'again' }); netNote = 'Pedindo outra partida…'; netNoteT = t; return; }
     if (scene === 'duel' && inTourney) {
       // depois de vencer o chefe, R volta ao menu; senão a próxima luta (ou a mesma, se perdeu)
       if (tourney?.won) void toMenu(); else void tourneyBout();
@@ -437,7 +529,8 @@ async function boot() {
   const pause = () => {
     if (paused || hud.endVisible || brhud.resultVisible || loading) return;
     paused = true; pausedAt = performance.now();
-    loop.paused = true; hud.setPaused(true);
+    loop.paused = !online(); hud.setPaused(true); // online a partida não para: o servidor segue
+
     input.enabled = false; input.clear();
   };
   const resume = () => {
@@ -513,6 +606,12 @@ async function boot() {
       frame = input.sample(m.lockTarget);
       if (demo) demoInput(demo, m.simT, p, frame);
     }
+    if (net && m.cfg.seats) {
+      // online: manda a sua entrada e dá os passos que o servidor já mandou (com as entradas de todos)
+      net.sendInput(frame ?? neutralInput(p?.yaw ?? 0));
+      for (let n = net.due(); n > 0; n--) { m.stepNet(net.next()!); net.check(m.sim); }
+      return;
+    }
     m.step(frame, (mm) => {
       const sim = mm.sim, simT = mm.simT;
       if (demo === 'f3' && p) {
@@ -524,7 +623,7 @@ async function boot() {
     });
   };
 
-  const slow = (sec: number, scale: number) => { if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
+  const slow = (sec: number, scale: number) => { if (online()) return; if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
   const camV = new THREE.Vector3();
   /** Reação aos eventos: tremor, câmera lenta curta, execução em câmera de cinema, raios, sangue, sons. */
   const react = () => {
@@ -668,6 +767,7 @@ async function boot() {
     t += dt;
     const m = match, sim = m.sim, p = m.player;
     react();
+    netLabel();
     // câmera lenta no instante em que a lâmina entra na execução
     if (cine.active && !climaxSlowDone && cine.t >= cine.dur * cine.climax - 0.06) { climaxSlowDone = true; slow(0.3, 0.42); }
     if (slowT > 0) { slowT -= dt; loop.timeScale = slowScale; } else { loop.timeScale = 1; slowScale = 1; }

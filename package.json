@@ -18,7 +18,8 @@
     "bench": "node scripts/gen-textures.ts && node scripts/bench.ts",
     "video": "node scripts/video.ts",
     "sons": "node scripts/sons.ts",
-    "duelos": "node scripts/duelos.ts"
+    "duelos": "node scripts/duelos.ts",
+    "server": "node src/net/server.ts"
   },
   "dependencies": {
     "jolt-physics": "^1.1.2",

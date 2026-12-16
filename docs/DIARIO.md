@@ -244,3 +244,22 @@
   você assiste), menu → Batalha em times, tela de fim com abates e "dano sofrido" pelo que você levou.
 - `?scene=team&size=8` abre direto; `allbots` só bots. Teste `tests/times.test.ts` (sem fogo amigo, 4×4 termina).
 - Print `times` (6×6, as linhas se encontrando) para o PC.
+
+## Online (F7)
+- Escolha: entradas determinísticas com servidor autoritativo, não estado. Mandar o estado exigiria espelhar no
+  cliente tudo que o desenho lê (ossos, decepados, marcas de golpe, equipamento, loot, zona do BR); as entradas são
+  sete inteiros por cavaleiro e a sim já era reproduzível pela seed (`quantizeInput` existia para isto).
+- `Match`: `cfg.seats` (os humanos) e `cfg.me` (qual é você; -1 no servidor). Duelo, times e BR põem os humanos nas
+  vagas e bots no resto. `netFocus`: o foco do LOD de física são todos os humanos, igual em todo lugar (o LOD mexe na
+  física, então não pode depender de quem está olhando). `stepNet(frames)` dá um passo com as entradas recebidas
+  sem pensar nenhum bot.
+- `src/net/`: `proto.ts` (mensagens, entrada em inteiros, hash), `ws.ts` (WebSocket do servidor), `room.ts` (saguão,
+  partida, fila de entrada), `server.ts` (HTTP + salas + relógio), `client.ts` (conexão, fila de passos, conferência).
+- Teste `tests/online.test.ts` com servidor real e clientes WebSocket do Node com atraso simulado (60/90 ms e 40/70 ms,
+  com variação): duelo entre dois humanos (as três sims batem em todos os hashes; cada um dirige o seu; o andar chega),
+  times 3×3 com dois humanos e bots, um sai no meio e vira bot, o outro segue em sincronia.
+- Em Node, um BR online com um cliente headless: 16 cavaleiros, 800 passos, 13 hashes iguais.
+- Achado no caminho: um teste chamava a sim de uma partida já descartada e o Jolt quebrava ("null function"). Não era
+  o Jolt: destruir um mundo com outros vivos funciona (conferido); o erro era usar o descartado.
+- Não visto no browser (sem Chromium na nuvem). Conferir no PC: `npm run build && npm run server`, abrir duas abas em
+  http://localhost:8787, criar a sala numa e entrar com o código na outra. Ver se o aviso de divergência não aparece.

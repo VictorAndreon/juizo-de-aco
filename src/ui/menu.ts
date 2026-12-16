@@ -7,10 +7,12 @@ import type { WarnMode } from './hud.ts';
 import { LESSONS } from '../game/lessons.ts';
 import { CHAMPIONS, TOURNEY_CHANCES, type TourneyState } from '../game/tourney.ts';
 import { ladderHtml } from './tourneyui.ts';
+import type { LobbyState } from '../net/client.ts';
 
-export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string }
+export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string;
+  /** online: nome, servidor (vazio = o desta página) e modo da sala */ netName: string; server: string; netMode: string }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -37,6 +39,11 @@ export class Menu {
   onTeam: (s: Settings) => void = () => {};
   /** torneio: `fresh` começa outro (com a armadura escolhida); senão continua o salvo */
   onTourney: (fresh: boolean) => void = () => {};
+  onNetCreate: (s: Settings) => void = () => {};
+  onNetJoin: (s: Settings, code: string) => void = () => {};
+  onNetStart: () => void = () => {};
+  onNetTeam: () => void = () => {};
+  onNetLeave: () => void = () => {};
   onPreset: (p: PresetName) => void = () => {};
   onSettings: (s: Settings) => void = () => {};
   private presetName: PresetName;
@@ -62,7 +69,7 @@ export class Menu {
           <button data-p="controls">Controles</button>
           <button data-p="br">Battle royale</button>
           <button data-p="team">Batalha em times</button>
-          <button disabled title="fase 7">Online <em>em breve</em></button>
+          <button data-p="online">Online</button>
         </nav>
         <section class="panel" data-panel="duel">
           <h3>Sua armadura e arma</h3>
@@ -107,6 +114,32 @@ export class Menu {
           <p class="hint"><kbd>Tab</kbd> trava só em inimigos · losango vermelho sobre os aliados · morto, <kbd>Espaço</kbd> troca quem você assiste</p>
           <button class="go" data-a="team">Para a batalha</button>
         </section>
+        <section class="panel" data-panel="online">
+          <h3>Online · salas por código</h3>
+          <p>Um de vocês roda o servidor (<kbd>npm run server</kbd>) e passa o endereço; os outros abrem esse endereço no navegador.
+          Quem cria a sala recebe um código de quatro letras. As vagas que faltarem ficam com bots.</p>
+          <div class="n-form">
+            <label class="row">Seu nome <input type="text" maxlength="20" data-s="netName" placeholder="Cavaleiro"></label>
+            <label class="row">Servidor <input type="text" maxlength="80" data-s="server" placeholder="este endereço"></label>
+            <h3>Criar uma sala</h3>
+            <div class="cards">${card('netMode', 'duel', 'Duelo', 'um contra um')}${card('netMode', 'team', 'Times', 'vermelhos contra azuis')}${card('netMode', 'br', 'Battle royale', 'dezesseis no vale')}</div>
+            <div class="cards n-size">${['4', '6', '8'].map((n) => card('teamSize', n, `${n} contra ${n}`, '')).join('')}</div>
+            <h3>Dificuldade dos bots</h3>
+            <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, '')).join('')}</div>
+            <h3>Sua armadura e arma</h3>
+            <div class="cards">${lo.map((k) => card('loadout', k, LOADOUT_INFO[k].name, '')).join('')}</div>
+            <div class="row-go"><button class="go" data-a="ncreate">Criar sala</button></div>
+            <h3>Entrar numa sala</h3>
+            <div class="row-go"><input type="text" class="n-code" maxlength="4" placeholder="CÓDIGO" autocomplete="off"><button class="go" data-a="njoin">Entrar</button></div>
+          </div>
+          <div class="n-lobby hidden">
+            <h3>Sala <b class="n-room"></b></h3>
+            <p class="n-mode"></p>
+            <ol class="n-players"></ol>
+            <div class="row-go"><button class="go" data-a="nstart">Começar</button><button class="go quiet" data-a="nteam">Trocar de time</button><button class="go quiet" data-a="nleave">Sair da sala</button></div>
+          </div>
+          <p class="n-status"></p>
+        </section>
         <section class="panel" data-panel="training">
           <h3>Treino guiado</h3>
           <p>Lições curtas contra um boneco que segue um roteiro. Ninguém morre de golpe; cada lição mostra o objetivo e o que deu errado.</p>
@@ -141,6 +174,7 @@ export class Menu {
       if (!k) return;
       if (k === 'invertY') this.settings.invertY = t.checked;
       else if (k === 'volume' || k === 'sensitivity') this.settings[k] = Number(t.value);
+      else if (k === 'netName' || k === 'server') this.settings[k] = t.value.trim();
       saveSettings(this.settings);
       this.onSettings(this.settings);
     });
@@ -162,6 +196,31 @@ export class Menu {
     if (b.dataset.a === 'team') this.onTeam(this.settings);
     if (b.dataset.a === 'tcont') this.onTourney(false);
     if (b.dataset.a === 'tnew') this.onTourney(true);
+    if (b.dataset.a === 'ncreate') this.onNetCreate(this.settings);
+    if (b.dataset.a === 'njoin') this.onNetJoin(this.settings, (this.root.querySelector('.n-code') as HTMLInputElement).value.trim().toUpperCase());
+    if (b.dataset.a === 'nstart') this.onNetStart();
+    if (b.dataset.a === 'nteam') this.onNetTeam();
+    if (b.dataset.a === 'nleave') this.onNetLeave();
+  }
+
+  /** Saguão do online (null = fora de sala) e a linha de estado (erros, "conectando..."). */
+  setLobby(l: LobbyState | null, status = '') {
+    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector(`[data-panel="online"] ${sel}`) as T;
+    q('.n-form').classList.toggle('hidden', !!l);
+    q('.n-lobby').classList.toggle('hidden', !l);
+    q('.n-status').textContent = status;
+    if (!l) return;
+    const me = l.players[l.you];
+    const modes: Record<string, string> = { duel: 'Duelo', team: `Times, ${l.cfg.teamSize} contra ${l.cfg.teamSize}`, br: `Battle royale, ${l.cfg.count} no vale` };
+    const cap = l.cfg.mode === 'duel' ? 2 : l.cfg.mode === 'team' ? l.cfg.teamSize * 2 : l.cfg.count;
+    q('.n-room').textContent = l.code;
+    q('.n-mode').textContent = `${modes[l.cfg.mode]} · bots ${DIFFICULTIES[l.cfg.difficulty]?.name ?? ''} · ${l.players.length} de ${cap} (o resto, bots)`;
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    q('.n-players').innerHTML = l.players.map((p) => `<li class="${p.seat === l.you ? 'me' : ''}">${esc(p.name)} · ${LOADOUT_INFO[p.loadout]?.name ?? p.loadout}`
+      + `${l.cfg.mode === 'team' ? ` · <i class="team t${p.team}">${p.team ? 'azul' : 'vermelho'}</i>` : ''}${p.host ? ' · anfitrião' : ''}${p.online ? '' : ' · caiu'}</li>`).join('');
+    q('[data-a="nstart"]').classList.toggle('hidden', !me?.host);
+    q('[data-a="nteam"]').classList.toggle('hidden', l.cfg.mode !== 'team');
+    if (!me?.host) q('.n-status').textContent = status || 'Esperando o anfitrião começar.';
   }
 
   open(panel: string) {
@@ -171,6 +230,7 @@ export class Menu {
 
   private refresh() {
     const s = this.settings as unknown as Record<string, string>;
+    this.root.querySelector('.n-size')?.classList.toggle('hidden', this.settings.netMode !== 'team');
     for (const c of this.root.querySelectorAll<HTMLElement>('.card')) {
       const g = c.dataset.g;
       if (!g) continue;

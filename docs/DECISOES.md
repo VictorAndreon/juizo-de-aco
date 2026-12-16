@@ -324,3 +324,33 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   acaba: Vitória/Derrota, abates, "Outra batalha" (R).
 - **Medido em Node** (só bots, cavaleiro): 6×6 em 12 seeds, vermelhos 7 × 5 azuis, 31 a 67 s por batalha; 8×8 a
   1,8–2,3 ms por passo da sim.
+
+## Online (F7)
+- **Como funciona:** o servidor (`npm run server`, porta 8787) roda a partida de verdade, com a mesma sim, e a cada
+  passo manda para todos as entradas que usou para todos os cavaleiros (as dos bots também, já quantizadas). Cada
+  cliente roda a mesma sim com essas entradas. Como a sim é determinística (mesma seed, mesmo binário do Jolt, mesmo
+  V8), todos veem a mesma luta sem mandar estado: sangue, decepados, loot, muralha de fogo, tudo sai igual de graça.
+  São ~30 bytes por cavaleiro por passo.
+- **Autoridade:** só o servidor decide o que entra em cada passo; o cliente só manda a própria entrada. A cada segundo
+  o servidor manda um resumo do estado (hash de posição, vida e fôlego de todos); se o do cliente divergir, aparece um
+  aviso amarelo no canto ("esta partida divergiu do servidor") e o servidor registra. Não há correção: divergiu, a
+  partida daquele cliente segue errada. Risco conhecido: Firefox (outro motor de JS, funções como `Math.sin` podem
+  diferir no último bit). Chrome, Edge e Node usam o mesmo V8.
+- **Predição: não tem (ainda).** A câmera e a mira giram na hora (são locais), mas o corpo do seu cavaleiro responde
+  com o atraso da rede: ida e volta ao servidor mais ~2 passos de folga (na rede de casa, ~50–80 ms; pela internet,
+  somando a ida e volta). Prever direito exige voltar a sim no tempo e refazer passos (rollback), e a sim ainda não
+  sabe salvar e restaurar o estado inteiro (Jolt e cavaleiros). Ficou para depois, se o atraso incomodar na prática.
+  Os outros cavaleiros não precisam de interpolação especial: o desenho já interpola entre passos.
+- **Ritmo:** o servidor anda a 60 Hz pelo relógio dele e repete a última entrada de quem atrasar. O cliente guarda 2
+  passos antes de tocar; se a fila crescer, dá 2 passos por quadro até alcançar; se secar, espera juntar de novo. Se o
+  cliente adiantar (rede engasgou e chegou tudo junto), o servidor junta as sobras sem perder botão apertado.
+- **Salas:** código de 4 letras (sem I, L, O). Modos: duelo (2), times (2×4 a 2×8, os humanos se alternam entre os
+  lados; "Trocar de time" no saguão) e battle royale (16). As vagas que sobram são bots da dificuldade escolhida.
+  Quem cria é o anfitrião e começa a partida; depois do resultado, R pede outra (com outra seed) para a sala toda.
+- **Quem cai:** no saguão sai da lista; na partida, o cavaleiro dele vira bot na hora e a sala segue.
+- **Onde jogar:** o servidor também entrega o jogo compilado (`npm run build` antes) na mesma porta: os amigos abrem
+  `http://IP-do-PC:8787`. A página do GitHub Pages é https e o navegador não deixa ela falar com `ws://`; ela só
+  serviria com um servidor em `wss://` (atrás de um proxy com certificado). No `npm run dev`, `/ws` vai para o 8787.
+- **Sem dependência nova:** o WebSocket do servidor é feito à mão sobre `node:http` (`src/net/ws.ts`, ~90 linhas:
+  handshake, quadros de texto, ping e fechamento). O cliente usa o WebSocket do navegador (o do Node nos testes).
+- Fora do online: clima por URL (`wx`) é ignorado (mexe na sim); câmera lenta e pausa não param a sim.

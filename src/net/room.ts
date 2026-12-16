@@ -1,0 +1,192 @@
+// Uma sala do servidor: o saguão (quem entrou, armadura, time) e a partida autoritativa.
+// Não sabe de rede: recebe mensagens já decodificadas de um Peer e manda por ele.
+// A cada passo: pega uma entrada da fila de cada humano (ou repete a última), deixa os bots pensarem,
+// quantiza tudo e manda a lista inteira para os clientes, que rodam a mesma sim com ela.
+import { Match, type MatchCfg, type Seat } from '../game/match.ts';
+import { DuelBot } from '../sim/ai/duelist.ts';
+import { BrBot } from '../sim/ai/brbot.ts';
+import { LOADOUTS } from '../sim/data.ts';
+import { neutralInput, type InputFrame } from '../sim/input.ts';
+import {
+  decodeInput, encodeInput, simHash, FRAMES_PER_MSG, HASH_EVERY,
+  type ClientMsg, type LobbyPlayer, type RoomCfg, type ServerMsg, type WireInput,
+} from './proto.ts';
+
+export interface Peer { readonly name: string; send(m: ServerMsg): void }
+
+interface Member { peer: Peer | null; name: string; loadout: string; team: number; ready: boolean; queue: InputFrame[]; last: InputFrame }
+
+/** Fila de entrada maior que isto: o cliente adiantou (rede engasgou); junta as sobras sem perder botão. */
+const QUEUE_MAX = 6;
+/** Depois do resultado, a sala ainda roda um pouco (corpos caindo) e para de gastar CPU. */
+const AFTER_RESULT = 20 * 60;
+
+export function roomCapacity(cfg: RoomCfg): number {
+  return cfg.mode === 'duel' ? 2 : cfg.mode === 'team' ? cfg.teamSize * 2 : cfg.count;
+}
+
+export function sanitizeRoomCfg(c: Partial<RoomCfg>): RoomCfg {
+  const mode = c.mode === 'team' || c.mode === 'br' ? c.mode : 'duel';
+  const diffs = ['escudeiro', 'cavaleiro', 'campeao', 'carrasco'] as const;
+  const difficulty = diffs.includes(c.difficulty as typeof diffs[number]) ? c.difficulty! : 'cavaleiro';
+  const teamSize = Math.max(2, Math.min(8, Math.round(Number(c.teamSize) || 4)));
+  const count = Math.max(2, Math.min(16, Math.round(Number(c.count) || 16)));
+  return { mode, difficulty, teamSize, count };
+}
+
+const cleanName = (s: unknown) => String(s ?? '').replace(/[<>&"'\u0000-\u001f]/g, '').trim().slice(0, 20) || 'Cavaleiro';
+const cleanLoadout = (s: unknown) => (typeof s === 'string' && s in LOADOUTS ? s : 'duelist');
+
+export class Room {
+  readonly code: string;
+  readonly cfg: RoomCfg;
+  readonly members: Member[] = [];
+  match: Match | null = null;
+  /** passos dados na partida atual */
+  step = 0;
+  /** a partida só começa a andar quando todos os humanos montaram a deles */
+  waiting = false;
+  private waitT = 0;
+  private seedBase: number;
+  private out: WireInput[][] = [];
+  private outTick = 0;
+  private afterResult = 0;
+  private starting = false;
+
+  constructor(code: string, cfg: RoomCfg, seedBase: number) {
+    this.code = code; this.cfg = cfg; this.seedBase = seedBase;
+  }
+
+  get empty() { return this.members.every((m) => !m.peer); }
+  get running() { return !!this.match; }
+
+  join(peer: Peer, loadout: string): string | null {
+    if (this.members.length >= roomCapacity(this.cfg)) return 'Sala cheia.';
+    if (this.match || this.starting) return 'A partida já começou.';
+    const team = this.cfg.mode === 'team' ? this.members.filter((m) => m.team === 0).length <= this.members.filter((m) => m.team === 1).length ? 0 : 1 : 0;
+    this.members.push({ peer, name: cleanName(peer.name), loadout: cleanLoadout(loadout), team, ready: false, queue: [], last: neutralInput() });
+    this.lobby();
+    return null;
+  }
+
+  /** O jogador saiu (fechou a aba ou caiu). Na partida, o cavaleiro dele vira bot. */
+  leave(peer: Peer) {
+    const i = this.members.findIndex((m) => m.peer === peer);
+    if (i < 0) return;
+    const mem = this.members[i];
+    if (!this.match) { this.members.splice(i, 1); this.lobby(); return; }
+    mem.peer = null; mem.queue.length = 0;
+    const k = this.match.seatKnights[i];
+    if (k && !k.dead) {
+      const seed = this.match.cfg.seed * 13 + i;
+      if (this.cfg.mode === 'br') this.match.brBots[k.id] = new BrBot(k, this.cfg.difficulty, seed);
+      else this.match.bots[k.id] = new DuelBot(k, this.cfg.difficulty, seed);
+    }
+    this.broadcast({ t: 'left', seat: i, name: mem.name });
+  }
+
+  onMessage(peer: Peer, msg: ClientMsg) {
+    const i = this.members.findIndex((m) => m.peer === peer);
+    if (i < 0) return;
+    const mem = this.members[i];
+    switch (msg.t) {
+      case 'loadout': if (!this.match) { mem.loadout = cleanLoadout(msg.loadout); this.lobby(); } break;
+      case 'team': if (!this.match && this.cfg.mode === 'team') { mem.team = msg.team === 1 ? 1 : 0; this.lobby(); } break;
+      case 'start': if (i === this.hostIndex() && !this.match) void this.start(); break;
+      case 'again': if (this.match?.result) void this.start(); break;
+      case 'ready': mem.ready = true; break;
+      case 'in': {
+        if (!this.match || !Array.isArray(msg.f)) break;
+        for (const w of msg.f.slice(0, 30)) if (Array.isArray(w) && w.length === 7) mem.queue.push(decodeInput(w.map((v) => Number(v) | 0) as WireInput));
+        break;
+      }
+      default: break;
+    }
+  }
+
+  hostIndex() { return this.members.findIndex((m) => !!m.peer); }
+
+  lobby() {
+    const host = this.hostIndex();
+    const players: LobbyPlayer[] = this.members.map((m, seat) => ({ seat, name: m.name, loadout: m.loadout, team: m.team, host: seat === host, online: !!m.peer }));
+    this.members.forEach((m, you) => m.peer?.send({ t: 'lobby', code: this.code, cfg: this.cfg, players, you, running: !!this.match }));
+  }
+
+  /** Monta a partida (a primeira, ou outra depois do resultado) e avisa cada humano com o assento dele. */
+  async start() {
+    if (this.starting) return;
+    this.starting = true;
+    try {
+      // quem caiu na partida anterior sai da sala
+      for (let i = this.members.length - 1; i >= 0; i--) if (!this.members[i].peer) this.members.splice(i, 1);
+      if (!this.members.length) return;
+      const c = this.cfg;
+      this.seedBase = (this.seedBase * 1103515245 + 12345) >>> 0;
+      const seed = 1 + (this.seedBase % 100000);
+      const seats: Seat[] = this.members.map((m) => ({ name: m.name, loadout: m.loadout, team: m.team }));
+      const foes = ['duelist', 'fullplate', 'mail', 'brute'];
+      const cfg: MatchCfg = {
+        mode: c.mode, seed, loadout: 'duelist', foe: foes[seed % foes.length], difficulty: c.difficulty, ai: 'bot',
+        seats, teamSize: c.teamSize, count: c.count,
+      };
+      this.match?.dispose();
+      this.match = null;
+      const m = await Match.create({ ...cfg, me: -1 });
+      this.match = m; this.step = 0; this.out = []; this.outTick = 0; this.afterResult = 0;
+      this.waiting = true; this.waitT = 0;
+      for (const mem of this.members) { mem.ready = false; mem.queue.length = 0; mem.last = neutralInput(); }
+      this.members.forEach((mem, i) => {
+        const k = m.seatKnights[i];
+        if (k) mem.last = neutralInput(k.yaw);
+        mem.peer?.send({ t: 'start', cfg, you: i });
+      });
+      this.lobby();
+    } finally { this.starting = false; }
+  }
+
+  /** Um passo de 1/60 s (o servidor chama no ritmo dele). */
+  tick() {
+    const m = this.match;
+    if (!m) return;
+    if (this.waiting) {
+      // espera todos montarem a partida (no máximo 15 s; quem não ficou pronto entra atrasado)
+      this.waitT++;
+      if (this.members.every((x) => !x.peer || x.ready) || this.waitT > 15 * 60) this.waiting = false;
+      else return;
+    }
+    if (m.result && ++this.afterResult > AFTER_RESULT) return;
+    this.members.forEach((mem, i) => {
+      const k = m.seatKnights[i];
+      if (!k || !mem.peer) return;
+      const q = mem.queue;
+      while (q.length > QUEUE_MAX) { const a = q.shift()!; q[0].buttons |= a.buttons; }
+      const f = q.shift();
+      if (f) mem.last = f;
+      Object.assign(m.inputs[k.id], mem.last);
+    });
+    const used: WireInput[] = [];
+    m.step(null, (mm) => {
+      // quantiza tudo (bots inclusive): o servidor usa exatamente os números que os clientes vão receber
+      for (let i = 0; i < mm.inputs.length; i++) { const w = encodeInput(mm.inputs[i]); decodeInput(w, mm.inputs[i]); used.push(w); }
+    });
+    dropEvents(m);
+    if (!this.out.length) this.outTick = this.step;
+    this.out.push(used);
+    this.step++;
+    if (this.out.length >= FRAMES_PER_MSG) this.flush();
+    if (this.step % HASH_EVERY === 0) { this.flush(); this.broadcast({ t: 'hash', tick: this.step, h: simHash(m.sim) }); }
+  }
+
+  flush() {
+    if (!this.out.length) return;
+    this.broadcast({ t: 'f', tick: this.outTick, f: this.out });
+    this.out = [];
+  }
+
+  broadcast(msg: ServerMsg) { for (const m of this.members) m.peer?.send(msg); }
+
+  dispose() { this.match?.dispose(); this.match = null; }
+}
+
+/** O servidor não desenha nada: descarta os eventos acumulados. */
+function dropEvents(m: Match) { m.pending.length = 0; }

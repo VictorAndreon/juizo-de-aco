@@ -153,6 +153,10 @@ export class HitSystem {
     const ca = a.combat, cb = b.combat;
     const aStrike = ca.striking, bStrike = cb.striking;
     const emit = (e: SimEvent) => this.host.emit(e);
+    // o golpe que bateu na lâmina não acerta o corpo no mesmo instante
+    ca.pairCooldown.set(b.id, 0.35); cb.pairCooldown.set(a.id, 0.35);
+    if (aStrike) ca.hitVictims.add(b.id);
+    if (bStrike) cb.hitVictims.add(a.id);
     if (aStrike && bStrike) {
       // os dois golpes se encontram: amarram e voltam
       ca.recoil(0.3); cb.recoil(0.3);
@@ -202,7 +206,7 @@ export class HitSystem {
     const c = a.combat;
     const striking = c.striking || (c.act === 'thrust' && c.phase === 'recover' && c.t < 0.05);
     if (striking && c.hitVictims.has(v.id)) return;
-    if (!striking && (c.pairCooldown.has(v.id) || bl.maxSpd < DMG.incidental.minSpeed)) return;
+    if (!striking && (c.pairCooldown.has(v.id) || bl.maxSpd < DMG.incidental.minSpeed || c.phase === 'wind' || c.act === 'parried')) return;
     const pads = this.padsFor(v);
     let best = -1, bestBone = -1, bestScore = 0, bestS = 0, bestT = 0;
     for (let b = 0; b < BONE_COUNT; b++) {
@@ -255,7 +259,9 @@ export class HitSystem {
     const along = vDot(vd, bl.dir);
     vSet(_q, vd.x - bl.dir.x * along, vd.y - bl.dir.y * along, vd.z - bl.dir.z * along);
     const ql = vLen(_q);
-    const edge = ql > 1e-4 ? Math.abs(vDot(_q, bl.edge)) / ql : 0;
+    let edge = ql > 1e-4 ? Math.abs(vDot(_q, bl.edge)) / ql : 0;
+    // golpe intencional: o pulso corrige o gume (a trajetória física diverge um pouco do fantasma no pico)
+    if (striking && c.act === 'cut') edge = Math.max(edge, DMG.edge.strikeMin);
     // ponto no referencial do osso
     vSet(_l, pos.x - bp.x, pos.y - bp.y, pos.z - bp.z);
     qRot(_l, qConj(_iq, br), _l);

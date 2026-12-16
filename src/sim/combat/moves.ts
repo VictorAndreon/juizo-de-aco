@@ -91,7 +91,8 @@ export function thrustPose(out: SwordPose, height: number, u: number, half: bool
   const ty = y > 0 ? 0.2 * y + 0.02 : 0.24 * y;
   const s = smoothstep(0, 1, u);
   vSet(out.p, lerp(-0.12, -0.04, s), lerp(-0.08 + ty * 0.3, ty, s), lerp(0.02, half ? 0.5 : 0.66, s));
-  vSet(out.d, lerp(-0.08, 0.02, s), lerp(0.12, 0.02 - ty * 0.15, s), 1);
+  // o peito inclina para a frente na estocada: a direção compensa para a ponta subir até o peito do alvo
+  vSet(out.d, lerp(0.1, 0.03, s), lerp(0.12, 0.3 + y * 0.28, s), 1);
   vNorm(out.d, out.d);
   vSet(out.e, 0, -1, 0);
   return out;
@@ -99,12 +100,18 @@ export function thrustPose(out: SwordPose, height: number, u: number, half: bool
 
 /** Guarda: alta (cobre cabeça), média, baixa; lado -1 direita, 1 esquerda (para onde vem o golpe). */
 export function guardPose(out: SwordPose, height: 'high' | 'mid' | 'low', side: number): SwordPose {
-  if (height === 'high') {
-    vSet(out.p, -0.12, 0.24, 0.3); vSet(out.d, 0.92, 0.3, 0.25); vSet(out.e, 0, 1, 0.2);
+  if (height === 'high' && side === 0) {
+    // golpe vertical: lâmina atravessada acima da testa, ponta para a esquerda
+    vSet(out.p, -0.1, 0.42, 0.26); vSet(out.d, 0.95, 0.2, 0.15); vSet(out.e, 0, 1, 0.2);
+  } else if (height === 'high') {
+    // diagonal alto: mãos na altura do ombro do lado ameaçado, lâmina para cima e para fora (cobre cabeça e ombro)
+    vSet(out.p, side * 0.18 - 0.04, 0.1, 0.3); vSet(out.d, side * 0.55, 0.8, 0.15); vSet(out.e, side, 0.2, 0.3);
   } else if (height === 'low') {
-    vSet(out.p, -0.06, -0.12, 0.34); vSet(out.d, 0.35 * -side, -0.85, 0.4); vSet(out.e, -side, 0, 0.3);
+    // mãos baixas, ponta para baixo e para fora do lado ameaçado
+    vSet(out.p, side * 0.1 - 0.04, -0.24, 0.3); vSet(out.d, side * 0.45, -0.6, 0.65); vSet(out.e, side, -0.3, 0);
   } else {
-    vSet(out.p, -0.08 + side * 0.08, 0.02, 0.34); vSet(out.d, 0.25 * side, 0.92, 0.25); vSet(out.e, side, 0, 0.35);
+    // mãos na cintura do lado ameaçado, lâmina em pé um pouco para fora: cobre do quadril à cabeça
+    vSet(out.p, side * 0.16 - 0.04, -0.25, 0.3); vSet(out.d, side * 0.35, 0.92, 0.12); vSet(out.e, side, 0, 0.35);
   }
   vNorm(out.d, out.d);
   // gume perpendicular à lâmina

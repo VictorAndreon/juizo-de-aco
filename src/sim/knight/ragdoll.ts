@@ -299,8 +299,8 @@ export class Ragdoll {
   }
 
   /** Assistência de mundo num corpo: puxa a velocidade em direção a um alvo (usado nas mãos para golpes precisos). */
-  assist(i: number, target: V3, targetRot: Q4 | null, gain: number, current: WorldPose) {
-    if (gain <= 0 || this.severed[i]) return;
+  assist(i: number, target: V3, targetRot: Q4 | null, gain: number, current: WorldPose, rotGain = gain) {
+    if ((gain <= 0 && rotGain <= 0) || this.severed[i]) return;
     const b = this.bodies[i];
     const cp = current.pos[i];
     const lv = b.GetLinearVelocity();
@@ -312,7 +312,8 @@ export class Ragdoll {
       qMul(_q, targetRot, qConj(_q2, current.rot[i]));
       qToRotVec(_rv, qNorm(_q, _q));
       const kr = 0.45;
-      this.tv2.Set(av.GetX() + ((_rv.x * kr) / DT - av.GetX()) * gain, av.GetY() + ((_rv.y * kr) / DT - av.GetY()) * gain, av.GetZ() + ((_rv.z * kr) / DT - av.GetZ()) * gain);
+      const g = Math.min(1, rotGain);
+      this.tv2.Set(av.GetX() + ((_rv.x * kr) / DT - av.GetX()) * g, av.GetY() + ((_rv.y * kr) / DT - av.GetY()) * g, av.GetZ() + ((_rv.z * kr) / DT - av.GetZ()) * g);
     } else this.tv2.Set(av.GetX(), av.GetY(), av.GetZ());
     this.phys.bi.SetLinearAndAngularVelocity(b.GetID(), this.tv, this.tv2);
   }

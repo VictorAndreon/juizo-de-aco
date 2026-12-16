@@ -14,13 +14,16 @@ import type { Knight } from '../knight/knight.ts';
 export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried';
 export type Phase = 'wind' | 'strike' | 'recover';
 
-export const GUARD_IDLE: SwordPose = swordPose(v3(-0.03, -0.21, 0.31), v3(0.06, 0.62, 0.78), v3(0, -0.78, 0.62));
+/** Repouso: ponta para a frente e para baixo, fora da linha central (só a guarda ativa cobre o corpo). */
+export const GUARD_IDLE: SwordPose = swordPose(v3(-0.12, -0.26, 0.22), v3(-0.42, -0.55, 0.72), v3(0.2, -0.75, -0.45));
 const RUN_POSE: SwordPose = swordPose(v3(-0.22, -0.32, 0.1), v3(-0.05, 0.3, 1), v3(0, -1, 0.3));
 const PARRIED_POSE: SwordPose = swordPose(v3(-0.32, 0.18, 0.12), v3(-0.85, 0.5, 0.1), v3(0, 0, 1));
 const HALF_GUARD: SwordPose = swordPose(v3(-0.06, -0.06, 0.26), v3(0.05, 0.2, 1), v3(0, -1, 0.2));
 const MORD_GUARD: SwordPose = swordPose(v3(-0.1, 0.1, 0.22), v3(0.1, 0.85, 0.4), v3(0, 0.2, -1));
 
 const _tmp = newSwordPose();
+const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6 };
+const CUT_IDX: Record<CutDir, number> = { hr: 0, hl: 1, mr: 2, ml: 3, lr: 4, ll: 5, v: 6 };
 
 export class Combat {
   readonly k: Knight;
@@ -45,7 +48,7 @@ export class Combat {
   guardH: 'high' | 'mid' | 'low' = 'mid';
   guardSide = -1;
   private threatT = 0;
-  private threatKey = '';
+  private threatKey = -1;
   grip: GripMode = 'normal';
   hitstop = 0;
   /** janela de contra-ataque depois de um parry */
@@ -216,7 +219,7 @@ export class Combat {
         this.restPose(input);
         lerpSword(tgt, this.out, this.out, 0);
         assist = this.guard ? 0.25 : 0;
-        chase = this.guard ? 16 : 10;
+        chase = this.guard ? 24 : 10;
         break;
       case 'cut': {
         if (this.phase === 'wind') {
@@ -224,7 +227,7 @@ export class Combat {
           lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
           const tw = cutTwist(this.cut, 0);
           yaw = tw.yaw * u * (1 + this.charge); pitch = tw.pitch * u;
-          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.3 / this.speed);
+          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.36 / this.speed);
           chase = 30;
         } else if (this.phase === 'strike') {
           const s = 0.5 - 0.5 * Math.cos(Math.PI * u);
@@ -247,18 +250,18 @@ export class Combat {
         if (this.phase === 'wind') {
           thrustPose(_tmp, this.thrustH, 0, half);
           lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
-          yaw = -14 * u; pitch = -4 * u;
+          yaw = -5 * u; pitch = -4 * u;
           if (u >= 1 && !(input.buttons & (half ? BTN.ATTACK : BTN.THRUST) && this.charge < DMG.charge.maxSec)) this.beginStrike((half ? 0.15 : 0.17) / this.speed);
           chase = 30;
         } else if (this.phase === 'strike') {
           thrustPose(tgt, this.thrustH, u, half);
-          yaw = lerp(-14, 10, u); pitch = lerp(-4, 8, u); lunge = 0.28 * smoothstep(0, 1, u);
+          yaw = lerp(-5, 3, u); pitch = lerp(-4, 5, u); lunge = 0.28 * smoothstep(0, 1, u);
           assist = half ? 0.55 : 0.4; chase = 60;
           if (u >= 1) this.next('recover', 0.3 / this.speed);
         } else {
           thrustPose(_tmp, this.thrustH, 1, half);
           lerpSword(tgt, _tmp, this.baseGuard(input), smoothstep(0, 1, u));
-          yaw = 10 * (1 - u); lunge = 0.28 * (1 - smoothstep(0, 1, u));
+          yaw = 3 * (1 - u); lunge = 0.28 * (1 - smoothstep(0, 1, u));
           if (u >= 1) this.end();
         }
         break;
@@ -315,7 +318,7 @@ export class Combat {
   /** Pose de repouso: guarda (orientada pela ameaça) ou empunhadura parada. */
   private restPose(input: InputFrame) {
     lerpSword(this.target, this.baseGuard(input), this.baseGuard(input), 0);
-    lerpSword(this.out, this.out, this.target, 1 - Math.exp(-DT * (this.guard ? 16 : 10)));
+    lerpSword(this.out, this.out, this.target, 1 - Math.exp(-DT * (this.guard ? 24 : 10)));
   }
 
   private baseGuard(input: InputFrame): SwordPose {
@@ -332,10 +335,10 @@ export class Combat {
       if (d < bd) { bd = d; best = o; }
     }
     let h: 'high' | 'mid' | 'low' = input.pitch > 0.3 ? 'high' : input.pitch < -0.3 ? 'low' : 'mid';
-    let side = -1;
+    let side = h === 'high' ? 0 : -1;
     if (best) {
       const c = best.combat;
-      const key = `${best.id}:${c.swingId}:${c.act}:${c.cut}`;
+      const key = best.id * 1e6 + c.swingId * 100 + ACT_IDX[c.act] * 10 + CUT_IDX[c.cut];
       if (key !== this.threatKey) { this.threatKey = key; this.threatT = 0; }
       this.threatT += DT;
       // tempo de reação: depois de 0,1 s a guarda vai para o lado do golpe
@@ -343,8 +346,8 @@ export class Combat {
         if (c.act === 'cut') {
           const def = CUTS[c.cut];
           h = def.height === 'high' ? 'high' : def.height === 'low' ? 'low' : 'mid';
-          side = def.side === 0 ? -1 : -def.side; // golpe pela direita dele chega pela minha esquerda
-        } else if (c.act === 'mord') h = 'high';
+          side = -def.side; // golpe pela direita dele chega pela minha esquerda (0 = vertical)
+        } else if (c.act === 'mord') { h = 'high'; side = 0; }
         else if (c.act === 'thrust') { h = c.thrustH > 0.5 ? 'high' : c.thrustH < -0.5 ? 'low' : 'mid'; side = -1; }
       }
     }

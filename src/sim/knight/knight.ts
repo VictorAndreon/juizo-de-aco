@@ -34,7 +34,7 @@ export interface KnightHost {
 export interface HitMark { bone: number; p: V3; n: V3; dent: number; cut: number; blood: number }
 
 /** Guarda padrão (peito): mãos na altura do umbigo, ponta para o rosto do oponente. */
-export const GUARD_POSE: SwordPose = swordPose(v3(-0.03, -0.21, 0.31), v3(0.06, 0.62, 0.78), v3(0, -0.78, 0.62));
+export const GUARD_POSE: SwordPose = swordPose(v3(-0.12, -0.26, 0.22), v3(-0.42, -0.55, 0.72), v3(0.2, -0.75, -0.45));
 
 const _q = q4(), _q2 = q4(), _v = v3(), _v2 = v3();
 
@@ -521,7 +521,8 @@ export class Knight {
     // mãos: assistência de mundo durante o golpe (precisão da lâmina)
     const ha = this.combat.handAssist * Math.min(1, this.strengthMul);
     if (ha > 0 && this.state === 'stand') {
-      rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body);
+      // a posição segue com folga (a física manda), a orientação da lâmina (gume) segue firme
+      rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4));
       if (this.anim.twoHanded) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
     }
   }

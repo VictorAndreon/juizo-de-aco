@@ -8,4 +8,6 @@
 ## Assets
 - Texturas: geradas proceduralmente por `scripts/gen-textures.ts` (originais do projeto).
 - Sons: sintetizados em tempo real (originais do projeto).
-- Assets de terceiros: nenhum ainda. Cada asset baixado pelo dono entra aqui com autor, link e licença.
+- Fontes: Cinzel (The Cinzel Project Authors, SIL OFL 1.1) e EB Garamond (The EB Garamond Project Authors, SIL OFL 1.1),
+  via pacotes @fontsource; arquivos e licenças em `public/fonts/`.
+- Outros assets de terceiros: nenhum ainda. Cada asset baixado pelo dono entra aqui com autor, link e licença.

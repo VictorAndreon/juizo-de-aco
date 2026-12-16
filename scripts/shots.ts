@@ -17,6 +17,11 @@ export const SCENES: Record<string, string> = {
   gore: 'scene=sandbox&shot=gore&foe=gambeson&foe2=mail',
   exec: 'scene=sandbox&shot=exec&foe=fullplate&loadout=duelist',
   'exec-decap': 'scene=sandbox&shot=exec&foe=duelist&loadout=brute&at=0.6',
+  duelo: 'scene=duel&shot=duelo&loadout=duelist&foe=fullplate&diff=campeao&seed=3&min=4',
+  castelo: 'shot=castelo&seed=2',
+  'castelo-raio': 'shot=castelo&flash=0.9&oy=2.6&op=0.12&od=9&oh=1.8',
+  menu: 'shot=menu',
+  'menu-duelo': 'shot=menu&panel=duel',
 };
 
 mkdirSync('shots', { recursive: true });

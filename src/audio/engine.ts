@@ -80,6 +80,28 @@ export class AudioEngine {
     this.prewarm();
   }
 
+  /** Novo mapa (nova partida): fogo nas luzes do mapa, reverb da área, vozes caladas. */
+  setWorld(world: WorldDef) {
+    this.world = world;
+    for (const v of this.voices) { try { v.src.stop(); } catch { /* já parou */ } }
+    this.voices.length = 0;
+    if (!this.ctx) { this.acoustic = world.acoustic; return; }
+    for (const [key, l] of this.loops) {
+      if (!key.startsWith('fire')) continue;
+      try { l.src.stop(); } catch { /* já parou */ }
+      l.g.disconnect(); l.pan?.disconnect();
+      this.loops.delete(key);
+    }
+    this.world.lights.filter((l) => l.kind !== 'window').slice(0, 8).forEach((l, i) => this.loop(`fire${i}`, 'fire', l.kind === 'torch' ? 0.25 : 0.6, l.pos));
+    this.setAcoustic(world.acoustic);
+  }
+
+  /** Volume geral 0..1. */
+  setVolume(v: number) {
+    this.volume = v;
+    if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+  }
+
   setAcoustic(a: Acoustic) {
     if (a === this.acoustic || !this.ctx) { this.acoustic = a; return; }
     this.acoustic = a;

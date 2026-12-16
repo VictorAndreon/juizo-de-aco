@@ -1,0 +1,242 @@
+// HUD do duelo: silhueta do corpo com as regiões feridas, vigor, vida, sangramento; adversário no topo; mira do alvo;
+// avisos curtos; tela de fim com revanche; pausa. Só lê o estado da sim.
+import { REGIONS, type Region } from '../sim/skeleton.ts';
+import { PIECES, SLOTS } from '../sim/data.ts';
+import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
+import type { Knight } from '../sim/knight/knight.ts';
+import type { SimEvent } from '../sim/events.ts';
+import { deathText, type KnightStats, type MatchResult } from '../game/match.ts';
+
+/** Formas da silhueta (vista de frente; a direita do cavaleiro fica à esquerda de quem olha). viewBox 0 0 100 212. */
+const SHAPES: Record<Region, string> = {
+  head: '<ellipse cx="50" cy="17" rx="11.5" ry="13.5"/>',
+  neck: '<rect x="44.5" y="30" width="11" height="9" rx="2"/>',
+  torso: '<path d="M31 41 Q50 36 69 41 L67 70 Q66 84 64 88 L36 88 Q34 84 33 70 Z"/>',
+  groin: '<path d="M36 90 L64 90 L61 106 Q50 110 39 106 Z"/>',
+  armR: '<path d="M29 42 L20 46 L17 79 L26 80 Z"/>',
+  forearmR: '<path d="M17 82 L26 82 L24 113 L15 112 Z"/>',
+  handR: '<ellipse cx="19" cy="121" rx="5.5" ry="7"/>',
+  armL: '<path d="M71 42 L80 46 L83 79 L74 80 Z"/>',
+  forearmL: '<path d="M83 82 L74 82 L76 113 L85 112 Z"/>',
+  handL: '<ellipse cx="81" cy="121" rx="5.5" ry="7"/>',
+  thighR: '<path d="M37 108 L49 110 L48 150 L37 150 Z"/>',
+  shinR: '<path d="M37.5 153 L47.5 153 L46.5 193 L38.5 193 Z"/>',
+  footR: '<path d="M37 196 L47 196 L47 204 L31 204 Q32 198 37 196 Z"/>',
+  thighL: '<path d="M63 108 L51 110 L52 150 L63 150 Z"/>',
+  shinL: '<path d="M62.5 153 L52.5 153 L53.5 193 L61.5 193 Z"/>',
+  footL: '<path d="M63 196 L53 196 L53 204 L69 204 Q68 198 63 196 Z"/>',
+};
+
+const LAYER_COL: Record<string, [number, number, number]> = { plate: [150, 158, 168], mail: [112, 118, 124], gambeson: [120, 98, 74] };
+const BLOOD: [number, number, number] = [150, 18, 14];
+const DARK: [number, number, number] = [52, 6, 6];
+
+function mixC(a: [number, number, number], b: [number, number, number], t: number): string {
+  const u = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)},${Math.round(a[1] + (b[1] - a[1]) * u)},${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+}
+
+/** Silhueta em SVG: uma forma por região, cor pela camada de fora e pelo ferimento. */
+class Silhouette {
+  readonly el: SVGSVGElement;
+  private parts = new Map<Region, SVGElement>();
+  private last = '';
+  constructor(cls: string) {
+    const ns = 'http://www.w3.org/2000/svg';
+    this.el = document.createElementNS(ns, 'svg');
+    this.el.setAttribute('viewBox', '0 0 100 212');
+    this.el.classList.add('silhouette', cls);
+    this.el.innerHTML = REGIONS.map((r) => `<g data-r="${r}">${SHAPES[r]}</g>`).join('');
+    for (const g of this.el.querySelectorAll('g')) this.parts.set(g.dataset.r as Region, g as unknown as SVGElement);
+  }
+  update(k: Knight) {
+    const sig: string[] = [];
+    for (const r of REGIONS) {
+      const alive = k.regionAlive(r);
+      const L = k.eq.layersAt(r)[0];
+      const broken = L.layer !== 'gambeson' ? 0 : 1;
+      const w = k.wounds[REGIONS.indexOf(r)];
+      const t = w / 30;
+      const col = !alive ? 'rgb(20,4,4)' : t > 1 ? mixC(BLOOD, DARK, (t - 1) / 1.5) : mixC(LAYER_COL[L.layer], BLOOD, t);
+      sig.push(`${r}${col}${alive}${broken}`);
+      const g = this.parts.get(r)!;
+      g.setAttribute('fill', col);
+      g.setAttribute('class', alive ? (L.layer === 'plate' ? 'plate' : '') : 'severed');
+    }
+    this.last = sig.join('|');
+  }
+}
+
+export class Hud {
+  readonly root: HTMLDivElement;
+  private self = new Silhouette('me');
+  private foeSil = new Silhouette('foe');
+  private els: Record<string, HTMLElement> = {};
+  private toastT = 0;
+  private visibleState = false;
+  onRematch: () => void = () => {};
+  onMenu: () => void = () => {};
+  onResume: () => void = () => {};
+  private endShown = false;
+  private paused = false;
+
+  constructor() {
+    const r = document.createElement('div');
+    r.id = 'hud';
+    r.className = 'hidden';
+    r.innerHTML = `
+      <div class="hud-me">
+        <div class="sil-wrap"></div>
+        <div class="bars">
+          <div class="bar hp"><i></i></div>
+          <div class="bar st"><i></i></div>
+          <div class="hud-line"><span class="bleed"></span></div>
+          <div class="hud-line small"><span class="weapon"></span><span class="band"></span></div>
+        </div>
+      </div>
+      <div class="hud-foe hidden">
+        <div class="foe-name"></div>
+        <div class="bar hp foe-hp"><i></i></div>
+        <div class="foe-sil"></div>
+      </div>
+      <div class="lock hidden"></div>
+      <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
+      <div class="toast"></div>
+      <div class="end hidden">
+        <h1></h1><h2></h2>
+        <div class="end-stats"></div>
+        <div class="end-buttons"><button data-a="rematch">Revanche <kbd>R</kbd></button><button data-a="menu">Menu <kbd>Esc</kbd></button></div>
+      </div>
+      <div class="pause hidden">
+        <h1>Pausa</h1>
+        <div class="end-buttons col"><button data-a="resume">Continuar</button><button data-a="rematch">Recomeçar o duelo</button><button data-a="menu">Menu principal</button></div>
+        <p class="hint">Clique na tela para voltar a lutar.</p>
+      </div>`;
+    document.getElementById('ui')!.appendChild(r);
+    this.root = r;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
+    this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
+    this.els.foe = r.querySelector('.hud-foe') as HTMLElement;
+    this.els.foeName = r.querySelector('.foe-name') as HTMLElement;
+    this.els.foeHp = r.querySelector('.foe-hp i') as HTMLElement;
+    r.querySelector('.sil-wrap')!.appendChild(this.self.el);
+    r.querySelector('.foe-sil')!.appendChild(this.foeSil.el);
+    r.addEventListener('click', (e) => {
+      const a = (e.target as HTMLElement).closest('button')?.dataset.a;
+      if (a === 'rematch') this.onRematch();
+      else if (a === 'menu') this.onMenu();
+      else if (a === 'resume' || (e.target as HTMLElement).classList.contains('pause')) this.onResume();
+    });
+  }
+
+  show(v: boolean) { this.visibleState = v; this.root.classList.toggle('hidden', !v); if (!v) { this.hideEnd(); this.setPaused(false); } }
+  get visible() { return this.visibleState; }
+  get endVisible() { return this.endShown; }
+
+  /** Atualiza barras e silhuetas (todo quadro; o DOM só muda quando o valor muda). */
+  update(dt: number, me: Knight | null, foe: Knight | null, diff: Difficulty | null) {
+    if (!this.visibleState) return;
+    if (me) {
+      this.self.update(me);
+      this.els.hpFill.style.width = `${Math.max(0, me.hp)}%`;
+      this.els.stFill.style.width = `${me.stamina}%`;
+      this.els.st.classList.toggle('low', me.stamina < 22 || me.combat.guardBreak > 0);
+      this.els.hp.classList.toggle('low', me.hp < 35);
+      const b = me.bleed;
+      this.els.bleed.textContent = b > 0.05 ? (b > 3 ? 'sangrando muito' : b > 1 ? 'sangrando' : 'sangramento leve') : '';
+      this.els.bleed.classList.toggle('pulse', b > 1);
+      this.els.band.textContent = me.eq.bandages > 0 ? `${me.eq.bandages} bandage${me.eq.bandages > 1 ? 'ns' : 'm'}${b > 0.05 ? ' (B)' : ''}` : 'sem bandagens';
+      const w = me.eq.weapon;
+      const grip = me.combat.grip === 'half' ? ' · meia-espada' : me.combat.grip === 'mordschlag' ? ' · mordschlag' : '';
+      this.els.weapon.textContent = w ? `${weaponName(w.type)}${grip}` : 'desarmado';
+    }
+    this.els.foe.classList.toggle('hidden', !foe);
+    if (foe) {
+      this.foeSil.update(foe);
+      this.els.foeName.textContent = diff ? `${foe.name} · ${DIFFICULTIES[diff].name}` : foe.name;
+      this.els.foeHp.style.width = `${Math.max(0, foe.hp)}%`;
+    }
+    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.els.toast.classList.remove('on'); }
+  }
+
+  /** Marcador do alvo travado (coordenadas de tela) ou null. */
+  lockAt(x: number | null, y = 0) {
+    const l = this.els.lock;
+    if (x === null) { l.classList.add('hidden'); return; }
+    l.classList.remove('hidden');
+    l.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+  }
+
+  private lastAim = '';
+  /** Altura do golpe pela inclinação da câmera: corte (alto/meio/baixo/vertical) e alvo da estocada. null esconde. */
+  aim(pitch: number | null) {
+    const a = this.els.aim;
+    if (pitch === null) { a.classList.add('hidden'); return; }
+    a.classList.remove('hidden');
+    const cut = pitch > 0.55 ? 'vertical' : pitch > 0.18 ? 'alto' : pitch < -0.22 ? 'baixo' : 'meio';
+    const th = pitch > 0.31 ? 'rosto' : pitch > 0.12 ? 'garganta' : pitch > -0.15 ? 'peito' : 'virilha';
+    const y = (1 - (Math.max(-0.8, Math.min(0.9, pitch)) + 0.8) / 1.7) * 100;
+    const key = `${cut}${th}${y.toFixed(0)}`;
+    if (key === this.lastAim) return;
+    this.lastAim = key;
+    this.els['aim-dot'].style.top = `${y.toFixed(1)}%`;
+    this.els['aim-label'].textContent = `${cut} · ${th}`;
+    this.els['aim-label'].style.top = `${y.toFixed(1)}%`;
+  }
+
+  toast(text: string, sec = 1.1) {
+    const t = this.els.toast;
+    t.textContent = text;
+    t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+    this.toastT = sec;
+  }
+
+  /** Avisos do jogador: parry, guarda quebrada, fresta, desarme. */
+  onEvents(events: SimEvent[], player: number) {
+    if (!this.visibleState || player < 0) return;
+    for (const e of events) {
+      if (e.type === 'parry' && e.knight === player) this.toast('Aparado!');
+      else if (e.type === 'parry' && e.victim === player) this.toast('Aparou o seu golpe');
+      else if (e.type === 'hit' && e.attacker === player && e.gap && e.damage > 8) this.toast('Na fresta!');
+      else if (e.type === 'stagger' && e.knight === player && e.strength > 0.85) this.toast('Guarda quebrada');
+      else if (e.type === 'disarm' && e.knight === player) this.toast('Desarmado: adaga');
+      else if (e.type === 'disarm' && e.knight !== player) this.toast('Desarmou!');
+      else if (e.type === 'bandage' && e.knight === player && e.done) this.toast('Ferida enfaixada');
+      else if (e.type === 'bandage' && e.knight === player && !e.done) this.toast('Enfaixando…', 2.4);
+    }
+  }
+
+  showEnd(res: MatchResult, player: number, stats: KnightStats[], seconds: number) {
+    const won = res.winner === player;
+    const e = this.els.end;
+    e.classList.toggle('won', won);
+    e.querySelector('h1')!.textContent = won ? 'Vitória' : res.winner < 0 ? 'Ninguém sai andando' : 'Morto';
+    e.querySelector('h2')!.textContent = won ? `O adversário: ${deathText(res.cause, res.region)}` : `Você: ${deathText(res.cause, res.region)}`;
+    const s = stats[player], o = stats.find((_, i) => i !== player);
+    const mm = Math.floor(seconds / 60), ss = Math.floor(seconds % 60);
+    e.querySelector('.end-stats')!.innerHTML = `
+      <div><b>${mm}:${String(ss).padStart(2, '0')}</b><span>duração</span></div>
+      <div><b>${s.hits}</b><span>golpes que entraram</span></div>
+      <div><b>${s.gaps}</b><span>nas frestas</span></div>
+      <div><b>${s.parries}</b><span>aparos</span></div>
+      <div><b>${Math.round(s.damage)}</b><span>dano feito</span></div>
+      <div><b>${Math.round(o?.damage ?? 0)}</b><span>dano sofrido</span></div>`;
+    e.classList.remove('hidden');
+    this.endShown = true;
+  }
+
+  hideEnd() { this.els.end.classList.add('hidden'); this.endShown = false; }
+
+  setPaused(p: boolean) { this.paused = p; this.els.pause.classList.toggle('hidden', !p); }
+  get isPaused() { return this.paused; }
+}
+
+function weaponName(t: string): string {
+  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante' } as Record<string, string>)[t] ?? t;
+}
+
+/** Nível médio da armadura em texto (menu). */
+export function armorSummary(pieces: string[]): string {
+  return SLOTS.map((s) => pieces.map((p) => PIECES[p]).find((d) => d?.slot === s)?.name).filter(Boolean).join(', ') || 'só o gibão';
+}

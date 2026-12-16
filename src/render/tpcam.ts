@@ -17,6 +17,10 @@ export class ThirdPersonCam {
   /** Tremor (0..1) somado por eventos. */
   shake = 0;
   private shakeT = 0;
+  /** 0..1: quanto da enquadração de trava está aplicada (suaviza a troca) */
+  private lockK = 0;
+  private readonly look = new THREE.Vector3();
+  private lookPrimed = false;
   private readonly cam: THREE.PerspectiveCamera;
   constructor(cam: THREE.PerspectiveCamera) { this.cam = cam; }
 
@@ -42,9 +46,16 @@ export class ThirdPersonCam {
     _f.set(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // direita da câmera olhando para +Z é -X
     _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const shoulder = downed ? 0 : this.shoulder;
-    const dist = downed ? this.dist + 0.4 : this.dist;
-    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height, 0));
+    // travado: câmera mais perto e mais para o lado, para o adversário não ficar atrás do próprio corpo
+    this.lockK += ((lockPos && !downed ? 1 : 0) - this.lockK) * (1 - Math.exp(-dt * 5));
+    const L = this.lockK;
+    if (lockPos) {
+      _dir.set(lockPos.x, lockPos.y + 0.1, lockPos.z);
+      if (!this.lookPrimed) { this.look.copy(_dir); this.lookPrimed = true; } else this.look.lerp(_dir, 1 - Math.exp(-dt * 10));
+    } else if (L < 0.01) this.lookPrimed = false;
+    const shoulder = downed ? 0 : this.shoulder + (1.2 - this.shoulder) * L;
+    const dist = downed ? this.dist + 0.4 : this.dist + (Math.min(this.dist, 1.75) - this.dist) * L;
+    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L, 0));
     const start = _want.clone();
     _want.addScaledVector(_f, -dist);
     // colisão com o cenário
@@ -67,6 +78,13 @@ export class ThirdPersonCam {
       this.cam.position.x += Math.sin(this.shakeT * 1.3) * s;
       this.cam.position.y += Math.sin(this.shakeT * 1.7 + 1) * s;
       this.shake = Math.max(0, this.shake - dt * 2.5);
+    }
+    if (L > 0.001 && this.lookPrimed) {
+      // olha para o alvo, com o alvo um pouco à direita do centro e o jogador embaixo à esquerda
+      _dir.subVectors(this.look, this.pos).normalize();
+      const yaw = Math.atan2(_dir.x, _dir.z) + 0.03, pitch = Math.asin(Math.max(-1, Math.min(1, _dir.y))) - 0.03;
+      _dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      _f.lerp(_dir, L).normalize();
     }
     this.cam.lookAt(this.cam.position.x + _f.x, this.cam.position.y + _f.y, this.cam.position.z + _f.z);
   }

@@ -1,0 +1,131 @@
+// Menu principal sombrio (DOM + CSS). O pátio com dois cavaleiros duelando na chuva fica ao fundo.
+import { LOADOUTS } from '../sim/data.ts';
+import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
+import { DIFFICULTY_ORDER, LOADOUT_INFO } from '../game/match.ts';
+import { PRESETS, type PresetName } from '../render/presets.ts';
+
+export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty }
+const KEY = 'juizo.settings';
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro' };
+
+export function loadSettings(): Settings {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
+}
+function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* modo privado */ } }
+
+const CONTROLS: [string, string][] = [
+  ['W A S D', 'andar'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
+  ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar)'],
+  ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda; apertar na hora certa apara (parry)'],
+  ['Q', 'chute (quebra a guarda)'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado'],
+  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
+];
+
+export class Menu {
+  readonly root: HTMLDivElement;
+  settings: Settings;
+  onDuel: (s: Settings) => void = () => {};
+  onTraining: (s: Settings) => void = () => {};
+  onPreset: (p: PresetName) => void = () => {};
+  onSettings: (s: Settings) => void = () => {};
+  private presetName: PresetName;
+
+  constructor(preset: PresetName) {
+    this.settings = loadSettings();
+    this.presetName = preset;
+    const r = document.createElement('div');
+    r.id = 'menu';
+    r.className = 'hidden';
+    const lo = Object.keys(LOADOUTS).filter((k) => LOADOUT_INFO[k]);
+    const card = (group: string, k: string, name: string, desc: string) =>
+      `<button class="card" data-g="${group}" data-v="${k}"><b>${name}</b><span>${desc}</span></button>`;
+    r.innerHTML = `
+      <div class="menu-side">
+        <h1 class="title">Juízo<br>de Aço</h1>
+        <p class="tag">Só um sai do pátio andando.</p>
+        <nav class="main">
+          <button data-p="duel">Duelo</button>
+          <button data-p="training">Campo de treino</button>
+          <button data-p="options">Opções</button>
+          <button data-p="controls">Controles</button>
+          <button disabled title="fase 6">Battle royale <em>em breve</em></button>
+          <button disabled title="fase 7">Online <em>em breve</em></button>
+        </nav>
+        <section class="panel" data-panel="duel">
+          <h3>Sua armadura e arma</h3>
+          <div class="cards">${lo.map((k) => card('loadout', k, LOADOUT_INFO[k].name, LOADOUT_INFO[k].desc)).join('')}</div>
+          <h3>O adversário</h3>
+          <div class="cards">${card('foe', 'random', 'Qualquer um', 'a sorte escolhe')}${lo.map((k) => card('foe', k, LOADOUT_INFO[k].name, '')).join('')}</div>
+          <h3>Dificuldade</h3>
+          <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, DIFFICULTIES[d].desc)).join('')}</div>
+          <button class="go" data-a="fight">Lutar</button>
+        </section>
+        <section class="panel" data-panel="training">
+          <h3>Campo de treino</h3>
+          <p>Chão de terra, caixas e um boneco que só se defende. Bom para aprender a altura dos golpes, a estocada nas frestas e o parry.</p>
+          <button class="go" data-a="train">Entrar</button>
+        </section>
+        <section class="panel" data-panel="options">
+          <h3>Gráficos</h3>
+          <div class="cards">${(Object.keys(PRESETS) as PresetName[]).map((p) => card('preset', p, PRESETS[p].label, '')).join('')}</div>
+          <p class="hint">Baixo é o alvo de 60 quadros na GPU integrada. Sem escolha salva, o jogo mede e ajusta sozinho.</p>
+          <h3>Som e mouse</h3>
+          <label class="row">Volume <input type="range" min="0" max="1" step="0.05" data-s="volume"></label>
+          <label class="row">Sensibilidade <input type="range" min="0.3" max="2.5" step="0.05" data-s="sensitivity"></label>
+          <label class="row"><input type="checkbox" data-s="invertY"> Inverter o eixo vertical</label>
+        </section>
+        <section class="panel" data-panel="controls">
+          <h3>Controles</h3>
+          <table>${CONTROLS.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>
+        </section>
+      </div>
+      <div class="menu-foot">v0.1-duelo · F3 mostra o desempenho</div>`;
+    document.getElementById('ui')!.appendChild(r);
+    this.root = r;
+    r.addEventListener('click', (e) => this.click(e));
+    r.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement;
+      const k = t.dataset.s as keyof Settings | undefined;
+      if (!k) return;
+      if (k === 'invertY') this.settings.invertY = t.checked;
+      else if (k === 'volume' || k === 'sensitivity') this.settings[k] = Number(t.value);
+      saveSettings(this.settings);
+      this.onSettings(this.settings);
+    });
+    this.refresh();
+    this.open('duel');
+  }
+
+  private click(e: MouseEvent) {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.p) { this.open(b.dataset.p); return; }
+    const g = b.dataset.g;
+    if (g === 'preset') { this.presetName = b.dataset.v as PresetName; this.onPreset(this.presetName); this.refresh(); return; }
+    if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); return; }
+    if (b.dataset.a === 'fight') this.onDuel(this.settings);
+    if (b.dataset.a === 'train') this.onTraining(this.settings);
+  }
+
+  open(panel: string) {
+    for (const p of this.root.querySelectorAll<HTMLElement>('.panel')) p.classList.toggle('on', p.dataset.panel === panel);
+    for (const b of this.root.querySelectorAll<HTMLElement>('nav button')) b.classList.toggle('on', b.dataset.p === panel);
+  }
+
+  private refresh() {
+    const s = this.settings as unknown as Record<string, string>;
+    for (const c of this.root.querySelectorAll<HTMLElement>('.card')) {
+      const g = c.dataset.g!;
+      c.classList.toggle('on', g === 'preset' ? c.dataset.v === this.presetName : s[g] === c.dataset.v);
+    }
+    for (const i of this.root.querySelectorAll<HTMLInputElement>('input[data-s]')) {
+      const k = i.dataset.s as keyof Settings;
+      if (i.type === 'checkbox') i.checked = !!this.settings[k];
+      else i.value = String(this.settings[k]);
+    }
+  }
+
+  setPreset(p: PresetName) { this.presetName = p; this.refresh(); }
+  show(v: boolean) { this.root.classList.toggle('hidden', !v); }
+  get visible() { return !this.root.classList.contains('hidden'); }
+}

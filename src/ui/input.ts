@@ -6,6 +6,11 @@ const KEYMAP: Record<string, number> = {
   KeyE: BTN.INTERACT, KeyB: BTN.BANDAGE, KeyG: BTN.DROP,
 };
 
+/** Trava o mouse no canvas (o Chrome novo devolve uma Promise que rejeita sem gesto do usuário). */
+export function lockPointer(el: HTMLElement) {
+  try { (el.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* sem pointer lock */ }
+}
+
 export class PlayerInput {
   readonly frame: InputFrame = neutralInput();
   yaw = 0;
@@ -37,7 +42,7 @@ export class PlayerInput {
     window.addEventListener('blur', () => { this.keys.clear(); this.mouse = 0; });
     el.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (!this.locked) { el.requestPointerLock?.(); }
+      if (!this.locked) lockPointer(el);
       if (e.button === 1) { e.preventDefault(); this.lockToggle = true; }
       this.mouse |= 1 << e.button;
     });
@@ -73,6 +78,9 @@ export class PlayerInput {
     this.wheelSlot = -1;
     return f;
   }
+
+  /** Solta tudo (ao pausar/voltar: o clique que trava o mouse não vira golpe). */
+  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; }
 
   isDown(code: string) { return this.keys.has(code); }
   get element() { return this.el; }

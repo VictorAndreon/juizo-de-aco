@@ -70,9 +70,10 @@ export function courtyardWorld(): WorldDef {
   const lights: LightDef[] = [
     { pos: v3(-6.0, 1.15, -1.5), color: 0xff7a2a, intensity: 38, range: 13, kind: 'brazier' },
     { pos: v3(6.0, 1.15, 1.5), color: 0xff7a2a, intensity: 38, range: 13, kind: 'brazier' },
-    T(-8, 2.6, D - 0.75), T(-3, 2.6, D - 0.75), T(3, 2.6, D - 0.75), T(8, 2.6, D - 0.75),
-    T(-6.5, 2.6, -D + 0.85), T(-3.2, 2.6, -D + 0.85), T(3.2, 2.6, -D + 0.85), T(6.5, 2.6, -D + 0.85),
-    T(W - 0.85, 2.6, -4.5), T(W - 0.85, 2.6, 4.5), T(-W + 0.85, 2.6, 5),
+    // tochas a 0,35 m da face das paredes (a menagem tem a face em D - 0,8; as muralhas em ±(D|W) ∓ 0,8)
+    T(-8, 2.6, D - 1.15), T(-3, 2.6, D - 1.15), T(3, 2.6, D - 1.15), T(8, 2.6, D - 1.15),
+    T(-6.5, 2.6, -D + 1.15), T(-3.2, 2.6, -D + 1.15), T(3.2, 2.6, -D + 1.15), T(6.5, 2.6, -D + 1.15),
+    T(W - 1.15, 2.6, -4.5), T(W - 1.15, 2.6, 4.5), T(-W + 1.15, 2.6, 5),
     { pos: v3(-4.5, 6.4, D - 0.75), color: 0xffa860, intensity: 8, range: 6, kind: 'window' },
     { pos: v3(4.5, 6.4, D - 0.75), color: 0xffa860, intensity: 8, range: 6, kind: 'window' },
   ];

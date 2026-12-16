@@ -98,3 +98,49 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   no canvas, custo zero parado) enquanto durar o `ring`.
 - **Reverb por área** com resposta ao impulso gerada: pátio 1,9 s claro, floresta 1,1 s escuro, interior 0,8 s, aberto 0,6 s.
 - **Gemidos** de quem rasteja ou está caído sangrando a cada 2,4–4,6 s; respiração ofegante abaixo de 22 de vigor.
+
+## F4 Duelo 1x1
+- **IA de duelo lê o estado da sim com atraso**, não o futuro: um anel de "fotos" do adversário com a reação da
+  dificuldade (Escudeiro 0,42 s, Cavaleiro 0,28, Campeão 0,19, Carrasco 0,13). Erro de mira, de altura e de tempo
+  escala com a dificuldade (0,6 / 0,34 / 0,16 / 0,06). Mesmo `InputFrame` do jogador: o bot não tem atalhos.
+- **Escolha do golpe pelo valor esperado**: para cada técnica (cortes alto/médio/baixo/vertical, estocada no visor,
+  rosto, garganta, peito, virilha, mordschlag, chute) estima o dano atravessando as camadas de armadura da região
+  e as frestas, e pesa pela guarda que ele vê. Contra placa completa estoca nas frestas; contra gibão corta.
+- **Ritmo**: alterna "observar" (circula na borda do alcance, espera abertura) e "pressionar" (fecha e ataca), com
+  janelas sorteadas por estilo (agressão, gosto por estocada, chute, finta). Pune golpe que errou (recuo do outro),
+  cancela o próprio armado para defender, finta (arma e cancela), rola para fora de golpe pesado, apara no tempo
+  quando lê o golpe vindo; mantém a guarda escolhida por um tempo (sem tremer de quadro em quadro).
+- **Enfaixar** (B): 2,4 s parado-lento, corta 85% do sangramento (zera se já é pouco), 2 bandagens. Dano maior
+  que 2 interrompe. O bot recua para fora do alcance e enfaixa quando sangra muito.
+- **Fenda do visor só aceita ponta**: corte que passava pela fenda matava placa completa com um golpe; agora só
+  estocada entra (`point` no `armor.json`).
+- **Garganta furada**: crítico do pescoço 45 → 58. Abaixo disso a estocada na garganta não matava e o duelo virava
+  sangramento lento.
+- **Acertos aplicados juntos no fim do passo** (os dois cavaleiros podem se acertar no mesmo quadro, sem vantagem
+  para quem é processado primeiro).
+- **Mordschlag**: pose nova (arco de cima, pomo/guarda à frente), golpe mais lento e com assistência de velocidade
+  (feed-forward da pose anterior): antes ficava curto e nunca acertava.
+- **Estocada**: armado mais plano e no eixo do corpo; a guarda contra estocada fica na linha central.
+- **100 duelos bot×bot no teste**: média 20–90 s, vitórias dos dois lados, sem NaN, frestas e aparos acontecendo.
+- **Pátio do castelo**: quadra de pedra, fachada da menagem com janelas acesas e estandartes, muralhas com ameias,
+  torres, portão com grade, galeria de madeira, brecha em ruínas, poço, carroça, caixas, 2 braseiros e 11 tochas.
+  Raio de luta 9,5 m. Noite de chuva fixa (a sim decide os raios pela seed).
+- **Chuva na GPU**: riscos e respingos calculados no shader numa caixa que segue a câmera (as gotas ficam paradas no
+  mundo); molhado global abaixa a rugosidade e escurece. Raio = dois clarões no céu/névoa/luz + trovão atrasado pela
+  distância (o atraso vem da sim).
+- **Fogo na GPU**: línguas e brasas em quads instanciados (nascem, sobem e morrem pelo tempo, sem CPU).
+  Luz falsa (mancha aditiva na parede e no chão) para as tochas que não ganharam luz real (Baixo: 4 luzes).
+- **Efeitos transparentes não escrevem nos alvos extras** (normal, velocidade, metal/rugosidade): sem isso o AO/SSR
+  desenhava quadrados cinzas em volta do fogo no Ultra.
+- **Câmera travada**: mais perto (1,75 m) e mais de lado (1,2 m) que a livre, olhando para o adversário com ele um
+  pouco à direita do centro: na distância de duelo o próprio corpo escondia o inimigo.
+- **Indicador de altura** discreto à direita do centro: a inclinação da câmera escolhe o corte (alto/meio/baixo/
+  vertical) e o alvo da estocada (rosto/garganta/peito/virilha); o texto mostra os dois.
+- **HUD**: silhueta por região (cor da camada de fora: placa/malha/gibão; vai para o vermelho com o dano acumulado
+  e escurece decepada), vida, vigor (amarelo quando baixo ou com a guarda quebrada), sangramento, bandagens, arma e
+  empunhadura; o adversário no topo com nome, dificuldade, vida e silhueta pequena. Avisos curtos (Aparado!, Na
+  fresta!, Guarda quebrada, Desarmado). Fim: Vitória/Morto, causa, duração e números; R revanche, Esc menu.
+- **Revanche** mantém o adversário (nome e armadura) e muda a seed.
+- **Menu**: título em Cinzel, texto em EB Garamond (OFL, em `public/fonts/`), escuro com o pátio ao fundo e dois
+  campeões duelando de verdade (bots), câmera girando devagar. Battle royale e online aparecem "em breve".
+- **Pausa** quando o mouse solta (Esc/alt-tab) — o duelo é offline, pausar é honesto.

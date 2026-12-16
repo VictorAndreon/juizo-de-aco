@@ -66,3 +66,33 @@
 - Bench nuvem sem regressão: Baixo p50 166,7 ms (antes 166,6), Médio 233 ms.
 - Para depois: ligar `gore.rain`/`audio.rain` ao clima (F4); animação de rastejar ainda simples; DOF só no Ultra;
   vozes sintetizadas são placeholder — com os gritos do freesound fica muito melhor.
+
+## F4 Duelo 1x1 (v0.1-duelo)
+- `src/sim/ai/duelist.ts`: bot de duelo (`DuelBot`) dirigido por `InputFrame` como o jogador. Percebe o adversário com
+  atraso (anel de fotos), estima o valor de cada técnica pela armadura da região e pelas frestas, alterna observar e
+  pressionar, apara no tempo, bloqueia, recua, rola, finta, chuta, pune o golpe que errou, enfaixa longe do inimigo e
+  executa quem cai. Quatro dificuldades (Escudeiro, Cavaleiro, Campeão, Carrasco) mudam reação e erro.
+- `src/sim/world/arenas.ts`: `courtyardWorld()` (pátio do castelo). `src/sim/world/weather.ts`: noite, chuva, vento e
+  raios na sim (seed). Combate: enfaixar (B), fenda do visor só para ponta, crítico da garganta 58, acertos do passo
+  aplicados juntos, mordschlag refeito, estocada centrada, guarda de estocada na linha central, feridas por região
+  (`knight.wounds`) para o HUD.
+- `src/game/match.ts`: partida (sim + quem dirige cada cavaleiro + estatísticas + resultado). `src/main.ts` reescrito:
+  menu (padrão sem parâmetros), duelo, campo de treino, bench, prints e demos; cada partida cria e descarta as vistas.
+- `src/ui/menu.ts` (Duelo: armadura, adversário, dificuldade; Campo de treino; Opções: gráficos, volume, sensibilidade,
+  inverter Y; Controles), `src/ui/hud.ts` (silhueta por região, vida, vigor, sangramento, bandagens, arma, adversário,
+  marcador da trava, indicador de altura do golpe, avisos, fim com revanche, pausa), `src/ui/style.css`, fontes OFL.
+- Render: `rain.ts` (chuva e respingos na GPU), `fire.ts` (fogo na GPU), luz falsa das tochas sem luz real, braseiros,
+  tochas com suporte, ameias, janelas acesas, estandartes, porta da menagem; câmera travada que enquadra os dois;
+  raios (clarão duplo) e trovão atrasado; molhado ligado à chuva; efeitos transparentes sem escrever nos alvos extras.
+- `scripts/duelos.ts` (`npm run duelos -- --n=100`): duelos bot×bot em paralelo (worker threads), resumo e JSON.
+- Testes: `tests/duelos.test.ts` (100 duelos: sem NaN, média 20–90 s, vitórias dos dois lados, frestas e aparos),
+  `tests/ia.test.ts` (dificuldade ordena, estoca contra placa e corta contra gibão, Carrasco apara mais).
+- Prints novos: `duelo-*` (HUD, golpe no visor), `castelo-*`, `castelo-raio-*`, `menu-*`, `menu-duelo-*`.
+- 100 duelos (`npm run duelos -- --n=100`): média 34,1 s, A 55 × B 44 (1 sem vencedor), 0 NaN; causas: sangramento 48,
+  estocada no tronco 13, execução 9, estocada na cabeça 9, garganta 6, virilha 5, corte na cabeça 4, decapitação 2.
+- Bench nuvem (SwiftShader, só regressão): sandbox Baixo p50 166,7 ms (igual), Médio 250 (+7%, p95 +6%), Alto 400,
+  Ultra 933. Pátio (`--map=courtyard`, nova linha de base): Baixo 200 ms, Ultra 1050 ms. No PC: `npm run bench --
+  --headed --map=courtyard`.
+- 36 testes verdes. Console sem erros em todos os prints.
+- Para depois: luz falsa das tochas no Baixo ainda parece mancha; vozes e passos do bot no menu poderiam ser mais
+  baixos; animação de enfaixar é só pose.

@@ -3,7 +3,7 @@
 // 3) chute. A velocidade do golpe é a do ponto da lâmina relativo ao osso atingido, medida pelo movimento real.
 import { DT } from '../constants.ts';
 import { clamp, qConj, qRot, segSegDistSq, v3, vCopy, vDot, vLen, vNorm, vSet, type V3 } from '../math.ts';
-import { B, BONES, BONE_COUNT, GRIP_LOCAL, type Region } from '../skeleton.ts';
+import { B, BONES, BONE_COUNT, GRIP_LOCAL, REGIONS, type Region } from '../skeleton.ts';
 import { WEAPONS } from '../data.ts';
 import { BLADE_START, GUARD_Z } from '../knight/ragdoll.ts';
 import type { Knight } from '../knight/knight.ts';
@@ -381,6 +381,7 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   // vida
   v.killer = a.id;
   v.hp -= res.damage;
+  v.wounds[REGIONS.indexOf(region)] += res.damage;
   // golpe que fere interrompe a bandagem
   if (res.damage > 2 && v.combat.act === 'bandage') v.combat.interrupt();
   v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);

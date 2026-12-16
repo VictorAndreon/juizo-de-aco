@@ -1,0 +1,32 @@
+{
+  "label": "nuvem-swiftshader-courtyard",
+  "date": "2026-12-16T04:45:55.591Z",
+  "size": {
+    "width": 1280,
+    "height": 720
+  },
+  "seconds": 12,
+  "results": {
+    "baixo": {
+      "done": true,
+      "frames": 121,
+      "backend": "webgl2",
+      "preset": "baixo",
+      "avg": 202.47107438016516,
+      "p50": 200,
+      "p95": 216.70000000000073,
+      "errors": 0
+    },
+    "ultra": {
+      "done": true,
+      "frames": 121,
+      "backend": "webgl2",
+      "preset": "ultra",
+      "avg": 1063.0421487603307,
+      "p50": 1050,
+      "p95": 1133.199999999997,
+      "errors": 0
+    }
+  },
+  "previous": null
+}

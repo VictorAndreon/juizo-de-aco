@@ -1,10 +1,12 @@
 // Céu, luzes, névoa, mapa de ambiente e tochas. Clima interpolado entre entardecer cinzento e noite de chuva.
 import * as THREE from 'three/webgpu';
-import { uniform, positionWorld, normalize, mix, vec3, float, smoothstep, texture, vec2, time, max, color } from 'three/tsl';
+import { uniform, positionWorld, normalize, mix, vec3, float, smoothstep, texture, vec2, time, max, color, uv } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { Gfx } from './gfx.ts';
 import type { LightDef } from '../sim/world/types.ts';
 import { tex } from './materials.ts';
+import { Fires } from './fire.ts';
+import { effectOutputs } from './gfx.ts';
 
 export interface Weather {
   /** 0 = entardecer cinzento, 1 = noite de chuva. */
@@ -14,8 +16,9 @@ export interface Weather {
   lightning: number;
 }
 
+type UniformF = THREE.UniformNode<'float', number>;
 const DUSK = { sky: 0x5d656e, horizon: 0x8a8682, fog: 0x4d5257, sun: 0xb7bcc4, sunI: 1.6, hemiSky: 0x6e7782, hemiGround: 0x2a241f, hemiI: 0.9 };
-const NIGHT = { sky: 0x0a0d13, horizon: 0x161b24, fog: 0x0d1117, sun: 0x7b8db8, sunI: 0.28, hemiSky: 0x1c2433, hemiGround: 0x0b0a09, hemiI: 0.32 };
+const NIGHT = { sky: 0x0a0d13, horizon: 0x1a202b, fog: 0x11161e, sun: 0x7d90c0, sunI: 1.0, hemiSky: 0x2c3a52, hemiGround: 0x0e0c0b, hemiI: 0.68 };
 
 export class Environment {
   readonly weather: Weather = { night: 0, rain: 0, fogDensity: 0.018, lightning: 0 };
@@ -23,9 +26,10 @@ export class Environment {
   readonly hemi: THREE.HemisphereLight;
   readonly sky: THREE.Mesh;
   private uSky = { zenith: uniform(new THREE.Color()), horizon: uniform(new THREE.Color()), night: uniform(0), flash: uniform(0) };
-  private torches: { def: LightDef; light: THREE.PointLight | null; flame: THREE.Sprite; seed: number }[] = [];
+  private torches: { def: LightDef; light: THREE.PointLight | null; flame: THREE.Sprite; seed: number; glow: THREE.Mesh[]; gI: UniformF }[] = [];
   private pool: THREE.PointLight[] = [];
   private csm: any = null;
+  private fires: Fires | null = null;
   readonly fog: THREE.FogExp2;
 
   private gfx: Gfx;
@@ -114,21 +118,60 @@ export class Environment {
   }
 
   setLights(defs: LightDef[]) {
-    for (const t of this.torches) this.gfx.scene.remove(t.flame);
+    for (const t of this.torches) { this.gfx.scene.remove(t.flame); for (const g of t.glow) { this.gfx.scene.remove(g); g.geometry.dispose(); } }
     this.torches = [];
+    this.fires?.dispose();
+    this.fires = new Fires(this.gfx.scene, defs, this.gfx.preset.particleScale);
     const flameTex = tex('spark', false, false);
     defs.forEach((def, i) => {
-      const mat = new THREE.SpriteMaterial({ map: flameTex, color: new THREE.Color(1.0, 0.55, 0.2), blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const mat = new THREE.SpriteNodeMaterial({ map: flameTex, color: new THREE.Color(1.0, 0.5, 0.18).multiplyScalar(def.kind === 'window' ? 0 : 0.55), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true });
+      mat.mrtNode = effectOutputs();
       const flame = new THREE.Sprite(mat);
       flame.position.set(def.pos.x, def.pos.y, def.pos.z);
-      flame.scale.setScalar(def.kind === 'brazier' ? 0.9 : 0.45);
+      flame.scale.setScalar(def.kind === 'brazier' ? 1.3 : 0.6);
+      flame.visible = def.kind !== 'window';
       this.gfx.scene.add(flame);
-      this.torches.push({ def, light: null, flame, seed: i * 1.37 });
+      const gI: UniformF = uniform(0);
+      const glow = def.kind === 'window' ? [] : this.makeGlow(def, gI);
+      this.torches.push({ def, light: null, flame, seed: i * 1.37, glow, gI });
     });
   }
 
+  /**
+   * Luz falsa das tochas sem luz real (o Baixo tem só 4): mancha quente aditiva na parede atrás e no chão embaixo.
+   * Custa dois quads por tocha e some quando a tocha ganha uma luz de verdade.
+   */
+  private makeGlow(def: LightDef, gI: UniformF): THREE.Mesh[] {
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const r = uv().sub(0.5).length().mul(2);
+    const fall = float(1).sub(smoothstep(0, 1, r));
+    mat.colorNode = color(def.color);
+    mat.opacityNode = fall.mul(fall).mul(fall).mul(gI);
+    mat.mrtNode = effectOutputs();
+    mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
+    const out: THREE.Mesh[] = [];
+    const toC = new THREE.Vector3(-def.pos.x, 0, -def.pos.z);
+    const dC = toC.length();
+    toC.normalize();
+    const size = def.kind === 'brazier' ? 7.5 : 5.2;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+    ground.rotation.x = -Math.PI / 2;
+    const shift = def.kind === 'torch' && dC > 1 ? 0.7 : 0;
+    ground.position.set(def.pos.x + toC.x * shift, 0.03, def.pos.z + toC.z * shift);
+    out.push(ground);
+    if (def.kind === 'torch' && dC > 1) {
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.2), mat);
+      wall.position.set(def.pos.x - toC.x * 0.3, def.pos.y + 0.05, def.pos.z - toC.z * 0.3);
+      wall.lookAt(def.pos.x + toC.x, def.pos.y, def.pos.z + toC.z);
+      out.push(wall);
+    }
+    for (const m of out) { m.renderOrder = 2; m.frustumCulled = true; this.gfx.scene.add(m); }
+    return out;
+  }
+
   /** Atualiza clima, céu, sombra, tochas (as mais próximas da câmera ganham luz real). */
-  update(t: number, camPos: THREE.Vector3) {
+  update(t: number, camPos: THREE.Vector3, cam?: THREE.Camera) {
+    if (cam && this.fires) this.fires.update(cam);
     const w = this.weather, n = w.night;
     const lerpC = (a: number, b: number) => new THREE.Color(a).lerp(new THREE.Color(b), n);
     this.uSky.zenith.value.copy(lerpC(DUSK.sky, NIGHT.sky));
@@ -160,7 +203,10 @@ export class Environment {
     for (const l of this.pool) l.intensity = 0;
     sorted.forEach(({ tt }, i) => {
       const flick = 0.78 + 0.22 * (Math.sin(t * 13 + tt.seed * 7) * 0.5 + Math.sin(t * 7.3 + tt.seed) * 0.3 + Math.sin(t * 23 + tt.seed * 3) * 0.2);
-      tt.flame.scale.setScalar((tt.def.kind === 'brazier' ? 0.9 : 0.45) * (0.85 + flick * 0.3));
+      tt.flame.scale.setScalar((tt.def.kind === 'brazier' ? 1.3 : 0.6) * (0.85 + flick * 0.3));
+      const fake = i >= maxL;
+      for (const g of tt.glow) g.visible = fake;
+      if (fake) tt.gI.value = (tt.def.kind === 'brazier' ? 0.55 : 0.5) * flick * (0.4 + n * 0.6);
       if (i < maxL) {
         const l = this.pool[i];
         l.position.set(tt.def.pos.x, tt.def.pos.y + 0.15, tt.def.pos.z);

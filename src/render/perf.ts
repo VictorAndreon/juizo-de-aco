@@ -17,6 +17,8 @@ export class PerfTuner {
     this.tuning = firstRun;
   }
   get isTuning() { return this.tuning; }
+  /** O jogador escolheu o preset no menu: para de medir. */
+  cancel() { this.tuning = false; }
   frame(frameMs: number, now: number) {
     this.smoothed = this.smoothed * 0.95 + Math.min(frameMs, 100) * 0.05;
     if (this.tuning) {

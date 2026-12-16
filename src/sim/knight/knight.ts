@@ -6,7 +6,7 @@ import {
   DEG, approach, clamp, lerp, q4, qConj, qCopy, qFromYaw, qMul, qNorm, qRot, qToRotVec, smoothstep, v3, vCopy, vDistXZ, vIsFinite,
   vSet, wrapAngle, type Q4, type V3,
 } from '../math.ts';
-import { B, BONES, BONE_COUNT, subtree, type Region } from '../skeleton.ts';
+import { B, BONES, BONE_COUNT, REGIONS, subtree, type Region } from '../skeleton.ts';
 import { Pose, WorldPose, forwardKinematics } from '../anim/pose.ts';
 import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
 import { Ragdoll } from './ragdoll.ts';
@@ -89,6 +89,8 @@ export class Knight {
   readonly push = v3();
   /** Ossos decepados */
   readonly severed = new Uint8Array(BONE_COUNT);
+  /** Dano acumulado por região (ordem de REGIONS), para o HUD e a IA. */
+  readonly wounds = new Float32Array(REGIONS.length);
   invulnerable = false;
   /** Força dos motores pedida por efeitos (cambaleio, atordoamento). 1 = normal */
   strengthMul = 1;

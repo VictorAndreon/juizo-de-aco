@@ -16,6 +16,16 @@ import { PRESETS, type Preset, type PresetName } from './presets.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 
+/**
+ * Saídas extras (normal, velocidade, metal/rugosidade) zeradas para partículas e efeitos transparentes:
+ * com alfa 0 a mistura não mexe nesses alvos, então AO/SSR/TRAA não veem quadrados onde há fogo, chuva ou névoa.
+ */
+export function effectOutputs() {
+  // `output` precisa estar aqui: sem MRT no passo (Baixo) o mrt do material substitui a saída inteira
+  // (a mistura desses alvos segue a do material: ver buildPipeline)
+  return mrt({ output, normal: vec4(0, 0, 0, 0), velocity: vec4(0, 0, 0, 0), metalrough: vec4(0, 0, 0, 0) });
+}
+
 export interface GfxOptions { canvasParent: HTMLElement; preset: PresetName; backend?: Backend | 'auto' }
 
 /** Efeitos de tela controlados pelo jogo (dano, zumbido, câmera lenta, execução). */
@@ -149,7 +159,14 @@ export class Gfx {
     if (needNormal) mrtNodes.normal = normalView;
     if (needVel) mrtNodes.velocity = velocity;
     if (p.ssr) mrtNodes.metalrough = vec2(metalness, roughness);
-    if (Object.keys(mrtNodes).length > 1) scenePass.setMRT(mrt(mrtNodes));
+    if (Object.keys(mrtNodes).length > 1) {
+      // alvos extras misturam como o material (o padrão é sobrescrever): opacos continuam sobrescrevendo e os
+      // efeitos transparentes, que escrevem alfa 0 neles (effectOutputs), deixam o que já estava
+      const m = mrt(mrtNodes);
+      const matBlend = new THREE.BlendMode(THREE.MaterialBlending);
+      for (const k of Object.keys(mrtNodes)) if (k !== 'output') m.setBlendMode(k, matBlend);
+      scenePass.setMRT(m);
+    }
     let color: any = scenePass.getTextureNode('output');
     const depth = scenePass.getTextureNode('depth');
 

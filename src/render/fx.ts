@@ -2,7 +2,7 @@
 // Só reage aos SimEvents; nunca escreve na sim. Partículas na CPU num único LineSegments por tipo (1 draw call cada).
 import * as THREE from 'three/webgpu';
 import type { SimEvent } from '../sim/events.ts';
-import type { Gfx } from './gfx.ts';
+import { effectOutputs, type Gfx } from './gfx.ts';
 
 interface Pool {
   n: number;
@@ -16,7 +16,7 @@ function makePool(n: number, additive: boolean): Pool {
   geo.setAttribute('position', new THREE.BufferAttribute(vp, 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('color', new THREE.BufferAttribute(vc, 3).setUsage(THREE.DynamicDrawUsage));
   const mat = new THREE.LineBasicNodeMaterial({ vertexColors: true, transparent: additive, depthWrite: !additive });
-  if (additive) mat.blending = THREE.AdditiveBlending;
+  if (additive) { mat.blending = THREE.AdditiveBlending; mat.mrtNode = effectOutputs(); }
   const mesh = new THREE.LineSegments(geo, mat);
   mesh.frustumCulled = false;
   return {
@@ -48,6 +48,11 @@ export class Fx {
     p.pos[i * 3] = x; p.pos[i * 3 + 1] = y; p.pos[i * 3 + 2] = z;
     p.vel[i * 3] = vx; p.vel[i * 3 + 1] = vy; p.vel[i * 3 + 2] = vz;
     p.life[i] = life; p.max[i] = life; p.seed[i] = rnd();
+  }
+
+  dispose() {
+    this.sparks.mesh.removeFromParent(); this.sparks.mesh.geometry.dispose();
+    this.flash.removeFromParent();
   }
 
   /** Faíscas saindo do ponto, espalhadas em volta da normal/reflexão. */

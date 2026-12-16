@@ -310,7 +310,7 @@ export class KnightsView {
     return this.views.get(id)?.bones[bone].position ?? null;
   }
 
-  dispose() { for (const v of this.views.values()) v.dispose(); this.views.clear(); }
+  dispose() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); }
 }
 
 function armorKey(k: Knight): string {

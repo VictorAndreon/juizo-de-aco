@@ -6,7 +6,7 @@ import type { SimEvent } from '../sim/events.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { StaticBox } from '../sim/world/types.ts';
 import { BONES, B } from '../sim/skeleton.ts';
-import type { Gfx } from './gfx.ts';
+import { effectOutputs, type Gfx } from './gfx.ts';
 
 /** Visual não é a sim: pode usar Math.random. */
 const rnd = Math.random;
@@ -205,6 +205,7 @@ class Mist {
     mat.transparent = true;
     mat.depthWrite = false;
     mat.side = THREE.DoubleSide;
+    mat.mrtNode = effectOutputs();
     this.mesh = new THREE.InstancedMesh(geo, mat, n);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false;
@@ -248,7 +249,7 @@ class Mist {
 
 // ---------------- respingo na tela (DOM, custo zero quando parado) ----------------
 class ScreenBlood {
-  private canvas: HTMLCanvasElement;
+  readonly canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
   private sprites: HTMLCanvasElement[] = [];
   private splats: { img: HTMLCanvasElement; x: number; y: number; s: number; t: number; life: number; drip: number; rot: number }[] = [];
@@ -366,6 +367,12 @@ export class Gore {
       const q = new THREE.Quaternion(s.rot.x, s.rot.y, s.rot.z, s.rot.w);
       this.boxes.push({ c: new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z), h: new THREE.Vector3(s.half.x, s.half.y, s.half.z), q, qi: q.clone().invert(), r: Math.hypot(s.half.x, s.half.y, s.half.z) });
     }
+  }
+
+  /** Tira tudo da cena (nova partida). */
+  dispose() {
+    for (const m of [this.drops.mesh, this.decals.mesh, this.pools.mesh, this.mist.mesh]) { m.removeFromParent(); m.geometry.dispose(); }
+    this.screen.canvas.remove();
   }
 
   /** Esguicho de gotas. mark = chance de a gota deixar decalque ao pousar. */

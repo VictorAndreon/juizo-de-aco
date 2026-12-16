@@ -1,11 +1,13 @@
 // Bench: caminho fixo de câmera com 16 cavaleiros em cada preset; grava ms/quadro p50/p95 em bench/.
 // Nuvem: headless/SwiftShader (só regressão). PC do dono: --headed (GPU real; meta p95 <= 16,7 ms no Baixo).
+// --map=courtyard mede no pátio do duelo (chuva, tochas, braseiros).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { startSession, openGame, waitReady } from './lib/browser.ts';
 
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
-const label = args.find((a) => a.startsWith('--label='))?.split('=')[1] ?? (headed ? 'gpu-local' : 'nuvem-swiftshader');
+const map = args.find((a) => a.startsWith('--map='))?.split('=')[1] ?? '';
+const label = (args.find((a) => a.startsWith('--label='))?.split('=')[1] ?? (headed ? 'gpu-local' : 'nuvem-swiftshader')) + (map ? `-${map}` : '');
 const presets = (args.find((a) => a.startsWith('--presets='))?.split('=')[1] ?? 'baixo,medio,alto,ultra').split(',');
 const seconds = Number(args.find((a) => a.startsWith('--seconds='))?.split('=')[1] ?? (headed ? 20 : 12));
 const backend = args.find((a) => a.startsWith('--backend='))?.split('=')[1] ?? (headed ? 'auto' : 'webgl2');
@@ -16,7 +18,7 @@ const s = await startSession({ headed });
 const results: Record<string, unknown> = {};
 try {
   for (const preset of presets) {
-    const { page, errors } = await openGame(s, `scene=bench&preset=${preset}&backend=${backend}&benchSeconds=${seconds}`, size);
+    const { page, errors } = await openGame(s, `scene=bench&preset=${preset}&backend=${backend}&benchSeconds=${seconds}${map ? `&map=${map}` : ''}`, size);
     await waitReady(page, 240_000);
     await page.waitForFunction(() => (window as any).__juizo.bench?.done === true, null, { timeout: (seconds + 120) * 1000, polling: 500 });
     const r = await page.evaluate(() => (window as any).__juizo.bench);

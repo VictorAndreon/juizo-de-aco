@@ -263,6 +263,29 @@ class KnightVisual {
       _qb.set(b.rot[i].x, b.rot[i].y, b.rot[i].z, b.rot[i].w);
       bone.quaternion.copy(_qa.slerp(_qb, alpha));
     }
+    this.finishPose();
+  }
+
+  /** Pose gravada (replay): BONE_COUNT × [px py pz qx qy qz qw]. */
+  poseFrom(buf: Float32Array) {
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const o = i * 7, bone = this.bones[i];
+      bone.position.set(buf[o], buf[o + 1], buf[o + 2]);
+      bone.quaternion.set(buf[o + 3], buf[o + 4], buf[o + 5], buf[o + 6]);
+    }
+    this.finishPose();
+  }
+
+  /** Copia a pose desenhada (replay). */
+  poseTo(buf: Float32Array) {
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const o = i * 7, p = this.bones[i].position, q = this.bones[i].quaternion;
+      buf[o] = p.x; buf[o + 1] = p.y; buf[o + 2] = p.z; buf[o + 3] = q.x; buf[o + 4] = q.y; buf[o + 5] = q.z; buf[o + 6] = q.w;
+    }
+  }
+
+  /** Cotos e espada seguem os ossos. */
+  private finishPose() {
     this.sphere.center.copy(this.bones[B.Pelvis].position);
     for (const st of this.stumps) {
       const par = this.bones[BONES[st.bone].parent], ch = this.bones[st.bone];
@@ -304,6 +327,17 @@ export class KnightsView {
       v.sync(k, alpha);
     }
   }
+
+  /** Replay: copia a pose desenhada do cavaleiro `id` (false se ele não tem visual). */
+  capture(id: number, out: Float32Array): boolean {
+    const v = this.views.get(id);
+    if (!v) return false;
+    v.poseTo(out);
+    return true;
+  }
+
+  /** Replay: desenha o cavaleiro `id` numa pose gravada. */
+  pose(id: number, buf: Float32Array) { this.views.get(id)?.poseFrom(buf); }
 
   /** Posição interpolada de um osso (para câmera e efeitos). */
   bonePos(id: number, bone: number): THREE.Vector3 | null {

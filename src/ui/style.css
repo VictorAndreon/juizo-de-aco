@@ -225,3 +225,15 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 #lesson.scored .ls-pips i.on:last-of-type { animation: pip 0.5s ease-out; }
 @keyframes pip { 0% { transform: rotate(45deg) scale(1.8); } 100% { transform: rotate(45deg) scale(1); } }
 .panel .lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 14px; }
+
+/* ---------- replay da morte ---------- */
+#replay { position: fixed; inset: 0; pointer-events: none; }
+#replay.hidden { display: none; }
+#replay .rp-bar { position: absolute; left: 0; right: 0; height: 9vh; background: #000; animation: rpbar 0.35s ease-out; }
+#replay .rp-bar.top { top: 0; } #replay .rp-bar.bot { bottom: 0; }
+@keyframes rpbar { from { height: 0; } }
+#replay .rp-label { position: absolute; left: 4vw; bottom: calc(9vh + 14px); font-family: var(--font); font-size: 22px; letter-spacing: 0.3em;
+  text-transform: uppercase; color: #c9c0b0; text-shadow: 0 2px 6px #000; }
+#replay .rp-label span { display: block; margin-top: 4px; font-family: var(--body); font-size: 14px; letter-spacing: 0.05em; text-transform: none;
+  font-style: italic; color: var(--dim); }
+#ui:has(#replay:not(.hidden)) #hud, #ui:has(#replay:not(.hidden)) #brhud, #ui:has(#replay:not(.hidden)) #lesson { opacity: 0; }

@@ -215,3 +215,13 @@
 - Print `treino` (painel da lição de aparo com o golpe chegando). Como no agarrão, sem Chromium nesta sessão: o print
   fica para o PC.
 
+
+## Replay da morte
+- `src/render/replay.ts` (novo, sem three.js): `ReplayBuffer`, anel de quadros com 7 floats por osso, busca binária e
+  interpolação (lerp na posição, nlerp no quaternion). Teste `tests/replay.test.ts` (janela, interpolação, reaproveita).
+- `KnightVisual`: `poseTo`/`poseFrom` (copia/aplica os ossos desenhados); o fim de `sync` virou `finishPose` (tocos,
+  espada) para o replay usar o mesmo caminho. `KnightsView.capture`/`pose`.
+- `main.ts`: grava quem está perto do jogador vivo (e só vítima e matador depois da morte, até o replay começar),
+  dispara na morte fora da execução, câmera em órbita, efeitos a 0,35×, Espaço pula. Sem nada gravado não há replay
+  (a tela de fim não fica presa esperando).
+- Sem Chromium nesta sessão de novo: conferir no PC morrendo num duelo (`?scene=duel&diff=campeao`).

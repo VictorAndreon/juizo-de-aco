@@ -274,3 +274,15 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   objetivo, teclas, losangos do progresso, dica.
 - **Teste:** um aluno roteirizado (só InputFrame, sem tocar na sim) completa cada lição; ninguém morre de golpe; a
   execução mata. Chute só encosta a ~1 m (o aluno de 1,07 m errava todos), por isso o texto diz "chegue perto".
+
+## Replay da morte
+- **Quando:** você morreu no duelo ou no BR de golpe, sangramento ou queda. Não na execução (ela já tem câmera própria
+  e câmera lenta no golpe final). Começa 1,3 s depois da morte, ou quando a câmera da execução termina.
+- **O quê:** os 2,6 s antes da morte e 1 s depois, a 0,35× (≈ 10 s de tela), de lado na linha entre você e quem te
+  matou, girando devagar em volta do meio dos dois. Faixas pretas em cima e embaixo, "Replay" no canto; o HUD some.
+  Espaço, Esc ou Enter pulam. A tela de fim do duelo e o resultado do BR esperam o replay acabar.
+- **Como (só render):** `src/render/replay.ts` guarda, a cada quadro desenhado, posição e rotação de cada osso de
+  quem está a menos de 25 m de você (5 s, buffers reaproveitados). No replay o render pinta essas poses por cima do que
+  a sim diz; a sim segue andando atrás (no BR os outros continuam lutando). A sim não sabe que existe replay.
+- **Fica de fora:** sangue e faíscas do momento (o efeito não é regravado; o que já está no chão aparece), membro
+  decepado aparece cortado desde o começo do replay, som não repete.

@@ -31,7 +31,8 @@ import { Menu, type Settings } from './ui/menu.ts';
 import { Hud } from './ui/hud.ts';
 import { FixedLoop } from './core/loop.ts';
 import { BTN, neutralInput, type InputFrame } from './sim/input.ts';
-import { B } from './sim/skeleton.ts';
+import { B, BONE_COUNT } from './sim/skeleton.ts';
+import { ReplayBuffer, BONE_F } from './render/replay.ts';
 import type { Knight } from './sim/knight/knight.ts';
 import { dummyInput, type DummyMode } from './sim/ai/dummy.ts';
 import { DIFFICULTIES, type Difficulty } from './sim/ai/duelist.ts';
@@ -185,6 +186,18 @@ async function boot() {
   const hud = new Hud();
   const brhud = new BrHud();
   const lessonHud = new LessonHud();
+  // replay da morte: poses desenhadas dos últimos segundos; ao morrer (fora a execução, que já tem a câmera dela),
+  // repete o golpe em câmera lenta de outro ângulo
+  const replayBuf = new ReplayBuffer(BONE_COUNT, 5);
+  const rpPose = new Float32Array(BONE_COUNT * BONE_F);
+  const replayEl = document.createElement('div');
+  replayEl.id = 'replay';
+  replayEl.className = 'hidden';
+  replayEl.innerHTML = '<i class="rp-bar top"></i><i class="rp-bar bot"></i><div class="rp-label">Replay<span>Espaço pula</span></div>';
+  document.getElementById('ui')!.appendChild(replayEl);
+  let replay: { rt: number; to: number; from: number; victim: number; killer: number; yaw: number } | null = null;
+  let replayDue = -1, replayDeath = 0, replayKiller = -1;
+  const endReplay = () => { replay = null; replayEl.classList.add('hidden'); };
   const stats = new StatsOverlay();
   if (params.has('stats')) stats.toggle(true);
   const tuner = new PerfTuner(gfx, !presetParam && savedPreset() === null && !shot && !demo && scene !== 'bench');
@@ -258,6 +271,7 @@ async function boot() {
       const foe = match.foe;
       if ((scene === 'duel' || scene === 'lesson') && foe) match.lockTarget = foe.id;
       lessonHud.show(!!match.lesson);
+      replayBuf.clear(); endReplay(); replayDue = -1;
       lessonNext = false;
       if (auto && foe) match.lockTarget = foe.id;
     } finally { loading = false; }
@@ -388,6 +402,7 @@ async function boot() {
   });
   window.addEventListener('keydown', (e) => {
     if (scene === 'menu' || shot) return;
+    if (replay && (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter')) { endReplay(); return; }
     if (hud.endVisible || brhud.resultVisible) {
       if (e.code === 'KeyR') rematch();
       else if (e.code === 'Escape') void toMenu();
@@ -454,6 +469,9 @@ async function boot() {
           climaxSlowDone = false;
         }
         continue;
+      }
+      if (e.type === 'death' && e.knight === pid && e.cause !== 'execution' && (scene === 'duel' || scene === 'br') && !shot) {
+        replayDue = t + 1.3; replayDeath = match.simT; replayKiller = e.killer;
       }
       if (watch < -1) continue;
       if (e.type === 'hit' && (e.attacker === pid || e.victim === pid)) {
@@ -582,11 +600,35 @@ async function boot() {
     // câmera lenta no instante em que a lâmina entra na execução
     if (cine.active && !climaxSlowDone && cine.t >= cine.dur * cine.climax - 0.06) { climaxSlowDone = true; slow(0.3, 0.42); }
     if (slowT > 0) { slowT -= dt; loop.timeScale = slowScale; } else { loop.timeScale = 1; slowScale = 1; }
-    const fdt = fxFrozen ? 0 : dt * loop.timeScale;
+    const fdt = fxFrozen ? 0 : dt * loop.timeScale * (replay ? 0.35 : 1);
     views.fx.update(fdt);
     views.gore.update(fdt, sim, gfx.camera.quaternion);
     screenFx(dt, scene === 'menu' ? null : p);
     views.kv.sync(sim, alpha);
+    // replay: começa quando a câmera da execução (se houver) terminou; senão grava o que foi desenhado
+    if (!replay && replayDue >= 0 && t >= replayDue && !cine.active && replayBuf.length > 10 && p) {
+      const from = Math.max(replayBuf.first, replayDeath - 2.6);
+      const k = replayKiller >= 0 ? sim.knights[replayKiller] : null;
+      const yaw = k ? Math.atan2(k.pos.x - p.pos.x, k.pos.z - p.pos.z) + Math.PI / 2 : p.yaw + Math.PI / 2;
+      replay = { rt: from, from, to: Math.min(replayBuf.last, replayDeath + 1.0), victim: p.id, killer: replayKiller, yaw };
+      replayDue = -1;
+      replayEl.classList.remove('hidden');
+    } else if (!replay && replayDue >= 0 && t >= replayDue && !cine.active) replayDue = -1; // nada gravado: sem replay
+    if (replay) {
+      replay.rt += dt * 0.35;
+      for (const k of sim.knights) if (replayBuf.sample(k.id, replay.rt, rpPose)) views.kv.pose(k.id, rpPose);
+      if (replay.rt >= replay.to) endReplay();
+    } else if (!fxFrozen && (scene === 'duel' || scene === 'br') && p && !p.dead) {
+      const tv = m.simT - (1 - alpha) / 60;
+      const near: number[] = [];
+      for (const k of sim.knights) if (!k.dead && (k === p || k.distanceTo(p) < 25)) near.push(k.id);
+      replayBuf.push(tv, near, (id, out) => views.kv.capture(id, out));
+    } else if (p && p.dead && replayDue >= 0) {
+      // ainda grava o corpo caindo até o replay começar
+      const tv = m.simT - (1 - alpha) / 60;
+      const ids = [p.id]; if (replayKiller >= 0) ids.push(replayKiller);
+      replayBuf.push(tv, ids, (id, out) => views.kv.capture(id, out));
+    }
 
     // clima: chuva, molhado, raios
     const sw = sim.weather;
@@ -602,7 +644,15 @@ async function boot() {
     if (scene === 'br' && p?.dead && brDeadAt < 0) { brDeadAt = t; m.lockTarget = -1; }
     const camK = scene === 'br' && (!p || (p.dead && t - brDeadAt > 2.5)) && m.spectate >= 0 ? sim.knights[m.spectate] : p;
     const wasCine = cine.active;
-    if (cine.active && (fxFrozen || cine.update(dt * loop.timeScale, sim, gfx.camera))) { /* câmera da execução */ }
+    if (replay) {
+      // de lado da linha entre os dois, girando devagar, em volta do meio deles
+      const a = views.kv.bonePos(replay.victim, B.Chest), b = replay.killer >= 0 ? views.kv.bonePos(replay.killer, B.Chest) : null;
+      if (a) mid.copy(a); if (a && b) mid.lerp(b, 0.5);
+      const u = (replay.rt - replay.from) / Math.max(0.1, replay.to - replay.from);
+      orbit.target.copy(mid); orbit.target.y = Math.max(mid.y, views.ground(mid.x, mid.z) + 0.9);
+      orbit.yaw = replay.yaw + u * 0.7; orbit.pitch = 0.16 + u * 0.1; orbit.dist = 3.4 + u * 0.8;
+      orbit.update();
+    } else if (cine.active && (fxFrozen || cine.update(dt * loop.timeScale, sim, gfx.camera))) { /* câmera da execução */ }
     else if (scene === 'bench') {
       benchT += dt;
       if (sim.world.terrain) benchPath(benchT / (benchSeconds + 2));
@@ -677,7 +727,7 @@ async function boot() {
 
     // fim da partida
     if (m.result && endAt < 0) endAt = t;
-    if (m.result && scene === 'duel' && !hud.endVisible && !cine.active && t - endAt > 2.4 && (cineEndT < 0 || t - cineEndT > 1.2) && !shot) {
+    if (m.result && scene === 'duel' && !hud.endVisible && !cine.active && !replay && replayDue < 0 && t - endAt > 2.4 && (cineEndT < 0 || t - cineEndT > 1.2) && !shot) {
       hud.showEnd(m.result, p?.id ?? -1, m.stats, m.result.at);
       input.enabled = false; input.clear();
       if (document.pointerLockElement) document.exitPointerLock();
@@ -686,7 +736,7 @@ async function boot() {
     // BR: resultado alguns segundos depois de morrer (dá para continuar assistindo) e de novo no fim
     if (scene === 'br' && sim.br && p && !shot && !brhud.resultVisible && !cine.active) {
       if (sim.br.over && brOverAt < 0) brOverAt = t;
-      const dead = p.dead && !brWatching && t - brDeadAt > 5.5;
+      const dead = p.dead && !brWatching && !replay && replayDue < 0 && t - brDeadAt > 5.5;
       const over = brOverAt >= 0 && !brFinal && t - brOverAt > 4;
       if (dead || over) {
         if (over) brFinal = true;

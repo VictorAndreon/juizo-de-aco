@@ -14,8 +14,9 @@ import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
 import type { WorldDef } from '../sim/world/types.ts';
 import { heightAt } from '../sim/world/terrain.ts';
+import { LessonRun, lessonById } from './lessons.ts';
 
-export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br';
+export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br' | 'lesson';
 
 export interface MatchCfg {
   mode: MatchMode;
@@ -41,6 +42,8 @@ export interface MatchCfg {
   ragBudget?: number;
   /** BR: escala do tempo da zona (testes) */
   zoneScale?: number;
+  /** treino guiado: id da lição (modo 'lesson') */
+  lesson?: string;
 }
 
 export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; ringen: number; blocks: number; severs: number; taken: number }
@@ -78,6 +81,8 @@ export class Match {
   readonly pending: SimEvent[] = [];
   readonly stats: KnightStats[] = [];
   result: MatchResult | null = null;
+  /** treino guiado em curso */
+  lesson: LessonRun | null = null;
 
   private constructor(cfg: MatchCfg, sim: Sim) {
     this.cfg = cfg;
@@ -87,7 +92,7 @@ export class Match {
   static worldFor(mode: MatchMode, map?: MatchCfg['map'], seed = 1): WorldDef {
     if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : sandboxWorld();
     if (mode === 'explore' || mode === 'br') return valleyWorld(seed);
-    return mode === 'duel' || mode === 'menu' ? courtyardWorld() : sandboxWorld();
+    return mode === 'duel' || mode === 'menu' || mode === 'lesson' ? courtyardWorld() : sandboxWorld();
   }
 
   static async create(cfg: MatchCfg): Promise<Match> {
@@ -129,6 +134,15 @@ export class Match {
       }
       sim.br!.setup();
       if (this.player) sim.lod!.focus = [this.player.id];
+    } else if (cfg.mode === 'lesson') {
+      // treino guiado: os dois no meio do pátio, a `dist` m; ninguém morre de golpe (só a execução mata)
+      const def = lessonById(cfg.lesson ?? '') ?? lessonById('guarda')!;
+      const h = def.dist / 2;
+      const me = sim.addKnight({ x: 0, y: 0, z: -h }, 0, lo(def.loadout), 'Você');
+      const foe = sim.addKnight({ x: 0, y: 0, z: h }, Math.PI, lo(def.foe), 'Boneco');
+      me.training = foe.training = true;
+      this.player = me;
+      this.lesson = new LessonRun(def, me, foe);
     } else if (cfg.mode === 'lineup') {
       const names = Object.keys(LOADOUTS);
       names.forEach((n, i) => sim.addKnight({ x: (i - (names.length - 1) / 2) * 1.25, y: 0, z: 0 }, 0, n, n));
@@ -196,6 +210,8 @@ export class Match {
       if (bot) {
         const target = this.targetFor(k);
         bot.think(target, this.inputs[k.id]);
+      } else if (this.lesson && k === this.lesson.foe) {
+        this.lesson.drive(this.inputs[k.id]);
       } else if (k !== this.player && this.cfg.mode === 'sandbox') {
         dummyInput(this.cfg.ai as DummyMode, k, this.player, sim.tick, this.inputs[k.id]);
       }
@@ -204,6 +220,7 @@ export class Match {
     sim.step(this.inputs);
     this.simT += 1 / 60;
     for (const e of sim.events) { this.pending.push(e); this.tally(e); }
+    this.lesson?.onEvents(sim.events);
     if (this.cfg.mode === 'br') this.brUpdate();
     if (!this.result && (this.cfg.mode === 'duel' || this.cfg.mode === 'menu')) {
       const alive = sim.knights.filter((k) => !k.dead);

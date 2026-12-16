@@ -22,6 +22,8 @@ import { Smoke } from './render/fire.ts';
 import { FireWall, BodyFire } from './render/zonefx.ts';
 import { LootView } from './render/lootview.ts';
 import { BrHud } from './ui/brhud.ts';
+import { LessonHud } from './ui/lessonhud.ts';
+import { LESSONS, lessonById } from './game/lessons.ts';
 import { heightAt } from './sim/world/terrain.ts';
 import { StatsOverlay } from './ui/stats.ts';
 import { PlayerInput, lockPointer } from './ui/input.ts';
@@ -46,7 +48,7 @@ window.__juizo = { ready: false, frames: 0, errors: [] };
 window.addEventListener('error', (e) => window.__juizo.errors.push(String(e.message)));
 
 const params = new URLSearchParams(location.search);
-type Scene = 'menu' | 'duel' | 'sandbox' | 'bench' | 'vale' | 'br';
+type Scene = 'menu' | 'duel' | 'sandbox' | 'bench' | 'vale' | 'br' | 'lesson';
 
 /** Roteiro de demonstração (vídeos de verificação): entrada do jogador por tempo. */
 function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
@@ -173,6 +175,7 @@ async function boot() {
   let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' ? 'duel' : 'sandbox');
   if (shot === 'castelo') scene = 'menu';
   if (shot === 'br') scene = 'br';
+  if (shot === 'treino') scene = 'lesson';
 
   const cine = new CineCam();
   const orbit = new OrbitCam(gfx.camera, canvas);
@@ -181,6 +184,7 @@ async function boot() {
   const menu = new Menu(gfx.preset.name);
   const hud = new Hud();
   const brhud = new BrHud();
+  const lessonHud = new LessonHud();
   const stats = new StatsOverlay();
   if (params.has('stats')) stats.toggle(true);
   const tuner = new PerfTuner(gfx, !presetParam && savedPreset() === null && !shot && !demo && scene !== 'bench');
@@ -208,6 +212,8 @@ async function boot() {
   const bolts: { t: number; i: number }[] = [];
   let lastDuel: MatchCfg | null = null;
   let lastBr: MatchCfg | null = null;
+  /** treino guiado: já pediu a próxima lição */
+  let lessonNext = false;
   /** BR: quando o jogador morreu / quando a partida acabou (tempo de quadro), e se ele preferiu assistir */
   let brDeadAt = -1, brOverAt = -1, brWatching = false;
 
@@ -250,7 +256,9 @@ async function boot() {
       if (p && (auto || scene === 'menu')) match.autopilot('campeao');
       // no duelo começa travado no adversário (Tab solta)
       const foe = match.foe;
-      if (scene === 'duel' && foe) match.lockTarget = foe.id;
+      if ((scene === 'duel' || scene === 'lesson') && foe) match.lockTarget = foe.id;
+      lessonHud.show(!!match.lesson);
+      lessonNext = false;
       if (auto && foe) match.lockTarget = foe.id;
     } finally { loading = false; }
   };
@@ -323,6 +331,19 @@ async function boot() {
     seed++;
     await load(sandboxCfg());
   };
+  const lessonCfg = (id: string): MatchCfg => {
+    const d = lessonById(id) ?? LESSONS[0];
+    return { mode: 'lesson', lesson: d.id, seed, loadout: d.loadout, foe: d.foe, difficulty: 'cavaleiro', ai: 'idle' };
+  };
+  const startLesson = async (id: string) => {
+    scene = 'lesson';
+    menu.show(false); hud.show(true); hud.hideEnd(); hud.setPaused(false); brhud.show(false);
+    paused = false; loop.paused = false;
+    input.enabled = true; input.clear();
+    lockPointer(canvas);
+    seed++;
+    await load(lessonCfg(id));
+  };
   const rematch = () => {
     if (scene === 'br') { seed++; void startBr({ ...(lastBr ?? brCfg(menu.settings, seed)), seed }); return; }
     if (lastDuel) void startDuel({ ...lastDuel, seed: lastDuel.seed + 1 });
@@ -348,6 +369,7 @@ async function boot() {
 
   menu.onDuel = (s) => { seed++; void startDuel(duelCfg(s, seed)); };
   menu.onTraining = () => void startTraining();
+  menu.onLesson = (id) => void startLesson(id);
   menu.onBr = (s) => { seed++; void startBr(brCfg(s, seed)); };
   brhud.onNew = rematch;
   brhud.onMenu = () => void toMenu();
@@ -362,7 +384,7 @@ async function boot() {
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (locked) { everLocked = true; if (paused) resume(); }
-    else if ((scene === 'duel' || scene === 'sandbox' || scene === 'br') && everLocked && !shot && !demo) pause();
+    else if ((scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson') && everLocked && !shot && !demo) pause();
   });
   window.addEventListener('keydown', (e) => {
     if (scene === 'menu' || shot) return;
@@ -391,7 +413,7 @@ async function boot() {
     if (loading || !match) return;
     const m = match, p = m.player;
     let frame: InputFrame | null = null;
-    if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br') && !m.autopiloted && !p.dead) {
+    if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson') && !m.autopiloted && !p.dead) {
       if (input.lockToggle) {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
@@ -674,6 +696,17 @@ async function boot() {
         if (document.pointerLockElement) document.exitPointerLock();
       }
     }
+    // treino guiado: painel; concluída, a próxima lição entra sozinha (a última volta ao menu)
+    if (m.lesson) {
+      const L = m.lesson, i = LESSONS.indexOf(L.def), last = i === LESSONS.length - 1;
+      const wait = L.done ? L.t - L.doneAt : 0;
+      lessonHud.update(L, L.done && !last ? 3.5 - wait : -1);
+      if (scene === 'lesson' && L.done && !lessonNext && !shot && wait > (last ? 6 : 3.5)) {
+        lessonNext = true;
+        if (last) void toMenu(); else void startLesson(LESSONS[i + 1].id);
+        return;
+      }
+    }
     // treino: boneco (ou você) morto volta em alguns segundos
     if (scene === 'sandbox' && !shot && !demo) {
       if (sim.knights.some((k) => k.dead)) { if (restartAt < 0) restartAt = t + 4; }
@@ -720,6 +753,9 @@ async function boot() {
   } else if (scene === 'br') {
     await startBr(brCfg(menu.settings, seed));
     if (shot) { input.enabled = false; brhud.show(params.get('view') !== 'wall'); hud.show(params.get('view') !== 'wall'); }
+  } else if (scene === 'lesson') {
+    hud.show(true);
+    await load(lessonCfg(params.get('lesson') ?? LESSONS[0].id));
   } else if (scene === 'vale') {
     await load({ mode: 'explore', seed, loadout: params.get('loadout') ?? 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle' });
     const C = match.sim.world.duelSpawns?.[0].pos ?? { x: 0, z: 0 };
@@ -855,6 +891,17 @@ async function boot() {
     }
     fxFrozen = true;
   }
+  if (shot === 'treino' && player && match.lesson) {
+    // treino guiado: o painel da lição e o golpe do boneco chegando (anel do aviso)
+    const foe = match.lesson.foe;
+    for (let i = 0; i < 12 * 60; i++) {
+      match.step(null);
+      match.pending.length = 0;
+      const eta = foe.combat.impactEta();
+      if (match.simT > 2 && eta > 0.06 && eta < 0.18) break;
+    }
+    fxFrozen = true;
+  }
   if (shot === 'br') {
     // BR com você no piloto automático até `at` s; print do ombro (HUD) ou da muralha de fogo (view=wall)
     match.autopilot('campeao');
@@ -879,7 +926,7 @@ async function boot() {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino';
   loop.start();
 }
 

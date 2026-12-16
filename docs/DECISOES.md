@@ -257,3 +257,20 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   segura é bem mais pesado); cansado não luta. Dano > 2 de um terceiro solta os dois.
 - **Equilíbrio.** Com pomo a 0,85 e 0,6 s de atordoamento, 38% das mortes eram execução logo depois de um agarrão: forte
   demais. Valores acima deixam 26% (13% sem agarrão), duelos de 30,5 s e vitórias 50 × 49.
+
+## Treino guiado
+- **Nove lições, nesta ordem:** guarda (segure 4 golpes), aparo (3), aparo perfeito (2), resposta (2 que entram),
+  estocada na fresta (3 na placa completa), chute que quebra a guarda (2), mordschlag na cabeça (2), agarrar e derrubar
+  (2), execução (1). Menu → Treino; cada lição também abre por `?scene=lesson&lesson=<id>`.
+- **Ninguém morre de golpe** (`Knight.training`): a vida para em 1 e volta 6/s, sangramento some, nada é decepado.
+  Só a execução mata (é a última lição). A física, o equilíbrio, a queda e o atordoamento são os de verdade.
+- **O boneco segue roteiro** (`src/game/lessons.ts`), só por `InputFrame`: corta a cada 1,6–2,4 s alternando a altura
+  e nunca se defende (guarda, aparo, resposta); parado de guarda baixa (fresta, mordschlag, execução) ou de guarda
+  fechada (chute, agarrar). Previsível de propósito: a lição é a sua técnica, não ler o adversário.
+- **Contagem pelos eventos da sim:** `clash` com você bloqueando, `parry` (e `perfect`), `hit` com `riposte`, `hit`
+  de estocada com `gap`, `kick` que deixou `guardBreak`, `hit` contundente na cabeça em mordschlag, `grapple` de
+  derrubada que deu certo, `execution`. Erros comuns viram dica no painel ("Tarde. Olhe o anel…", "Resvalou na placa…").
+- **Concluída, a próxima entra em 3,5 s;** a última volta ao menu. Painel no canto superior esquerdo: lição n de 9,
+  objetivo, teclas, losangos do progresso, dica.
+- **Teste:** um aluno roteirizado (só InputFrame, sem tocar na sim) completa cada lição; ninguém morre de golpe; a
+  execução mata. Chute só encosta a ~1 m (o aluno de 1,07 m errava todos), por isso o texto diz "chegue perto".

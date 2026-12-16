@@ -4,6 +4,7 @@ import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import { DIFFICULTY_ORDER, LOADOUT_INFO } from '../game/match.ts';
 import { PRESETS, type PresetName } from '../render/presets.ts';
 import type { WarnMode } from './hud.ts';
+import { LESSONS } from '../game/lessons.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode }
 const KEY = 'juizo.settings';
@@ -29,6 +30,7 @@ export class Menu {
   settings: Settings;
   onDuel: (s: Settings) => void = () => {};
   onTraining: (s: Settings) => void = () => {};
+  onLesson: (id: string) => void = () => {};
   onBr: (s: Settings) => void = () => {};
   onPreset: (p: PresetName) => void = () => {};
   onSettings: (s: Settings) => void = () => {};
@@ -49,7 +51,7 @@ export class Menu {
         <p class="tag">Só um sai do pátio andando.</p>
         <nav class="main">
           <button data-p="duel">Duelo</button>
-          <button data-p="training">Campo de treino</button>
+          <button data-p="training">Treino</button>
           <button data-p="options">Opções</button>
           <button data-p="controls">Controles</button>
           <button data-p="br">Battle royale</button>
@@ -74,8 +76,11 @@ export class Menu {
           <button class="go" data-a="br">Entrar no vale</button>
         </section>
         <section class="panel" data-panel="training">
-          <h3>Campo de treino</h3>
-          <p>Chão de terra, caixas e um boneco que só se defende. Bom para aprender a altura dos golpes, a estocada nas frestas e o parry.</p>
+          <h3>Treino guiado</h3>
+          <p>Lições curtas contra um boneco que segue um roteiro. Ninguém morre de golpe; cada lição mostra o objetivo e o que deu errado.</p>
+          <div class="lessons">${LESSONS.map((l, i) => `<button class="card" data-a="lesson" data-l="${l.id}"><b>${i + 1}. ${l.title}</b><span>${l.keys}</span></button>`).join('')}</div>
+          <h3>Campo livre</h3>
+          <p>Chão de terra, caixas e um boneco que só se defende. Bom para treinar à vontade.</p>
           <button class="go" data-a="train">Entrar</button>
         </section>
         <section class="panel" data-panel="options">
@@ -120,6 +125,7 @@ export class Menu {
     if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); return; }
     if (b.dataset.a === 'fight') this.onDuel(this.settings);
     if (b.dataset.a === 'train') this.onTraining(this.settings);
+    if (b.dataset.a === 'lesson') this.onLesson(b.dataset.l!);
     if (b.dataset.a === 'br') this.onBr(this.settings);
   }
 
@@ -131,7 +137,8 @@ export class Menu {
   private refresh() {
     const s = this.settings as unknown as Record<string, string>;
     for (const c of this.root.querySelectorAll<HTMLElement>('.card')) {
-      const g = c.dataset.g!;
+      const g = c.dataset.g;
+      if (!g) continue;
       c.classList.toggle('on', g === 'preset' ? c.dataset.v === this.presetName : s[g] === c.dataset.v);
     }
     for (const i of this.root.querySelectorAll<HTMLInputElement>('input[data-s]')) {

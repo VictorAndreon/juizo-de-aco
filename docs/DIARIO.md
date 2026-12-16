@@ -202,3 +202,16 @@
   vai no `src/game/grabpilot.ts` (anda até o outro, C, espera, esquerdo). Conferido em Node que as seeds 5 e 2 chegam lá
   (3,3 s segurando; derrubada aos 5,3 s). Esta sessão na nuvem não tinha Chromium (download de navegador bloqueado),
   então os prints e a conferência no browser ficam para `npm run shots -- agarrao` / `derrubada` no PC.
+
+## Treino guiado
+- `src/game/lessons.ts` (novo): `LESSONS` (9 lições com objetivo, teclas, conjuntos, distância, roteiro do boneco,
+  contagem e dicas pelos `SimEvent`s) e `LessonRun` (andamento: contagem, concluída, dica recente).
+- `Match`: modo `lesson` (pátio, os dois no meio, `Knight.training`); o boneco é dirigido pela lição.
+- Sim: `Knight.training` (golpe e sangramento não matam nem decepam; a vida volta). Só o treino liga.
+- UI: `src/ui/lessonhud.ts` (painel), menu Treino com a lista das lições e o Campo livre de antes; `main.ts` cena
+  `lesson` (a próxima lição entra sozinha; a última volta ao menu).
+- Teste `tests/treino.test.ts`: um aluno roteirizado completa as 9 lições (aparo pelo `impactEta`, perfeito a 0,09 s,
+  resposta logo depois, estocada na virilha, chute a 0,9 m, F até o mordschlag, C e esquerdo, E no caído). 62 testes.
+- Print `treino` (painel da lição de aparo com o golpe chegando). Como no agarrão, sem Chromium nesta sessão: o print
+  fica para o PC.
+

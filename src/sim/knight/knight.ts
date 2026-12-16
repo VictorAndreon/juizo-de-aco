@@ -99,6 +99,8 @@ export class Knight {
   /** Dano acumulado por região (ordem de REGIONS), para o HUD e a IA. */
   readonly wounds = new Float32Array(REGIONS.length);
   invulnerable = false;
+  /** Treino guiado: golpe e sangramento não matam nem decepam (a vida para em 1 e volta); só a execução mata. */
+  training = false;
   /** Força dos motores pedida por efeitos (cambaleio, atordoamento). 1 = normal */
   strengthMul = 1;
   strengthRecover = 0;
@@ -305,6 +307,7 @@ export class Knight {
       this.hp -= this.bleed * DT;
       this.bleed = Math.max(0, this.bleed - DT * 0.05);
     }
+    if (this.training) { this.bleed = Math.max(0, this.bleed - DT * 2); this.hp = Math.min(100, Math.max(1, this.hp + 6 * DT)); }
     // stamina
     this.staminaDelay = Math.max(0, this.staminaDelay - DT);
     if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (20 - this.weight * 6) * DT);

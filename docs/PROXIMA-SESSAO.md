@@ -10,11 +10,10 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 - **Agarrão: pronto** (também em `claude/clever-davinci-nlvxls`). Regras em `docs/DECISOES.md` ("Agarrão"), números
   em `docs/DIARIO.md`. Falta só tirar os prints `agarrao` e `derrubada` e conferir no browser (`npm run shots -- agarrao`
   no PC): a sessão que fechou o agarrão não tinha Chromium na nuvem.
+- **Treino guiado: pronto** (9 lições, `src/game/lessons.ts`; DECISOES "Treino guiado"). Print `treino` para o PC.
 - Leia: `CLAUDE.md`, `docs/DESIGN.md`, `docs/DECISOES.md`, `docs/DIARIO.md`, `README.md`.
 
 ## Próximos (planos combinados com o dono, nesta ordem)
-- **Treino guiado:** lições curtas no pátio contra um boneco/bot roteirizado, cada uma com objetivo e checagem pelos
-  eventos da sim: guarda, parry (e perfeito), resposta, estocada na fresta, chute, mordschlag, agarrar, execução.
 - **Replay da morte:** o render guarda um anel com as poses dos últimos segundos (corpo, espada, câmera); ao morrer,
   mostra em câmera lenta de outro ângulo. Só leitura do estado da sim (regra de arquitetura).
 - **Torneio:** escada de campeões com nome, armadura e estilo próprios (dificuldade e `style` do `DuelBot`), chefe final.

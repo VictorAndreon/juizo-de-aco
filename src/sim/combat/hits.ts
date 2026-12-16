@@ -455,8 +455,11 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   ac.hitstop = Math.max(ac.hitstop, res.sever ? 0.14 : clamp(0.035 + res.damage * 0.0025, 0.035, 0.12));
   // desarme, decepar, morte
   if (res.disarm && !res.sever) v.dropWeapon(dir);
-  if (res.sever && !v.dead) v.sever(bone, a.id, dir, pos, speed);
-  if (!v.dead && (res.critical || v.hp <= 0)) v.die(a.id, kind, region);
+  if (v.training) v.hp = Math.max(1, v.hp);
+  else {
+    if (res.sever && !v.dead) v.sever(bone, a.id, dir, pos, speed);
+    if (!v.dead && (res.critical || v.hp <= 0)) v.die(a.id, kind, region);
+  }
   if (!v.dead) {
     if (res.damage > 20) emit({ type: 'voice', knight: v.id, cat: 'painHeavy', intensity: clamp(res.damage / 50, 0.4, 1) });
     else if (res.damage > 4) emit({ type: 'voice', knight: v.id, cat: 'painLight', intensity: clamp(res.damage / 20, 0.2, 0.8) });

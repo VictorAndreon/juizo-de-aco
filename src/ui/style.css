@@ -205,3 +205,23 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 #hud .threat.grab .th-ring { border: 2px dashed rgba(232,178,92,0.9); }
 #hud .threat.grab .th-arc { display: none; }
 #hud .threat.grab .th-target { border-color: rgba(232,178,92,0.5); }
+
+/* ---------- treino guiado ---------- */
+#lesson { position: fixed; left: 24px; top: 20px; width: 340px; padding: 14px 16px 12px; pointer-events: none;
+  background: linear-gradient(rgba(10,8,8,0.78), rgba(10,8,8,0.55)); border-left: 2px solid var(--blood); text-shadow: 0 1px 3px #000; }
+#lesson.hidden { display: none; }
+#lesson .ls-n { font-size: 13px; color: var(--faint); font-style: italic; letter-spacing: 0.05em; }
+#lesson .ls-title { font-family: var(--font); font-size: 22px; letter-spacing: 0.12em; margin: 2px 0 6px; }
+#lesson .ls-goal { font-size: 16.5px; line-height: 1.3; }
+#lesson .ls-keys { font-size: 14px; color: var(--dim); font-style: italic; margin-top: 6px; }
+#lesson .ls-pips { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+#lesson .ls-pips i { width: 14px; height: 14px; transform: rotate(45deg); border: 1.5px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.4); transition: background 0.2s; }
+#lesson .ls-pips i.on { background: var(--blood-hi); border-color: #e6b0a0; box-shadow: 0 0 8px rgba(200,40,30,0.7); }
+#lesson .ls-pips span { margin-left: 6px; font-family: var(--font); font-size: 14px; color: var(--dim); }
+#lesson .ls-tip { min-height: 0; margin-top: 8px; font-size: 15px; color: #e6b86a; font-style: italic; }
+#lesson .ls-tip:empty, #lesson .ls-done:empty { display: none; }
+#lesson .ls-done { margin-top: 8px; font-family: var(--font); font-size: 16px; letter-spacing: 0.08em; color: #e2d9c6; }
+#lesson.done { border-left-color: #c9b98f; }
+#lesson.scored .ls-pips i.on:last-of-type { animation: pip 0.5s ease-out; }
+@keyframes pip { 0% { transform: rotate(45deg) scale(1.8); } 100% { transform: rotate(45deg) scale(1); } }
+.panel .lessons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 14px; }

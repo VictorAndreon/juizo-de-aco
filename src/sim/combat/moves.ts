@@ -1,0 +1,132 @@
+// Golpes como trajetórias da espada no referencial do peito (x = esquerda, y = cima, z = frente).
+// Cada corte tem 3 chaves: armado (s), impacto (m) e fim (f). A direção da lâmina interpola por slerp, as mãos por
+// curva suave; o gume aponta para onde a lâmina se move.
+import { clamp, lerp, qFromTo, qRot, qSlerp, q4, smoothstep, v3, vNorm, vSet, vSub, type V3 } from '../math.ts';
+import { swordPose, type SwordPose } from '../anim/animator.ts';
+
+export type CutDir = 'hr' | 'hl' | 'mr' | 'ml' | 'lr' | 'll' | 'v';
+
+interface Key { p: V3; d: V3 }
+interface CutDef {
+  s: Key; m: Key; f: Key;
+  /** torção do tronco (graus) no armado e no fim */
+  twist: [number, number];
+  /** inclinação do tronco */
+  pitch: [number, number];
+  height: 'high' | 'mid' | 'low';
+  side: -1 | 1 | 0;
+}
+
+const K = (px: number, py: number, pz: number, dx: number, dy: number, dz: number): Key => ({ p: v3(px, py, pz), d: vNorm(v3(), v3(dx, dy, dz)) });
+
+export const CUTS: Record<CutDir, CutDef> = {
+  // alto pela direita (descendente diagonal, do ombro direito: vom Tag)
+  hr: { s: K(-0.24, 0.28, 0.0, -0.35, 0.85, -0.1), m: K(-0.08, 0.1, 0.42, 0.25, 0.2, 0.95), f: K(0.12, -0.18, 0.32, 0.6, -0.55, 0.55), twist: [-28, 20], pitch: [-6, 10], height: 'high', side: -1 },
+  hl: { s: K(0.14, 0.28, 0.0, 0.4, 0.85, -0.1), m: K(0.02, 0.1, 0.42, -0.25, 0.2, 0.95), f: K(-0.2, -0.16, 0.3, -0.6, -0.55, 0.55), twist: [26, -20], pitch: [-6, 10], height: 'high', side: 1 },
+  // meio (horizontal)
+  mr: { s: K(-0.28, 0.06, 0.02, -0.8, 0.35, 0.3), m: K(-0.06, 0.0, 0.42, 0.12, 0.06, 1), f: K(0.2, -0.02, 0.3, 0.8, -0.05, 0.55), twist: [-32, 24], pitch: [0, 4], height: 'mid', side: -1 },
+  ml: { s: K(0.18, 0.06, 0.04, 0.8, 0.35, 0.3), m: K(0.0, 0.0, 0.42, -0.12, 0.06, 1), f: K(-0.26, -0.02, 0.3, -0.8, -0.05, 0.55), twist: [30, -24], pitch: [0, 4], height: 'mid', side: 1 },
+  // baixo (ascendente)
+  lr: { s: K(-0.26, -0.24, 0.04, -0.6, -0.6, 0.2), m: K(-0.06, -0.22, 0.4, 0.15, -0.3, 0.95), f: K(0.12, 0.18, 0.32, 0.5, 0.7, 0.4), twist: [-26, 20], pitch: [10, -4], height: 'low', side: -1 },
+  ll: { s: K(0.16, -0.24, 0.04, 0.6, -0.6, 0.2), m: K(0.0, -0.22, 0.4, -0.15, -0.3, 0.95), f: K(-0.22, 0.18, 0.32, -0.5, 0.7, 0.4), twist: [24, -20], pitch: [10, -4], height: 'low', side: 1 },
+  // vertical por cima da cabeça
+  v: { s: K(-0.05, 0.34, 0.0, -0.05, 0.95, -0.2), m: K(-0.03, 0.14, 0.42, 0.0, 0.3, 0.95), f: K(-0.03, -0.26, 0.38, 0.0, -0.75, 0.66), twist: [-8, 6], pitch: [-10, 16], height: 'high', side: 0 },
+};
+
+/** Escolhe o corte pela inclinação da câmera e pelo lado. */
+export function pickCut(pitch: number, side: -1 | 1): CutDir {
+  if (pitch > 0.55) return 'v';
+  if (pitch > 0.18) return side < 0 ? 'hr' : 'hl';
+  if (pitch < -0.22) return side < 0 ? 'lr' : 'll';
+  return side < 0 ? 'mr' : 'ml';
+}
+
+const _a = v3(), _b = v3(), _q = q4(), _q2 = q4(), _q3 = q4(), _up = v3(0, 0, 1);
+
+function slerpDir(out: V3, a: V3, b: V3, t: number): V3 {
+  qFromTo(_q, _up, a); qFromTo(_q2, _up, b);
+  qSlerp(_q3, _q, _q2, t);
+  return qRot(out, _q3, _up);
+}
+
+/** Direção da lâmina ao longo do corte, u em 0..1 (0 = armado, 0.5 = impacto, 1 = fim). */
+function cutDir(out: V3, c: CutDef, u: number): V3 {
+  return u < 0.5 ? slerpDir(out, c.s.d, c.m.d, u * 2) : slerpDir(out, c.m.d, c.f.d, (u - 0.5) * 2);
+}
+function cutPos(out: V3, c: CutDef, u: number): V3 {
+  // Bézier quadrática passando por m em u = 0.5
+  const ctrl = _b;
+  vSet(ctrl, 2 * c.m.p.x - 0.5 * (c.s.p.x + c.f.p.x), 2 * c.m.p.y - 0.5 * (c.s.p.y + c.f.p.y), 2 * c.m.p.z - 0.5 * (c.s.p.z + c.f.p.z));
+  const a = (1 - u) * (1 - u), b = 2 * u * (1 - u), cc = u * u;
+  return vSet(out, a * c.s.p.x + b * ctrl.x + cc * c.f.p.x, a * c.s.p.y + b * ctrl.y + cc * c.f.p.y, a * c.s.p.z + b * ctrl.z + cc * c.f.p.z);
+}
+
+/** Pose da espada no corte em u. O gume aponta para a direção do movimento da lâmina. */
+export function cutPose(out: SwordPose, c: CutDir, u: number): SwordPose {
+  const def = CUTS[c];
+  cutPos(out.p, def, u);
+  cutDir(out.d, def, u);
+  const du = 0.02;
+  const u0 = clamp(u - du, 0, 1), u1 = clamp(u + du, 0, 1);
+  cutDir(_a, def, u1);
+  cutDir(_b, def, u0);
+  vSub(out.e, _a, _b);
+  // tira a componente ao longo da lâmina
+  const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
+  vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);
+  const l = Math.hypot(out.e.x, out.e.y, out.e.z);
+  if (l < 1e-5) vSet(out.e, 0, -1, 0); else vSet(out.e, out.e.x / l, out.e.y / l, out.e.z / l);
+  return out;
+}
+
+export function cutTwist(c: CutDir, u: number) {
+  const d = CUTS[c];
+  const s = smoothstep(0.2, 0.85, u);
+  return { yaw: lerp(d.twist[0], d.twist[1], s), pitch: lerp(d.pitch[0], d.pitch[1], s) };
+}
+
+/** Estocada: recolhe e estende na altura dada (-1 baixo, 0 meio, 1 alto). u: 0 armado, 1 extensão máxima. */
+export function thrustPose(out: SwordPose, height: number, u: number, half: boolean): SwordPose {
+  const y = clamp(height, -1, 1);
+  const ty = y > 0 ? 0.2 * y + 0.02 : 0.24 * y;
+  const s = smoothstep(0, 1, u);
+  vSet(out.p, lerp(-0.12, -0.04, s), lerp(-0.08 + ty * 0.3, ty, s), lerp(0.02, half ? 0.5 : 0.66, s));
+  vSet(out.d, lerp(-0.08, 0.02, s), lerp(0.12, 0.02 - ty * 0.15, s), 1);
+  vNorm(out.d, out.d);
+  vSet(out.e, 0, -1, 0);
+  return out;
+}
+
+/** Guarda: alta (cobre cabeça), média, baixa; lado -1 direita, 1 esquerda (para onde vem o golpe). */
+export function guardPose(out: SwordPose, height: 'high' | 'mid' | 'low', side: number): SwordPose {
+  if (height === 'high') {
+    vSet(out.p, -0.12, 0.24, 0.3); vSet(out.d, 0.92, 0.3, 0.25); vSet(out.e, 0, 1, 0.2);
+  } else if (height === 'low') {
+    vSet(out.p, -0.06, -0.12, 0.34); vSet(out.d, 0.35 * -side, -0.85, 0.4); vSet(out.e, -side, 0, 0.3);
+  } else {
+    vSet(out.p, -0.08 + side * 0.08, 0.02, 0.34); vSet(out.d, 0.25 * side, 0.92, 0.25); vSet(out.e, side, 0, 0.35);
+  }
+  vNorm(out.d, out.d);
+  // gume perpendicular à lâmina
+  const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
+  vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);
+  vNorm(out.e, out.e);
+  return out;
+}
+
+/** Mordschlag: segura pela lâmina; a cruz desce como martelo. d = da mão para a guarda. */
+export function mordPose(out: SwordPose, u: number): SwordPose {
+  // armado alto atrás, desce em arco vertical
+  const a = lerp(-2.2, 0.9, smoothstep(0, 1, u)); // ângulo no plano sagital (0 = para a frente)
+  vSet(out.d, -0.05, -Math.sin(a), Math.cos(a));
+  vNorm(out.d, out.d);
+  vSet(out.p, -0.08, lerp(0.32, -0.05, smoothstep(0, 1, u)), lerp(0.02, 0.32, smoothstep(0, 0.6, u)));
+  vSet(out.e, 0, 0, 1);
+  const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
+  vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);
+  if (Math.hypot(out.e.x, out.e.y, out.e.z) < 1e-4) vSet(out.e, 0, -1, 0);
+  vNorm(out.e, out.e);
+  return out;
+}
+
+export function newSwordPose(): SwordPose { return swordPose(v3(0, 0, 0.3), v3(0, 0, 1), v3(0, -1, 0)); }

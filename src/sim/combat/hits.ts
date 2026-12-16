@@ -1,0 +1,411 @@
+// Contato da espada, resolvido depois do passo físico (a física já faz a lâmina bater e resvalar de verdade):
+// 1) lâmina contra lâmina (bloqueio, parry, choque), 2) lâmina contra corpo (dano por região e camada),
+// 3) chute. A velocidade do golpe é a do ponto da lâmina relativo ao osso atingido, medida pelo movimento real.
+import { DT } from '../constants.ts';
+import { clamp, qConj, qRot, segSegDistSq, v3, vCopy, vDot, vLen, vNorm, vSet, type V3 } from '../math.ts';
+import { B, BONES, BONE_COUNT, GRIP_LOCAL, type Region } from '../skeleton.ts';
+import { WEAPONS } from '../data.ts';
+import { BLADE_START, GUARD_Z } from '../knight/ragdoll.ts';
+import type { Knight } from '../knight/knight.ts';
+import type { SimEvent, StrikeKind } from '../events.ts';
+import type { Rng } from '../rng.ts';
+import { computeStrike, DMG, type StrikeResult } from './damage.ts';
+
+/** Pontos de amostragem da lâmina (ao longo do gume) + guarda + pomo. */
+const N_BLADE = 8;
+const N_PTS = N_BLADE + 2;
+const IDX_GUARD = N_BLADE, IDX_POMMEL = N_BLADE + 1;
+
+interface Blade {
+  ok: boolean;
+  /** pontos em mundo, agora e no passo anterior */
+  cur: V3[]; prev: V3[];
+  /** velocidade de cada ponto no passo anterior (antes de a física frear no contato) */
+  spd: Float32Array; lastSpd: Float32Array;
+  maxSpd: number;
+  dir: V3; edge: V3;
+  reversed: boolean;
+}
+
+interface HitHost {
+  knights: Knight[];
+  rng: Rng;
+  emit(e: SimEvent): void;
+}
+
+const newBlade = (): Blade => ({
+  ok: false, cur: Array.from({ length: N_PTS }, () => v3()), prev: Array.from({ length: N_PTS }, () => v3()),
+  spd: new Float32Array(N_PTS), lastSpd: new Float32Array(N_PTS), maxSpd: 0, dir: v3(), edge: v3(), reversed: false,
+});
+
+const _ss = { s: 0, t: 0 };
+const _a = v3(), _b = v3(), _p = v3(), _q = v3(), _v = v3(), _n = v3(), _l = v3(), _vb = v3(), _ax = v3();
+const _iq = { x: 0, y: 0, z: 0, w: 1 };
+const _pa = v3(), _pb = v3(), _qa = v3(), _qb = v3();
+
+/** Distância extra da armadura sobre a cápsula de carne. */
+const PAD = { plate: 0.035, mail: 0.022, gambeson: 0.016 } as const;
+
+/** Posição normalizada (t) ao longo da região, a partir do ponto local do osso. Mesma convenção das frestas em armor.json. */
+function regionT(bone: number, l: V3): number {
+  switch (bone) {
+    case B.Pelvis: return clamp((l.y + 0.15) / 0.27, 0, 1);
+    case B.Abdomen: return clamp((l.y + 0.02) / 0.24, 0, 1) * 0.45;
+    case B.Chest: return 0.45 + clamp(l.y / 0.25, 0, 1) * 0.55;
+    case B.Neck: return clamp(l.y / 0.13, 0, 1);
+    case B.Head: return clamp((l.y + 0.03) / 0.27, 0, 1);
+    case B.FootR: case B.FootL: return clamp((l.z + 0.075) / 0.25, 0, 1);
+    default: {
+      const b = BONES[bone];
+      return clamp(-l.y / (Math.abs(b.capB.y) + b.radius), 0, 1);
+    }
+  }
+}
+
+export class HitSystem {
+  private readonly host: HitHost;
+  private blades: Blade[] = [];
+  private pads: { ver: number; pad: Float32Array }[] = [];
+  /** cooldown de choque por par de cavaleiros */
+  private clashCd = new Map<number, number>();
+
+  constructor(host: HitHost) { this.host = host; }
+
+  /** Lâmina de um cavaleiro (para render/IA/testes). */
+  blade(id: number): Blade | undefined { return this.blades[id]; }
+
+  step() {
+    const ks = this.host.knights;
+    while (this.blades.length < ks.length) this.blades.push(newBlade());
+    for (const [k, c] of this.clashCd) { if (c <= DT) this.clashCd.delete(k); else this.clashCd.set(k, c - DT); }
+    for (const k of ks) this.updateBlade(k);
+    // 1) lâmina contra lâmina
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) this.clash(ks[i], ks[j]);
+    // 2) lâmina contra corpo, 3) chute
+    for (const a of ks) {
+      if (!a.rag || a.dead) continue;
+      for (const v of ks) {
+        if (v === a || !v.rag || v.dead || v.invulnerable) continue;
+        if (a.distanceTo(v) > 3.4) continue;
+        this.bladeHit(a, v);
+        this.kickHit(a, v);
+      }
+    }
+    for (const b of this.blades) b.lastSpd.set(b.spd);
+  }
+
+  // ---------------------------------------------------------------- lâmina
+  private updateBlade(k: Knight) {
+    const bl = this.blades[k.id];
+    const w = k.eq.weapon;
+    if (!w || !k.rag || k.severed[B.HandR]) { bl.ok = false; bl.maxSpd = 0; bl.spd.fill(0); return; }
+    const wt = WEAPONS[w.type];
+    const rev = k.combat.grip === 'mordschlag';
+    const S = wt.bladeLength - 0.13;
+    const Z = (z: number) => (rev ? S - z : z);
+    const wasOk = bl.ok;
+    for (let i = 0; i < N_PTS; i++) {
+      const z = i < N_BLADE ? BLADE_START + (wt.bladeLength * (i + 1)) / N_BLADE : i === IDX_GUARD ? GUARD_Z : -wt.gripLength + 0.02;
+      vSet(_l, GRIP_LOCAL.x, GRIP_LOCAL.y, GRIP_LOCAL.z + Z(z));
+      qRot(_p, k.body.rot[B.HandR], _l);
+      vSet(bl.cur[i], _p.x + k.body.pos[B.HandR].x, _p.y + k.body.pos[B.HandR].y, _p.z + k.body.pos[B.HandR].z);
+      qRot(_p, k.prevBody.rot[B.HandR], _l);
+      vSet(bl.prev[i], _p.x + k.prevBody.pos[B.HandR].x, _p.y + k.prevBody.pos[B.HandR].y, _p.z + k.prevBody.pos[B.HandR].z);
+    }
+    let mx = 0;
+    for (let i = 0; i < N_PTS; i++) {
+      const c = bl.cur[i], p = bl.prev[i];
+      const s = wasOk ? Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) / DT : 0;
+      bl.spd[i] = s;
+      if (s > mx) mx = s;
+      if (bl.lastSpd[i] > mx) mx = bl.lastSpd[i];
+    }
+    bl.maxSpd = mx;
+    qRot(bl.dir, k.body.rot[B.HandR], vSet(_l, 0, 0, rev ? -1 : 1));
+    qRot(bl.edge, k.body.rot[B.HandR], vSet(_l, 0, -1, 0));
+    bl.reversed = rev;
+    bl.ok = true;
+  }
+
+  // ---------------------------------------------------------------- choque de lâminas
+  private clash(a: Knight, b: Knight) {
+    const A = this.blades[a.id], Bb = this.blades[b.id];
+    if (!A.ok || !Bb.ok || a.dead || b.dead) return;
+    if (a.distanceTo(b) > 3.2) return;
+    if (A.maxSpd < 2 && Bb.maxSpd < 2) return;
+    const key = a.id * 256 + b.id;
+    if (this.clashCd.has(key)) return;
+    // segmento guarda→ponta, agora e no meio do passo
+    let hit = false, sa = 0, sb = 0;
+    for (const f of [1, 0.5]) {
+      lerpP(_pa, A.prev[IDX_GUARD], A.cur[IDX_GUARD], f); lerpP(_pb, A.prev[N_BLADE - 1], A.cur[N_BLADE - 1], f);
+      lerpP(_qa, Bb.prev[IDX_GUARD], Bb.cur[IDX_GUARD], f); lerpP(_qb, Bb.prev[N_BLADE - 1], Bb.cur[N_BLADE - 1], f);
+      const d2 = segSegDistSq(_pa, _pb, _qa, _qb, _ss);
+      if (d2 < 0.045 * 0.045) { hit = true; sa = _ss.s; sb = _ss.t; break; }
+    }
+    if (!hit) return;
+    // velocidade de cada lâmina no ponto de contato
+    const va = bladeSpeedAt(A, sa), vb = bladeSpeedAt(Bb, sb);
+    if (Math.max(va, vb) < 2.5) return;
+    this.clashCd.set(key, 0.25);
+    lerpP(_p, _pa, _pb, sa);
+    const pos = vCopy(v3(), _p);
+    const ca = a.combat, cb = b.combat;
+    const aStrike = ca.striking, bStrike = cb.striking;
+    const emit = (e: SimEvent) => this.host.emit(e);
+    if (aStrike && bStrike) {
+      // os dois golpes se encontram: amarram e voltam
+      ca.recoil(0.3); cb.recoil(0.3);
+      ca.hitstop = cb.hitstop = 0.06;
+      a.useStamina(5); b.useStamina(5);
+      emit({ type: 'clash', a: a.id, b: b.id, pos, speed: va + vb, parry: false, blocker: -1 });
+      return;
+    }
+    if (!aStrike && !bStrike) {
+      // lâminas se tocando (guarda contra guarda)
+      if (va + vb > 4) emit({ type: 'clash', a: a.id, b: b.id, pos, speed: va + vb, parry: false, blocker: -1 });
+      return;
+    }
+    const att = aStrike ? a : b, def = aStrike ? b : a;
+    const sAtt = aStrike ? va : vb;
+    const cd = def.combat;
+    const src = dirTo(_v, def, att);
+    if (cd.guard && cd.guardT < DMG.parry.window) {
+      // parry: o golpe é desviado e quem defendeu ganha a janela de contra-ataque
+      att.combat.parried();
+      cd.riposte = DMG.parry.riposte;
+      def.useStamina(3);
+      att.combat.hitstop = 0.09; cd.hitstop = 0.09;
+      emit({ type: 'parry', knight: def.id, victim: att.id, pos });
+      emit({ type: 'clash', a: a.id, b: b.id, pos, speed: sAtt, parry: true, blocker: def.id });
+      return;
+    }
+    // bloqueio: custa vigor proporcional à força do golpe; sem vigor a guarda quebra
+    const wt = WEAPONS[att.eq.weapon!.type];
+    const cost = DMG.block.base + sAtt * wt.mass * DMG.block.perImpulse * att.combat.power * (cd.guard ? 1 : 1.4);
+    att.combat.recoil(DMG.block.recoil);
+    att.combat.hitstop = 0.06; cd.hitstop = 0.05;
+    def.useStamina(cost);
+    def.hitReact(src, 0.35);
+    if (def.stamina <= 0.5) {
+      def.stagger(0.9, src);
+      def.balance -= 35;
+      cd.guardBreak = 0.8;
+    } else if (!cd.guard) def.balance -= 8;
+    emit({ type: 'clash', a: a.id, b: b.id, pos, speed: sAtt, parry: false, blocker: def.id });
+  }
+
+  // ---------------------------------------------------------------- lâmina contra corpo
+  private bladeHit(a: Knight, v: Knight) {
+    const bl = this.blades[a.id];
+    if (!bl.ok || bl.maxSpd < 2.5) return;
+    const c = a.combat;
+    const striking = c.striking || (c.act === 'thrust' && c.phase === 'recover' && c.t < 0.05);
+    if (striking && c.hitVictims.has(v.id)) return;
+    if (!striking && (c.pairCooldown.has(v.id) || bl.maxSpd < DMG.incidental.minSpeed)) return;
+    const pads = this.padsFor(v);
+    let best = -1, bestBone = -1, bestScore = 0, bestS = 0, bestT = 0;
+    for (let b = 0; b < BONE_COUNT; b++) {
+      if (v.severed[b]) continue;
+      const bd = BONES[b];
+      const bp = v.body.pos[b], br = v.body.rot[b];
+      qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+      qRot(_b, br, bd.capB); _b.x += bp.x; _b.y += bp.y; _b.z += bp.z;
+      const r = bd.radius + pads[b];
+      for (let i = 0; i < N_PTS; i++) {
+        // mordschlag: só guarda e pomo batem; no normal o pomo só bate se a lâmina estiver parada
+        if (bl.reversed && i < N_BLADE) continue;
+        const d2 = segSegDistSq(bl.prev[i], bl.cur[i], _a, _b, _ss);
+        if (d2 > r * r) continue;
+        const sp = Math.max(bl.spd[i], bl.lastSpd[i] * 0.9);
+        // ponta prefere estocada; entre pontos parecidos, o mais rápido
+        const score = sp * (i === N_BLADE - 1 && c.act === 'thrust' ? 1.25 : 1);
+        if (score > bestScore) { bestScore = score; best = i; bestBone = b; bestS = _ss.s; bestT = _ss.t; }
+      }
+    }
+    if (best < 0) return;
+    const b = bestBone, bd = BONES[b];
+    // geometria do contato
+    const bp = v.body.pos[b], br = v.body.rot[b];
+    qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+    qRot(_b, br, bd.capB); _b.x += bp.x; _b.y += bp.y; _b.z += bp.z;
+    lerpP(_ax, _a, _b, bestT);
+    lerpP(_p, bl.prev[best], bl.cur[best], bestS);
+    // velocidade relativa ao osso atingido
+    vSet(_v, (bl.cur[best].x - bl.prev[best].x) / DT, (bl.cur[best].y - bl.prev[best].y) / DT, (bl.cur[best].z - bl.prev[best].z) / DT);
+    vSet(_vb, (v.body.pos[b].x - v.prevBody.pos[b].x) / DT, (v.body.pos[b].y - v.prevBody.pos[b].y) / DT, (v.body.pos[b].z - v.prevBody.pos[b].z) / DT);
+    _v.x -= _vb.x; _v.y -= _vb.y; _v.z -= _vb.z;
+    let speed = vLen(_v);
+    const prevS = bl.lastSpd[best] * 0.9;
+    if (prevS > speed) { if (speed > 1e-4) { const f = prevS / speed; _v.x *= f; _v.y *= f; _v.z *= f; } speed = prevS; }
+    if (speed < 1e-3) return;
+    const vd = vNorm(v3(), _v);
+    // normal e ponto na superfície
+    vSet(_n, _p.x - _ax.x, _p.y - _ax.y, _p.z - _ax.z);
+    if (vLen(_n) < 1e-4) vSet(_n, -vd.x, -vd.y, -vd.z);
+    vNorm(_n, _n);
+    const r = bd.radius + pads[b];
+    const pos = v3(_ax.x + _n.x * r, _ax.y + _n.y * r, _ax.z + _n.z * r);
+    // tipo de golpe
+    let kind: StrikeKind;
+    if (best === IDX_GUARD || best === IDX_POMMEL) kind = 'blunt';
+    else if (best >= N_BLADE - 2 && vDot(vd, bl.dir) > 0.6) kind = 'thrust';
+    else kind = 'cut';
+    // gume: componente do movimento perpendicular à lâmina alinhada ao fio
+    const along = vDot(vd, bl.dir);
+    vSet(_q, vd.x - bl.dir.x * along, vd.y - bl.dir.y * along, vd.z - bl.dir.z * along);
+    const ql = vLen(_q);
+    const edge = ql > 1e-4 ? Math.abs(vDot(_q, bl.edge)) / ql : 0;
+    // ponto no referencial do osso
+    vSet(_l, pos.x - bp.x, pos.y - bp.y, pos.z - bp.z);
+    qRot(_l, qConj(_iq, br), _l);
+    const t = regionT(b, _l);
+    const angle = (Math.atan2(_l.x, _l.z) * 180) / Math.PI;
+    const region = bd.region;
+    const w = a.eq.weapon!;
+    const rng = this.host.rng;
+    const res = computeStrike({
+      kind, speed, weapon: w.type, quality: w.quality, power: striking ? c.power : DMG.incidental.power, grip: c.grip,
+      bone: b, region, t, angle, edge, layers: v.eq.layersAt(region), roll: rng.next(), roll2: rng.next(),
+      victimWeight: v.weight, closedHelmet: v.eq.helmetClosed(),
+    });
+    if (!res.hit) return;
+    if (striking) c.hitVictims.add(v.id);
+    c.pairCooldown.set(v.id, 0.4);
+    const finalKind: StrikeKind = kind === 'cut' && edge < 0.45 ? 'blunt' : kind;
+    applyStrike(this.host, a, v, b, region, pos, vd, _n, speed, finalKind, res);
+  }
+
+  // ---------------------------------------------------------------- chute
+  private kickHit(a: Knight, v: Knight) {
+    const c = a.combat;
+    if (c.act !== 'kick' || c.kickHit || c.kick < 0.28 || c.kick > 0.66 || a.severed[B.FootR]) return;
+    const fb = BONES[B.FootR];
+    // ponta do pé (agora e antes)
+    qRot(_p, a.body.rot[B.FootR], fb.capB); _p.x += a.body.pos[B.FootR].x; _p.y += a.body.pos[B.FootR].y; _p.z += a.body.pos[B.FootR].z;
+    qRot(_q, a.prevBody.rot[B.FootR], fb.capB); _q.x += a.prevBody.pos[B.FootR].x; _q.y += a.prevBody.pos[B.FootR].y; _q.z += a.prevBody.pos[B.FootR].z;
+    const pads = this.padsFor(v);
+    let bestBone = -1, bestD = 1e9;
+    for (const b of [B.Pelvis, B.Abdomen, B.Chest, B.ThighR, B.ThighL]) {
+      if (v.severed[b]) continue;
+      const bd = BONES[b];
+      const bp = v.body.pos[b], br = v.body.rot[b];
+      qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+      qRot(_b, br, bd.capB); _b.x += bp.x; _b.y += bp.y; _b.z += bp.z;
+      const r = bd.radius + pads[b] + fb.radius + 0.03;
+      const d2 = segSegDistSq(_q, _p, _a, _b, _ss);
+      if (d2 < r * r && d2 < bestD) { bestD = d2; bestBone = b; }
+    }
+    if (bestBone < 0) return;
+    c.kickHit = true;
+    const fwd = vSet(v3(), Math.sin(a.yaw), 0, Math.cos(a.yaw));
+    const footSpeed = Math.hypot(_p.x - _q.x, _p.y - _q.y, _p.z - _q.z) / DT;
+    const speed = Math.max(DMG.kick.minSpeed, footSpeed);
+    const region = BONES[bestBone].region;
+    const res = computeStrike({
+      kind: 'kick', speed, weapon: null, quality: 'common', power: 1, grip: 'normal', bone: bestBone, region, t: 0.5, angle: 0, edge: 1,
+      layers: v.eq.layersAt(region), roll: this.host.rng.next(), roll2: this.host.rng.next(), victimWeight: v.weight, closedHelmet: false,
+    });
+    if (!res.hit) return;
+    // chute quebra a guarda
+    if (v.combat.guard) { res.balance *= DMG.kick.guardMul; v.combat.guardBreak = DMG.kick.guardBreak; }
+    res.stagger = true;
+    v.push.x += fwd.x * DMG.kick.push; v.push.z += fwd.z * DMG.kick.push;
+    this.host.emit({ type: 'kick', knight: a.id, victim: v.id, pos: vCopy(v3(), _p) });
+    vSet(_n, -fwd.x, 0, -fwd.z);
+    applyStrike(this.host, a, v, bestBone, region, vCopy(v3(), _p), fwd, _n, speed, 'kick', res);
+  }
+
+  private padsFor(v: Knight): Float32Array {
+    let e = this.pads[v.id];
+    if (!e) e = this.pads[v.id] = { ver: -1, pad: new Float32Array(BONE_COUNT) };
+    if (e.ver !== v.gearVersion) {
+      e.ver = v.gearVersion;
+      for (let b = 0; b < BONE_COUNT; b++) e.pad[b] = PAD[v.eq.layersAt(BONES[b].region)[0].layer];
+    }
+    return e.pad;
+  }
+}
+
+function lerpP(o: V3, a: V3, b: V3, t: number): V3 { o.x = a.x + (b.x - a.x) * t; o.y = a.y + (b.y - a.y) * t; o.z = a.z + (b.z - a.z) * t; return o; }
+
+/** Velocidade da lâmina no parâmetro s (0 = guarda, 1 = ponta). */
+function bladeSpeedAt(b: Blade, s: number): number {
+  const i = Math.round(clamp(s, 0, 1) * (N_BLADE - 1));
+  return Math.max(b.spd[i], b.lastSpd[i] * 0.9);
+}
+
+/** Direção horizontal da vítima para o atacante (de onde veio). */
+function dirTo(o: V3, v: Knight, a: Knight): V3 {
+  vSet(o, a.pos.x - v.pos.x, 0, a.pos.z - v.pos.z);
+  const l = Math.hypot(o.x, o.z) || 1;
+  o.x /= l; o.z /= l;
+  return o;
+}
+
+const _src = v3(), _imp = v3();
+
+/** Aplica o resultado do golpe na vítima e no atacante, e emite os eventos. */
+export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, region: Region, pos: V3, dir: V3, normal: V3,
+  speed: number, kind: StrikeKind, res: StrikeResult) {
+  const emit = (e: SimEvent) => host.emit(e);
+  dirTo(_src, v, a);
+  // armadura: integridade e amassado
+  let broken = false;
+  for (const p of res.pieces) {
+    const before = p.item.integrity[p.region] ?? 0;
+    const after = before - p.amount;
+    p.item.integrity[p.region] = after;
+    if (before > 0 && after <= 0) broken = true;
+  }
+  if (res.pieces.length && res.dent > 0) {
+    const it = res.pieces[0].item;
+    it.dent[region] = Math.min(1, (it.dent[region] ?? 0) + res.dent);
+  }
+  if (broken) { v.refreshWeight(); v.gearVersion++; }
+  const cutMark = (kind === 'cut' || kind === 'thrust') && !res.deflected ? Math.min(1, res.damage / 25) : res.spark ? 0.15 : 0;
+  v.addMark(bone, pos, normal, res.dent, cutMark, res.bleed > 0 ? Math.min(1, res.bleed / 2 + 0.2) : 0);
+  // vida
+  v.killer = a.id;
+  v.hp -= res.damage;
+  v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);
+  // empurrão físico no osso
+  if (v.rag && res.impulse > 0) {
+    _imp.x = dir.x * res.impulse; _imp.y = dir.y * res.impulse * 0.5; _imp.z = dir.z * res.impulse;
+    v.rag.impulse(bone, pos, _imp);
+  }
+  // atordoamento
+  if (res.stun > 0) {
+    v.stun = Math.max(v.stun, res.stun);
+    v.combat.interrupt();
+    if (res.stun > 0.4) emit({ type: 'stun', knight: v.id, seconds: res.stun });
+  }
+  v.ring = Math.max(v.ring, res.ring);
+  // equilíbrio
+  v.balance -= res.balance;
+  if (res.stagger) v.stagger(clamp(res.balance / 40, 0.3, 1.2), _src);
+  else if (res.damage > 2 || res.deflected) v.hitReact(_src, clamp(res.raw / 40, 0.15, 0.6));
+  // pernas
+  if (res.limp > 0) {
+    if (region.endsWith('R') && /^(thigh|shin|foot)/.test(region)) v.anim.limpR = Math.min(1, v.anim.limpR + res.limp);
+    else if (/^(thigh|shin|foot)/.test(region)) v.anim.limpL = Math.min(1, v.anim.limpL + res.limp);
+  }
+  const heavy = res.damage >= 25 || res.sever || res.critical || broken;
+  emit({
+    type: 'hit', attacker: a.id, victim: v.id, pos: vCopy(v3(), pos), dir: vCopy(v3(), dir), region, kind, speed,
+    damage: res.damage, deflected: res.deflected, gap: !!res.gap, spark: res.spark, dent: res.dent, armorLayer: res.layer,
+    bleed: res.bleed, heavy, pieceBroken: broken,
+  });
+  // atacante: resvalo e pausa de impacto
+  const ac = a.combat;
+  if (res.deflected || (kind === 'thrust' && res.layer === 'plate' && !res.gap && res.damage < 4)) ac.recoil(DMG.deflect.recoil);
+  ac.hitstop = Math.max(ac.hitstop, res.sever ? 0.14 : clamp(0.035 + res.damage * 0.0025, 0.035, 0.12));
+  // desarme, decepar, morte
+  if (res.disarm && !res.sever) v.dropWeapon(dir);
+  if (res.sever && !v.dead) v.sever(bone, a.id, dir, pos, speed);
+  if (!v.dead && (res.critical || v.hp <= 0)) v.die(a.id, kind, region);
+  if (!v.dead) {
+    if (res.damage > 20) emit({ type: 'voice', knight: v.id, cat: 'painHeavy', intensity: clamp(res.damage / 50, 0.4, 1) });
+    else if (res.damage > 4) emit({ type: 'voice', knight: v.id, cat: 'painLight', intensity: clamp(res.damage / 20, 0.2, 0.8) });
+  }
+}

@@ -6,12 +6,14 @@ import {
   DEG, approach, clamp, lerp, q4, qConj, qCopy, qFromYaw, qMul, qNorm, qRot, qToRotVec, smoothstep, v3, vCopy, vDistXZ, vIsFinite,
   vSet, wrapAngle, type Q4, type V3,
 } from '../math.ts';
-import { B, BONES, BONE_COUNT } from '../skeleton.ts';
+import { B, BONES, BONE_COUNT, subtree, type Region } from '../skeleton.ts';
 import { Pose, WorldPose, forwardKinematics } from '../anim/pose.ts';
 import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
 import { Ragdoll } from './ragdoll.ts';
-import { Equipment } from './equipment.ts';
+import { Equipment, type WeaponItem } from './equipment.ts';
 import { WEAPONS } from '../data.ts';
+import { Combat } from '../combat/combat.ts';
+import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
 import type { SimEvent } from '../events.ts';
 
@@ -23,11 +25,16 @@ export interface KnightHost {
   emit(e: SimEvent): void;
   time: number;
   knights: Knight[];
+  rng: Rng;
+  /** Solta uma arma no mundo (desarme). Devolve o id do objeto solto. */
+  dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number;
 }
+
+/** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
+export interface HitMark { bone: number; p: V3; n: V3; dent: number; cut: number; blood: number }
 
 /** Guarda padrão (peito): mãos na altura do umbigo, ponta para o rosto do oponente. */
 export const GUARD_POSE: SwordPose = swordPose(v3(-0.03, -0.21, 0.31), v3(0.06, 0.62, 0.78), v3(0, -0.78, 0.62));
-const RUN_POSE: SwordPose = swordPose(v3(-0.22, -0.32, 0.1), v3(-0.05, 0.3, 1), v3(0, -1, 0.3));
 
 const _q = q4(), _q2 = q4(), _v = v3(), _v2 = v3();
 
@@ -84,8 +91,12 @@ export class Knight {
   /** Força dos motores pedida por efeitos (cambaleio, atordoamento). 1 = normal */
   strengthMul = 1;
   strengthRecover = 0;
-  /** Hooks do combate (F2) */
-  combat: unknown = null;
+  readonly combat: Combat;
+  /** Marcas de golpe (amassados/cortes) para o render; as mais antigas saem. */
+  readonly marks: HitMark[] = [];
+  marksVersion = 0;
+  /** Versão da armadura/arma (peças quebradas, troca de arma) para o render reconstruir malhas. */
+  gearVersion = 0;
   /** Velocidade de giro (rad/s) imposta pelo combate. */
   turnRateMul = 1;
   speedMul = 1;
@@ -98,7 +109,7 @@ export class Knight {
   readonly ghostAng = v3();
   /** Pelve alvo em mundo (debug/render) */
   readonly pelvisTarget = { pos: v3(), rot: q4() };
-  private host: KnightHost;
+  readonly host: KnightHost;
   private updSettings: JoltNS.ExtendedUpdateSettings;
   private gravity: JoltNS.Vec3;
   private tmpVec: JoltNS.Vec3;
@@ -121,6 +132,7 @@ export class Knight {
     this.tmpVec = new J.Vec3();
     this.createCapsule();
     this.refreshWeight();
+    this.combat = new Combat(this);
     this.anim.sword = GUARD_POSE;
     this.buildGhost();
     this.body.copy(this.ghost);
@@ -153,16 +165,28 @@ export class Knight {
     this.weight = clamp(this.armorMass / 25, 0, 1.2);
   }
 
-  createRagdoll() {
-    if (this.rag) return;
+  private swordDef() {
     const w = this.eq.weapon;
     const wt = w ? WEAPONS[w.type] : null;
+    return wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null;
+  }
+
+  createRagdoll() {
+    if (this.rag) return;
     this.rag = new Ragdoll(this.host.phys, {
       groupId: this.id + 1,
       extraMass: this.eq.massPerBone(),
-      sword: wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null,
+      sword: this.swordDef(),
     }, this.ghost);
-    for (let i = 0; i < BONE_COUNT; i++) if (this.severed[i]) this.rag.detach(i, 1000 + this.id * 32 + i);
+    if (this.combat.grip === 'mordschlag') this.rag.setSword(this.swordDef(), true);
+    for (let i = 0; i < BONE_COUNT; i++) if (this.severed[i] && (i === 0 || !this.severed[BONES[i].parent])) this.rag.detach(i, 1000 + this.id * 32 + i);
+  }
+
+  /** Empunhadura trocou: a forma física da espada na mão muda (mordschlag segura pela lâmina). */
+  onGripChange() {
+    if (this.severed[B.HandR]) return;
+    this.rag?.setSword(this.swordDef(), this.combat.grip === 'mordschlag');
+    this.gearVersion++;
   }
 
   destroyRagdoll() {
@@ -176,6 +200,7 @@ export class Knight {
     const w = this.eq.weapon;
     if (!w) return false;
     const h = WEAPONS[w.type].hands;
+    if (this.severed[B.HandL] || this.severed[B.ForearmL] || this.severed[B.UpperArmL]) return false;
     return h >= 2 || (h > 1 && !this.anim.sprint);
   }
 
@@ -188,6 +213,11 @@ export class Knight {
     this.stateT += DT;
     this.updateStats();
     this.updateState(input);
+    this.combat.update(input, this.pressed);
+    // combate limita giro e passo
+    const c = this.combat;
+    this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : 1;
+    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'parried' || c.act === 'recoil' ? 0.6 : c.guard ? 0.7 : 1;
     this.moveCapsule(input);
     this.buildGhost();
     this.driveRagdoll();
@@ -209,6 +239,9 @@ export class Knight {
     this.ring = Math.max(0, this.ring - DT);
     // força dos motores volta
     if (this.strengthMul < 1) this.strengthMul = Math.min(1, this.strengthMul + this.strengthRecover * DT);
+    this.anim.hitReactAmt = Math.max(0, this.anim.hitReactAmt - DT * 3.5);
+    this.anim.limpR = Math.max(0, this.anim.limpR - DT * 0.004);
+    this.anim.limpL = Math.max(0, this.anim.limpL - DT * 0.004);
     if (this.hp <= 0 && !this.dead) this.die(this.killer, 'bleed', 'bleed');
   }
 
@@ -335,7 +368,7 @@ export class Knight {
     const mx = clamp(input.moveX, -1, 1), mz = clamp(input.moveZ, -1, 1);
     vSet(k.moveWorld, sy * mz - cy * mx, 0, cy * mz + sy * mx);
     const mag = Math.min(1, Math.hypot(k.moveWorld.x, k.moveWorld.z));
-    const sprint = !!(input.buttons & BTN.SPRINT) && mag > 0.3 && k.stamina > 1 && k.state === 'stand' && k.turnRateMul >= 1;
+    const sprint = !!(input.buttons & BTN.SPRINT) && mag > 0.3 && k.stamina > 1 && k.state === 'stand' && k.turnRateMul >= 1 && !k.combat.busy && !k.combat.guard;
     k.anim.sprint = sprint;
     let desired = 0;
     let tx = 0, tz = 0;
@@ -425,8 +458,8 @@ export class Knight {
     a.pitch = this.input?.pitch ?? 0;
     a.twoHanded = this.twoHanded();
     const w = this.eq.weapon;
-    if (!w) a.sword = null;
-    else if (!this.combat) a.sword = a.sprint ? RUN_POSE : GUARD_POSE;
+    if (!w || this.severed[B.HandR]) a.sword = null;
+    a.freeLeftArm = !!(this.severed[B.HandL] || this.severed[B.ForearmL]);
     a.leftHandOffset = w ? -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45) : -0.1;
     a.legless = this.legless();
     if (this.state === 'getup') {
@@ -485,6 +518,12 @@ export class Knight {
     rag.setFriction(this.state === 'roll' ? 0.08 : this.state === 'getup' ? 0.9 : 0.6);
     rag.drive(this.pose.rot, this.pelvisTarget, this.ghostVel, this.body, this.ghostAng);
     rag.assistAll(this.ghost, this.prevGhost, assist, this.body);
+    // mãos: assistência de mundo durante o golpe (precisão da lâmina)
+    const ha = this.combat.handAssist * Math.min(1, this.strengthMul);
+    if (ha > 0 && this.state === 'stand') {
+      rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body);
+      if (this.anim.twoHanded) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
+    }
   }
 
   /** Depois do passo físico. */
@@ -515,6 +554,98 @@ export class Knight {
       const up = qRot(_v2, this.body.rot[B.Chest], { x: 0, y: 1, z: 0 });
       if (up.y < 0.35) this.balance = 0;
     }
+  }
+
+  /** Cambaleio: os motores perdem força e o corpo cede na direção do golpe. src = direção de onde veio (mundo). */
+  stagger(amount: number, src: V3) {
+    if (this.dead) return;
+    const a = clamp(amount, 0, 1.5);
+    this.strengthMul = Math.min(this.strengthMul, clamp(1 - 0.55 * a, 0.2, 0.92));
+    this.strengthRecover = 1.1;
+    this.hitReact(src, Math.min(1, 0.4 + a));
+    this.push.x -= src.x * 1.6 * a; this.push.z -= src.z * 1.6 * a;
+    if (this.combat.act !== 'none' && this.combat.phase === 'wind') this.combat.interrupt();
+    this.host.emit({ type: 'stagger', knight: this.id, strength: a });
+  }
+
+  /** Reação visual a golpe (tronco e cabeça vão para trás). src = direção de onde veio, em mundo. */
+  hitReact(src: V3, amt: number) {
+    const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw);
+    vSet(this.anim.hitReact, src.x * c + src.z * s, 0, -src.x * s + src.z * c);
+    this.anim.hitReactAmt = Math.max(this.anim.hitReactAmt, amt);
+  }
+
+  /** Arranca a subárvore do osso (corte). */
+  sever(bone: number, attacker: number, dir: V3, pos: V3, speed: number) {
+    if (this.severed[bone]) return;
+    for (const i of subtree(bone)) this.severed[i] = 1;
+    const debris = 1000 + this.id * 32 + bone;
+    if (this.rag) {
+      this.rag.detach(bone, debris);
+      const m = subtree(bone).reduce((s, i) => s + this.rag!.mass[i], 0);
+      const j = Math.min(4, speed * 0.25) * m;
+      this.rag.impulse(bone, pos, { x: dir.x * j, y: dir.y * j + m * 1.2, z: dir.z * j });
+    }
+    const region = BONES[bone].region;
+    this.host.emit({ type: 'sever', knight: this.id, bone, region, pos: vCopy(v3(), pos), dir: vCopy(v3(), dir), attacker, debris });
+    this.bleed = Math.min(12, this.bleed + (bone === B.Neck || bone === B.Head ? 12 : bone === B.UpperArmR || bone === B.UpperArmL || bone === B.ThighR || bone === B.ThighL ? 6 : 3.5));
+    this.gearVersion++;
+    if (this.severed[B.HandR] && this.eq.weapon) {
+      // a espada vai junto com a mão
+      this.loseWeapon();
+      this.host.emit({ type: 'disarm', knight: this.id, debris });
+    }
+    if (bone === B.Neck || bone === B.Head) { this.die(attacker, 'decap', 'neck'); return; }
+    if (!this.dead) this.host.emit({ type: 'voice', knight: this.id, cat: 'agony', intensity: 1 });
+    if (this.legless()) this.fall(2.5);
+  }
+
+  /** Arma sai da mão: some do equipamento (a física decide se vai junto com a mão ou se é solta). */
+  private loseWeapon() {
+    const e = this.eq;
+    if (e.active === 2) e.dagger = null;
+    else if (e.active >= 0) e.swords[e.active] = null;
+    e.active = -1;
+    this.combat.grip = 'normal';
+    this.combat.interrupt();
+    this.gearVersion++;
+  }
+
+  /** Desarme: a arma voa da mão; saca a adaga se tiver. */
+  dropWeapon(dir: V3) {
+    const w = this.eq.weapon;
+    if (!w || this.severed[B.HandR]) return;
+    const hp = this.body.pos[B.HandR], hr = this.body.rot[B.HandR];
+    const id = this.host.dropItem(w, hp, hr, { x: dir.x * 3, y: 2.5, z: dir.z * 3 });
+    this.loseWeapon();
+    if (this.eq.dagger && w !== this.eq.dagger) this.eq.active = 2;
+    this.rag?.setSword(this.swordDef(), false);
+    this.host.emit({ type: 'disarm', knight: this.id, debris: id });
+  }
+
+  /** Registra marca de golpe (amassado/corte) em coordenadas do osso. */
+  addMark(bone: number, worldP: V3, worldN: V3, dent: number, cut: number, blood: number) {
+    const r = this.body.rot[bone], p = this.body.pos[bone];
+    const inv = qConj(_q, r);
+    const lp = qRot(v3(), inv, { x: worldP.x - p.x, y: worldP.y - p.y, z: worldP.z - p.z });
+    const ln = qRot(v3(), inv, worldN);
+    // junta com uma marca próxima
+    for (const m of this.marks) {
+      if (m.bone === bone && Math.hypot(m.p.x - lp.x, m.p.y - lp.y, m.p.z - lp.z) < 0.05) {
+        m.dent = Math.min(1, m.dent + dent); m.cut = Math.min(1, m.cut + cut); m.blood = Math.min(1, m.blood + blood);
+        this.marksVersion++;
+        return;
+      }
+    }
+    this.marks.push({ bone, p: lp, n: ln, dent: Math.min(1, dent), cut: Math.min(1, cut), blood: Math.min(1, blood) });
+    if (this.marks.length > 40) this.marks.shift();
+    this.marksVersion++;
+  }
+
+  /** Região do corpo atingível? (decepada não conta) */
+  regionAlive(r: Region): boolean {
+    for (let i = 0; i < BONE_COUNT; i++) if (BONES[i].region === r && !this.severed[i]) return true;
+    return false;
   }
 
   die(killer: number, cause: string, region: DeathRegion) {

@@ -17,3 +17,11 @@ export function sandboxWorld(): WorldDef {
     radius: 50, acoustic: 'open', ambience: 'dusk',
   };
 }
+
+/** Chão plano sem obstáculos (testes de combate). */
+export function flatWorld(): WorldDef {
+  return {
+    name: 'flat', statics: [box(0, -0.5, 0, 40, 0.5, 40, 'mud', 'ground')], spawns: [{ pos: v3(0, 0, -1), yaw: 0 }, { pos: v3(0, 0, 1), yaw: Math.PI }],
+    lights: [], radius: 30, acoustic: 'open', ambience: 'dusk',
+  };
+}

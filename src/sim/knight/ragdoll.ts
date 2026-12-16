@@ -1,7 +1,7 @@
 // Ragdoll ativo: um corpo Jolt por osso, juntas SwingTwist com motores de posição que perseguem a pose fantasma.
 // A pelve é carregada até o alvo (cápsula + animação) por uma mola de velocidade. Força 0 = ragdoll total.
 import type JoltNS from 'jolt-physics/wasm-compat';
-import { BONES, BONE_COUNT, B, GRIP_LOCAL } from '../skeleton.ts';
+import { BONES, BONE_COUNT, B, GRIP_LOCAL, subtree } from '../skeleton.ts';
 import {
   q4, qConj, qFromAxisAngle, qFromTo, qMul, qNorm, qRot, qToRotVec, v3, vAdd, vNorm, vSub, type Q4, type V3,
 } from '../math.ts';
@@ -26,25 +26,37 @@ function capsuleShape(J: any, a: V3, b: V3, r: number): JoltNS.ShapeSettings {
 }
 
 /** Forma da mão com a espada: punho fechado + lâmina + guarda + pomo, no referencial da mão (lâmina em +Z a partir do punho). */
-export function handSwordShape(J: any, sword: SwordShapeDef | null): JoltNS.ShapeSettings {
+export function handSwordShape(J: any, sword: SwordShapeDef | null, reversed = false, withHand = true): JoltNS.ShapeSettings {
   const hb = BONES[B.HandR];
   const hand = capsuleShape(J, hb.capA, hb.capB, hb.radius);
   if (!sword) return hand;
   const cs = new J.StaticCompoundShapeSettings();
   const g = GRIP_LOCAL;
-  cs.AddShape(new J.Vec3(0, 0, 0), new J.Quat(0, 0, 0, 1), hand, 0);
-  const bladeStart = 0.07;
+  if (withHand) cs.AddShape(new J.Vec3(0, 0, 0), new J.Quat(0, 0, 0, 1), hand, 0);
+  else {
+    J.destroy(hand);
+    // empunhadura (cabo) para a arma solta
+    cs.AddShape(new J.Vec3(g.x, g.y, g.z + (0.07 - sword.gripLength) / 2), new J.Quat(0, 0, 0, 1),
+      new J.BoxShapeSettings(new J.Vec3(0.014, 0.014, Math.max(0.03, (sword.gripLength + 0.07) / 2 - 0.02)), 0.005), 0);
+  }
   const bl = sword.bladeLength;
+  // posições ao longo de Z no modo normal; invertido (mordschlag) espelha: z' = S - z, mão a 0,2 m da ponta
+  const S = bl - 0.13;
+  const Z = (z: number) => (reversed ? S - z : z);
   // lâmina: caixa fina; meio a partir da guarda
-  cs.AddShape(new J.Vec3(g.x, g.y, g.z + bladeStart + bl / 2), new J.Quat(0, 0, 0, 1),
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z + Z(BLADE_START + bl / 2)), new J.Quat(0, 0, 0, 1),
     new J.BoxShapeSettings(new J.Vec3(0.008, sword.bladeWidth / 2, bl / 2), 0.003), 0);
   // guarda (cruz)
-  cs.AddShape(new J.Vec3(g.x, g.y, g.z + 0.055), new J.Quat(0, 0, 0, 1),
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z + Z(GUARD_Z)), new J.Quat(0, 0, 0, 1),
     new J.BoxShapeSettings(new J.Vec3(0.012, sword.guardWidth / 2, 0.012), 0.004), 0);
   // pomo
-  cs.AddShape(new J.Vec3(g.x, g.y, g.z - sword.gripLength + 0.02), new J.Quat(0, 0, 0, 1), new J.SphereShapeSettings(0.028), 0);
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z + Z(-sword.gripLength + 0.02)), new J.Quat(0, 0, 0, 1), new J.SphereShapeSettings(0.028), 0);
   return cs;
 }
+
+/** Geometria da espada no referencial da mão (modo normal): lâmina começa em z = 0,07 e a guarda em 0,055. */
+export const BLADE_START = 0.07;
+export const GUARD_Z = 0.055;
 
 export interface RagdollOpts {
   groupId: number;
@@ -312,15 +324,38 @@ export class Ragdoll {
     this.bodies.length = 0;
   }
 
-  /** Converte um corpo em destroço solto (desmembramento): desliga a junta e muda de grupo/camada. */
+  /**
+   * Desmembramento: solta a junta do osso e transforma a subárvore num pedaço solto (camada de destroços, grupo próprio).
+   * As juntas dentro da subárvore continuam (a perna cortada leva o pé junto), com motores desligados.
+   */
   detach(bone: number, newGroup: number) {
     const J = this.J;
     const c = this.constraints[bone];
     if (c) { this.phys.system.RemoveConstraint(c); this.constraints[bone] = null; }
-    this.severed[bone] = 1;
-    const b = this.bodies[bone];
-    this.phys.bi.SetObjectLayer(b.GetID(), L_DEBRIS);
-    this.phys.bi.SetCollisionGroup(b.GetID(), new J.CollisionGroup(this.phys.groupFilter, newGroup, bone));
+    for (const i of subtree(bone)) {
+      this.severed[i] = 1;
+      const b = this.bodies[i];
+      this.phys.bi.SetObjectLayer(b.GetID(), L_DEBRIS);
+      const cg = new J.CollisionGroup(this.phys.groupFilter, newGroup, i);
+      this.phys.bi.SetCollisionGroup(b.GetID(), cg);
+      J.destroy(cg);
+      this.phys.bi.SetGravityFactor(b.GetID(), 1);
+      const ci = this.constraints[i];
+      if (ci && i !== bone) { ci.SetSwingMotorState(J.EMotorState_Off); ci.SetTwistMotorState(J.EMotorState_Off); }
+    }
+  }
+
+  /** Troca a forma da mão: espada normal, invertida (mordschlag: segura pela lâmina) ou mão vazia. */
+  setSword(sword: SwordShapeDef | null, reversed = false) {
+    const J = this.J;
+    const ss = handSwordShape(J, sword, reversed);
+    const shape = ss.Create().Get();
+    const id = this.bodies[B.HandR].GetID();
+    this.phys.bi.SetShape(id, shape, false, J.EActivation_Activate);
+    const m = BONES[B.HandR].mass + (this.opts.extraMass[B.HandR] ?? 0) + (sword ? sword.mass : 0);
+    this.bodies[B.HandR].GetMotionProperties().SetInverseMass(1 / m);
+    this.mass[B.HandR] = m;
+    this.opts.sword = sword;
   }
 
   /** Pernas animadas (em pé) não colidem com o estático; caído, colidem. */

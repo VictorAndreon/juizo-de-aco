@@ -179,11 +179,8 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   qRot(_p, chestR, a.sword.p); vAdd(_p, _p, chestP);
   qRot(_d, chestR, a.sword.d);
   qRot(_e, chestR, a.sword.e);
-  if (a.grip === 'mordschlag') {
-    // segura pela lâmina: a mão aponta para a guarda (alvo), lâmina volta em direção ao corpo
-    vSet(_t, -_d.x, -_d.y, -_d.z);
-    handFromBlade(_hand, _t, _e);
-  } else handFromBlade(_hand, _d, _e);
+  // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
+  handFromBlade(_hand, _d, _e);
   solveArm(pose, wp, 'R', _p, _hand);
   if (a.twoHanded && !a.freeLeftArm) {
     // normal: mão esquerda abaixo no punho; meia-espada: no meio da lâmina; mordschlag: atrás da direita, na lâmina

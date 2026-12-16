@@ -1,0 +1,370 @@
+// Controlador de combate de um cavaleiro: lê o InputFrame e produz a pose da espada, torção do tronco, chute e
+// assistência das mãos. Golpes: corte (7 direções), estocada, mordschlag, chute; guarda que se orienta pela ameaça;
+// parry no começo da guarda; finta (guarda durante o armado); carga segurando o botão.
+import { DT } from '../constants.ts';
+import { BTN, type InputFrame } from '../input.ts';
+import { clamp, lerp, smoothstep, v3, vCopy, type V3 } from '../math.ts';
+import { lerpSword, swordPose, type GripMode, type SwordPose } from '../anim/animator.ts';
+import { QUALITIES, WEAPONS } from '../data.ts';
+import { CUTS, cutPose, cutTwist, guardPose, mordPose, newSwordPose, pickCut, thrustPose, type CutDir } from './moves.ts';
+import { DMG } from './damage.ts';
+import { B } from '../skeleton.ts';
+import type { Knight } from '../knight/knight.ts';
+
+export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried';
+export type Phase = 'wind' | 'strike' | 'recover';
+
+export const GUARD_IDLE: SwordPose = swordPose(v3(-0.03, -0.21, 0.31), v3(0.06, 0.62, 0.78), v3(0, -0.78, 0.62));
+const RUN_POSE: SwordPose = swordPose(v3(-0.22, -0.32, 0.1), v3(-0.05, 0.3, 1), v3(0, -1, 0.3));
+const PARRIED_POSE: SwordPose = swordPose(v3(-0.32, 0.18, 0.12), v3(-0.85, 0.5, 0.1), v3(0, 0, 1));
+const HALF_GUARD: SwordPose = swordPose(v3(-0.06, -0.06, 0.26), v3(0.05, 0.2, 1), v3(0, -1, 0.2));
+const MORD_GUARD: SwordPose = swordPose(v3(-0.1, 0.1, 0.22), v3(0.1, 0.85, 0.4), v3(0, 0.2, -1));
+
+const _tmp = newSwordPose();
+
+export class Combat {
+  readonly k: Knight;
+  act: ActKind = 'none';
+  phase: Phase = 'wind';
+  t = 0;
+  dur = 0;
+  cut: CutDir = 'mr';
+  thrustH = 0;
+  /** tempo segurando a carga */
+  charge = 0;
+  power = 1;
+  holding = false;
+  side: -1 | 1 = 1;
+  /** número do golpe (um acerto por vítima por golpe) */
+  swingId = 0;
+  readonly hitVictims = new Set<number>();
+  guard = false;
+  guardT = 0;
+  /** guarda quebrada (chute, sem vigor): não dá para guardar */
+  guardBreak = 0;
+  guardH: 'high' | 'mid' | 'low' = 'mid';
+  guardSide = -1;
+  private threatT = 0;
+  private threatKey = '';
+  grip: GripMode = 'normal';
+  hitstop = 0;
+  /** janela de contra-ataque depois de um parry */
+  riposte = 0;
+  /** pose de saída e pose no começo da ação (para misturar) */
+  readonly out: SwordPose = newSwordPose();
+  private readonly from: SwordPose = newSwordPose();
+  private readonly target: SwordPose = newSwordPose();
+  /** assistência de mundo nas mãos (0..1) para precisão */
+  handAssist = 0;
+  /** chute: progresso 0..1 (0 = sem chute) */
+  kick = 0;
+  kickHit = false;
+  /** cooldown de acertos acidentais por vítima */
+  readonly pairCooldown = new Map<number, number>();
+  torsoYaw = 0; torsoPitch = 0; lunge = 0;
+  /** velocidade de ação (arma, qualidade, peso, vigor) */
+  speed = 1;
+
+  constructor(k: Knight) {
+    this.k = k;
+    lerpSword(this.out, GUARD_IDLE, GUARD_IDLE, 0);
+  }
+
+  get busy() { return this.act !== 'none'; }
+  get striking() { return (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord') && this.phase === 'strike'; }
+  get attacking() { return (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord') && this.phase !== 'recover'; }
+
+  private start(act: ActKind, phase: Phase, dur: number) {
+    lerpSword(this.from, this.out, this.out, 0);
+    this.act = act; this.phase = phase; this.t = 0; this.dur = dur;
+  }
+  private next(phase: Phase, dur: number) {
+    lerpSword(this.from, this.out, this.out, 0);
+    this.phase = phase; this.t = 0; this.dur = dur;
+  }
+  private end() { lerpSword(this.from, this.out, this.out, 0); this.act = 'none'; this.t = 0; this.dur = 0; this.holding = false; }
+
+  /** Interrompe a ação (golpe recebido, queda). */
+  interrupt() { if (this.act !== 'none' && this.act !== 'parried') this.end(); this.kick = 0; }
+
+  recoil(sec = DMG.deflect.recoil) {
+    this.start('recoil', 'recover', sec);
+    this.hitVictims.clear();
+    this.kick = 0;
+  }
+
+  parried() {
+    this.start('parried', 'recover', 0.75);
+    this.kick = 0;
+    this.k.strengthMul = Math.min(this.k.strengthMul, 0.55);
+    this.k.strengthRecover = 0.8;
+  }
+
+  private cost(n: number): boolean {
+    if (this.k.stamina < 4) return false;
+    this.k.useStamina(n);
+    return true;
+  }
+
+  update(input: InputFrame, pressed: number) {
+    const k = this.k;
+    const w = k.eq.weapon;
+    const wt = w ? WEAPONS[w.type] : null;
+    const st = k.stamina < 20 ? lerp(0.78, 1, k.stamina / 20) : 1;
+    this.speed = (wt ? wt.speed * QUALITIES[w!.quality].speed : 1.1) * (1 - 0.06 * k.weight) * st * (this.riposte > 0 ? 1.2 : 1);
+    this.riposte = Math.max(0, this.riposte - DT);
+    this.guardBreak = Math.max(0, this.guardBreak - DT);
+    for (const [id, c] of this.pairCooldown) { if (c <= DT) this.pairCooldown.delete(id); else this.pairCooldown.set(id, c - DT); }
+    const can = k.state === 'stand' && k.stun <= 0 && !k.dead;
+    if (!can) {
+      if (k.state !== 'stand') { this.interrupt(); this.guard = false; }
+      this.handAssist = 0;
+      this.torsoYaw = this.torsoPitch = this.lunge = 0;
+      this.restPose(input);
+      this.applyAnim();
+      return;
+    }
+    // guarda
+    const guardHeld = !!(input.buttons & BTN.GUARD) && this.guardBreak <= 0;
+    if (pressed & BTN.GUARD) this.guardT = 0;
+    this.guardT += DT;
+    // finta: guarda durante o armado cancela o golpe
+    if (pressed & BTN.GUARD && this.act !== 'none' && this.phase === 'wind' && this.act !== 'kick') { k.useStamina(5); this.end(); }
+    // troca de empunhadura (parado)
+    if (pressed & BTN.GRIP && this.act === 'none' && wt && w!.type !== 'dagger') {
+      this.grip = this.grip === 'normal' ? (wt.hands > 1 ? 'half' : 'mordschlag') : this.grip === 'half' ? 'mordschlag' : 'normal';
+      k.onGripChange();
+    }
+    const comboOk = this.act === 'none' || (this.phase === 'recover' && this.t > this.dur * 0.25 && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord'));
+    if (wt && comboOk) {
+      if (pressed & BTN.ATTACK) {
+        if (this.grip === 'mordschlag') this.startMord();
+        else if (this.grip === 'half') this.startThrust(input.pitch);
+        else this.startCut(input);
+      } else if (pressed & BTN.THRUST && this.grip !== 'mordschlag') this.startThrust(input.pitch);
+    }
+    if (pressed & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && this.act !== 'parried' && this.act !== 'recoil'))) {
+      if (this.cost(16)) { this.start('kick', 'strike', 0.66 + k.weight * 0.08); this.kickHit = false; this.kick = 0; }
+    }
+    this.guard = guardHeld && this.act === 'none';
+
+    // tempo da ação (parado durante o hitstop)
+    if (this.hitstop > 0) this.hitstop -= DT;
+    else if (this.act !== 'none') {
+      // carga: segurando o botão no fim do armado
+      const holdBtn = this.act === 'cut' || this.act === 'mord' ? BTN.ATTACK : this.act === 'thrust' ? (this.grip === 'half' ? BTN.ATTACK : BTN.THRUST) : 0;
+      if (this.phase === 'wind' && this.t >= this.dur && holdBtn && input.buttons & holdBtn && this.charge < DMG.charge.maxSec) {
+        this.charge += DT;
+        if (this.charge >= DMG.charge.maxSec) k.staminaDelay = Math.max(k.staminaDelay, 0.3);
+      } else this.t += DT;
+    }
+    this.step(input);
+    this.applyAnim();
+  }
+
+  private startCut(input: InputFrame) {
+    const k = this.k;
+    const wt = WEAPONS[k.eq.weapon!.type];
+    if (!this.cost(10 * wt.stamina)) return;
+    const side: -1 | 1 = input.moveX > 0.3 ? -1 : input.moveX < -0.3 ? 1 : (this.side === 1 ? -1 : 1);
+    this.side = side;
+    this.cut = pickCut(input.pitch, side);
+    // combo: armado mais curto
+    const combo = this.act !== 'none';
+    this.start('cut', 'wind', (combo ? 0.22 : 0.34) / this.speed);
+    this.charge = 0; this.power = 1;
+    this.k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: 0.35 });
+  }
+
+  private startThrust(pitch: number) {
+    const k = this.k;
+    const wt = WEAPONS[k.eq.weapon!.type];
+    if (!this.cost(9 * wt.stamina)) return;
+    this.thrustH = clamp(pitch * 2.2, -1, 1);
+    this.start('thrust', 'wind', 0.24 / this.speed);
+    this.charge = 0; this.power = 1;
+  }
+
+  private startMord() {
+    const k = this.k;
+    const wt = WEAPONS[k.eq.weapon!.type];
+    if (!this.cost(13 * wt.stamina)) return;
+    this.start('mord', 'wind', 0.4 / this.speed);
+    this.charge = 0; this.power = 1;
+    this.k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: 0.5 });
+  }
+
+  private beginStrike(dur: number) {
+    this.power = 1 + (DMG.charge.maxMul - 1) * clamp(this.charge / DMG.charge.maxSec, 0, 1);
+    this.swingId++;
+    this.hitVictims.clear();
+    this.next('strike', dur);
+    const k = this.k;
+    const w = k.eq.weapon;
+    k.host.emit({ type: 'swing', knight: k.id, pos: vCopy(v3(), k.body.pos[B.HandR]), speed: 10 * this.power, weapon: w?.type ?? 'none', charged: this.power > 1.15 });
+    if (this.power > 1.2) k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: 0.8 });
+  }
+
+  /** Avança a máquina de estados e escreve a pose alvo. */
+  private step(input: InputFrame) {
+    const k = this.k;
+    const tgt = this.target;
+    let assist = 0, yaw = 0, pitch = 0, lunge = 0, chase = 22;
+    const u = this.dur > 0 ? clamp(this.t / this.dur, 0, 1) : 1;
+    switch (this.act) {
+      case 'none':
+        this.restPose(input);
+        lerpSword(tgt, this.out, this.out, 0);
+        assist = this.guard ? 0.25 : 0;
+        chase = this.guard ? 16 : 10;
+        break;
+      case 'cut': {
+        if (this.phase === 'wind') {
+          cutPose(_tmp, this.cut, 0);
+          lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
+          const tw = cutTwist(this.cut, 0);
+          yaw = tw.yaw * u * (1 + this.charge); pitch = tw.pitch * u;
+          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.3 / this.speed);
+          chase = 30;
+        } else if (this.phase === 'strike') {
+          const s = 0.5 - 0.5 * Math.cos(Math.PI * u);
+          cutPose(tgt, this.cut, s);
+          const tw = cutTwist(this.cut, s);
+          yaw = tw.yaw; pitch = tw.pitch; lunge = 0.12 * Math.sin(Math.PI * u);
+          assist = 0.32; chase = 60;
+          if (u >= 1) this.next('recover', 0.34 / this.speed);
+        } else {
+          cutPose(_tmp, this.cut, 1);
+          lerpSword(tgt, _tmp, this.baseGuard(input), smoothstep(0, 1, u));
+          const tw = cutTwist(this.cut, 1);
+          yaw = tw.yaw * (1 - u); pitch = tw.pitch * (1 - u);
+          if (u >= 1) this.end();
+        }
+        break;
+      }
+      case 'thrust': {
+        const half = this.grip === 'half';
+        if (this.phase === 'wind') {
+          thrustPose(_tmp, this.thrustH, 0, half);
+          lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
+          yaw = -14 * u; pitch = -4 * u;
+          if (u >= 1 && !(input.buttons & (half ? BTN.ATTACK : BTN.THRUST) && this.charge < DMG.charge.maxSec)) this.beginStrike((half ? 0.15 : 0.17) / this.speed);
+          chase = 30;
+        } else if (this.phase === 'strike') {
+          thrustPose(tgt, this.thrustH, u, half);
+          yaw = lerp(-14, 10, u); pitch = lerp(-4, 8, u); lunge = 0.28 * smoothstep(0, 1, u);
+          assist = half ? 0.55 : 0.4; chase = 60;
+          if (u >= 1) this.next('recover', 0.3 / this.speed);
+        } else {
+          thrustPose(_tmp, this.thrustH, 1, half);
+          lerpSword(tgt, _tmp, this.baseGuard(input), smoothstep(0, 1, u));
+          yaw = 10 * (1 - u); lunge = 0.28 * (1 - smoothstep(0, 1, u));
+          if (u >= 1) this.end();
+        }
+        break;
+      }
+      case 'mord': {
+        if (this.phase === 'wind') {
+          mordPose(_tmp, 0);
+          lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
+          pitch = -10 * u; yaw = -8 * u;
+          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.22 / this.speed);
+          chase = 30;
+        } else if (this.phase === 'strike') {
+          mordPose(tgt, 0.5 - 0.5 * Math.cos(Math.PI * u));
+          pitch = lerp(-10, 22, u); yaw = lerp(-8, 6, u); lunge = 0.15 * Math.sin(Math.PI * u);
+          assist = 0.3; chase = 60;
+          if (u >= 1) this.next('recover', 0.4 / this.speed);
+        } else {
+          mordPose(_tmp, 1);
+          lerpSword(tgt, _tmp, this.baseGuard(input), smoothstep(0, 1, u));
+          pitch = 22 * (1 - u);
+          if (u >= 1) this.end();
+        }
+        break;
+      }
+      case 'kick':
+        this.kick = u;
+        lerpSword(tgt, this.out, this.baseGuard(input), 0.1);
+        pitch = -8 * Math.sin(Math.PI * u);
+        if (u >= 1) { this.kick = 0; this.end(); }
+        break;
+      case 'recoil':
+        lerpSword(tgt, this.from, this.baseGuard(input), smoothstep(0, 1, u));
+        chase = 14;
+        if (u >= 1) this.end();
+        break;
+      case 'parried':
+        lerpSword(tgt, this.from, PARRIED_POSE, smoothstep(0, 0.35, u));
+        if (u > 0.6) lerpSword(tgt, PARRIED_POSE, this.baseGuard(input), smoothstep(0.6, 1, u));
+        yaw = -20 * Math.sin(Math.PI * u); pitch = -10 * Math.sin(Math.PI * u);
+        chase = 18;
+        if (u >= 1) this.end();
+        break;
+    }
+    // saída: persegue o alvo (rápido no golpe, suave na guarda)
+    if (this.hitstop <= 0) lerpSword(this.out, this.out, tgt, 1 - Math.exp(-DT * chase));
+    this.handAssist = assist;
+    const kk = 1 - Math.exp(-DT * 18);
+    this.torsoYaw += (yaw - this.torsoYaw) * kk;
+    this.torsoPitch += (pitch - this.torsoPitch) * kk;
+    this.lunge += (lunge - this.lunge) * kk;
+    void k;
+  }
+
+  /** Pose de repouso: guarda (orientada pela ameaça) ou empunhadura parada. */
+  private restPose(input: InputFrame) {
+    lerpSword(this.target, this.baseGuard(input), this.baseGuard(input), 0);
+    lerpSword(this.out, this.out, this.target, 1 - Math.exp(-DT * (this.guard ? 16 : 10)));
+  }
+
+  private baseGuard(input: InputFrame): SwordPose {
+    const k = this.k;
+    if (this.grip === 'half') return HALF_GUARD;
+    if (this.grip === 'mordschlag') return MORD_GUARD;
+    if (k.anim.sprint) return RUN_POSE;
+    if (!this.guard) return GUARD_IDLE;
+    // ameaça mais próxima: golpe armado ou em curso de um inimigo à frente
+    let best: Knight | null = null, bd = 3.8;
+    for (const o of k.host.knights) {
+      if (o === k || o.dead || !o.combat.attacking) continue;
+      const d = k.distanceTo(o);
+      if (d < bd) { bd = d; best = o; }
+    }
+    let h: 'high' | 'mid' | 'low' = input.pitch > 0.3 ? 'high' : input.pitch < -0.3 ? 'low' : 'mid';
+    let side = -1;
+    if (best) {
+      const c = best.combat;
+      const key = `${best.id}:${c.swingId}:${c.act}:${c.cut}`;
+      if (key !== this.threatKey) { this.threatKey = key; this.threatT = 0; }
+      this.threatT += DT;
+      // tempo de reação: depois de 0,1 s a guarda vai para o lado do golpe
+      if (this.threatT > 0.1) {
+        if (c.act === 'cut') {
+          const def = CUTS[c.cut];
+          h = def.height === 'high' ? 'high' : def.height === 'low' ? 'low' : 'mid';
+          side = def.side === 0 ? -1 : -def.side; // golpe pela direita dele chega pela minha esquerda
+        } else if (c.act === 'mord') h = 'high';
+        else if (c.act === 'thrust') { h = c.thrustH > 0.5 ? 'high' : c.thrustH < -0.5 ? 'low' : 'mid'; side = -1; }
+      }
+    }
+    this.guardH = h; this.guardSide = side;
+    return guardPose(_guardTmp, h, side);
+  }
+
+  private applyAnim() {
+    const a = this.k.anim;
+    a.sword = this.k.eq.weapon ? this.out : null;
+    a.grip = this.grip;
+    a.torsoYaw = this.torsoYaw;
+    a.torsoPitch = this.torsoPitch;
+    a.torsoRoll = 0;
+    a.lunge = this.lunge;
+    a.kick = this.act === 'kick' ? this.kick : 0;
+  }
+
+  /** Posição alvo da ponta (debug/IA). */
+  tipTarget(out: V3): V3 { return vCopy(out, this.out.p); }
+}
+
+const _guardTmp = newSwordPose();

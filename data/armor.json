@@ -46,7 +46,7 @@
     "throat": { "name": "garganta", "region": "neck", "t": [0.0, 1.0], "angle": [-50, 50], "side": "front" },
     "armpit": { "name": "axila", "region": "torso", "t": [0.55, 1.0], "angle": [65, 125], "side": "sides" },
     "groin": { "name": "virilha", "region": "groin", "t": [0.0, 1.0], "angle": [-40, 40], "side": "frontLow" },
-    "elbow": { "name": "cotovelo", "region": "forearm", "t": [0.0, 0.2], "angle": [130, 230], "side": "back" },
+    "elbow": { "name": "dobra do cotovelo", "region": "forearm", "t": [0.0, 0.2], "angle": [-50, 50], "side": "front" },
     "kneeBack": { "name": "atrás do joelho", "region": "shin", "t": [0.0, 0.2], "angle": [130, 230], "side": "back" }
   }
 }

@@ -4,6 +4,10 @@ import type { SimEvent } from './events.ts';
 import { neutralInput, type InputFrame } from './input.ts';
 import { q4, qCopy, v3, vCopy, type Q4, type V3 } from './math.ts';
 import { loadJolt, L_DEBRIS, PhysicsWorld, type JBody } from './physics/jolt.ts';
+import { handSwordShape } from './knight/ragdoll.ts';
+import { WEAPONS } from './data.ts';
+import type { WeaponItem } from './knight/equipment.ts';
+import { HitSystem } from './combat/hits.ts';
 import { Rng } from './rng.ts';
 import type { WorldDef } from './world/types.ts';
 import { sandboxWorld } from './world/arenas.ts';
@@ -26,6 +30,8 @@ export interface SimConfig {
 export interface Prop {
   id: number; body: JBody; half: V3; kind: string;
   pos: V3; rot: Q4; prevPos: V3; prevRot: Q4;
+  /** arma solta (kind 'weapon'): origem do corpo = referencial da mão */
+  item?: WeaponItem;
 }
 
 export class Sim {
@@ -43,6 +49,7 @@ export class Sim {
   recordInputs = false;
   readonly knights: Knight[] = [];
   readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
+  readonly hits: HitSystem;
   private nextId = 1;
 
   static async create(cfg: SimConfig): Promise<Sim> {
@@ -56,6 +63,7 @@ export class Sim {
     this.phys = new PhysicsWorld();
     this.world = cfg.world ?? sandboxWorld();
     this.charVsChar = new this.phys.J.CharacterVsCharacterCollisionSimple();
+    this.hits = new HitSystem(this);
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
     this.phys.system.OptimizeBroadPhase();
     for (let i = 0; i < (cfg.testProps ?? 0); i++) {
@@ -80,6 +88,27 @@ export class Sim {
 
   emit(e: SimEvent) { this.events.push(e); }
 
+  /** Arma solta no mundo (desarme, morte). */
+  dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number {
+    const J = this.phys.J;
+    const wt = WEAPONS[item.type];
+    const shape = handSwordShape(J, { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass }, false, false).Create().Get();
+    const cs = new J.BodyCreationSettings(shape, new J.RVec3(pos.x, pos.y, pos.z), new J.Quat(rot.x, rot.y, rot.z, rot.w), J.EMotionType_Dynamic, L_DEBRIS);
+    cs.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+    cs.mMassPropertiesOverride.mMass = wt.mass;
+    cs.mFriction = 0.5; cs.mRestitution = 0.2;
+    cs.mMotionQuality = J.EMotionQuality_LinearCast;
+    cs.mLinearVelocity = new J.Vec3(vel.x, vel.y, vel.z);
+    cs.mAngularVelocity = new J.Vec3(this.rng.range(-8, 8), this.rng.range(-4, 4), this.rng.range(-8, 8));
+    const body = this.phys.bi.CreateBody(cs);
+    J.destroy(cs);
+    this.phys.bi.AddBody(body.GetID(), J.EActivation_Activate);
+    const p: Prop = { id: this.nextId++, body, half: v3(0.02, 0.02, wt.bladeLength / 2), kind: 'weapon', item,
+      pos: v3(pos.x, pos.y, pos.z), rot: q4(rot.x, rot.y, rot.z, rot.w), prevPos: v3(pos.x, pos.y, pos.z), prevRot: q4(rot.x, rot.y, rot.z, rot.w) };
+    this.props.push(p);
+    return p.id;
+  }
+
   addKnight(spawn: V3, yaw: number, loadout: string, name: string): Knight {
     const k = new Knight(this, this.knights.length, spawn, yaw, loadout, name);
     this.knights.push(k);
@@ -92,6 +121,7 @@ export class Sim {
     for (let i = 0; i < this.knights.length; i++) this.knights[i].preStep(inputs[i] ?? NEUTRAL);
     this.phys.step(DT);
     for (const k of this.knights) k.postStep();
+    this.hits.step();
     for (const p of this.props) {
       vCopy(p.prevPos, p.pos); qCopy(p.prevRot, p.rot);
       const bp = p.body.GetPosition(), br = p.body.GetRotation();

@@ -20,7 +20,7 @@ try {
   for (const preset of presets) {
     const { page, errors } = await openGame(s, `scene=bench&preset=${preset}&backend=${backend}&benchSeconds=${seconds}${map ? `&map=${map}` : ''}`, size);
     await waitReady(page, 240_000);
-    await page.waitForFunction(() => (window as any).__juizo.bench?.done === true, null, { timeout: (seconds + 120) * 1000, polling: 500 });
+    await page.waitForFunction(() => (window as any).__juizo.bench?.done === true, null, { timeout: headed ? (seconds + 120) * 1000 : 1_500_000, polling: 500 });
     const r = await page.evaluate(() => (window as any).__juizo.bench);
     results[preset] = { ...r, errors: errors.filter((e) => !/popErrorScope/.test(e)).length };
     console.log(`${preset.padEnd(6)} p50 ${r.p50.toFixed(1)} ms  p95 ${r.p95.toFixed(1)} ms  média ${r.avg.toFixed(1)} ms  quadros ${r.frames}  backend ${r.backend}`);

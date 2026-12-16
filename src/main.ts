@@ -15,6 +15,11 @@ import { wetness } from './render/materials.ts';
 import { Fx } from './render/fx.ts';
 import { Gore } from './render/gore.ts';
 import { CineCam } from './render/cinecam.ts';
+import { TerrainView, heightTexture } from './render/terrain.ts';
+import { Trees, Grass } from './render/vegetation.ts';
+import { WaterView } from './render/water.ts';
+import { Smoke } from './render/fire.ts';
+import { heightAt } from './sim/world/terrain.ts';
 import { StatsOverlay } from './ui/stats.ts';
 import { PlayerInput, lockPointer } from './ui/input.ts';
 import { Menu, type Settings } from './ui/menu.ts';
@@ -36,7 +41,7 @@ window.__juizo = { ready: false, frames: 0, errors: [] };
 window.addEventListener('error', (e) => window.__juizo.errors.push(String(e.message)));
 
 const params = new URLSearchParams(location.search);
-type Scene = 'menu' | 'duel' | 'sandbox' | 'bench';
+type Scene = 'menu' | 'duel' | 'sandbox' | 'bench' | 'vale';
 
 /** Roteiro de demonstração (vídeos de verificação): entrada do jogador por tempo. */
 function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
@@ -77,20 +82,58 @@ function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
   }
 }
 
-/** Vistas de uma partida (mapa, cavaleiros, faíscas, sangue). */
+/** Vistas de uma partida (mapa, terreno, vegetação, água, cavaleiros, faíscas, sangue). */
 class Views {
   readonly wv: WorldView;
   readonly kv: KnightsView;
   readonly fx: Fx;
   readonly gore: Gore;
+  readonly terrain: TerrainView | null = null;
+  readonly trees: Trees | null = null;
+  readonly grass: Grass | null = null;
+  readonly water: WaterView | null = null;
+  readonly smoke: Smoke | null = null;
+  readonly ground: (x: number, z: number) => number;
+  private heightTex: THREE.DataTexture | null = null;
   constructor(gfx: Gfx, m: Match) {
+    const w = m.sim.world, t = w.terrain, pr = gfx.preset;
+    this.ground = t ? (x, z) => heightAt(t, x, z) : () => 0;
     this.wv = new WorldView(gfx.scene);
-    this.wv.build(m.sim.world);
+    this.wv.build(w, this.ground);
+    this.wv.drawDistance = pr.drawDistance;
+    if (t) {
+      this.terrain = new TerrainView(gfx.scene, t, { normalMaps: pr.name !== 'baixo' });
+      this.terrain.lodBias = pr.lodBias;
+      this.heightTex = heightTexture(t);
+      const gc = Math.round(9000 * pr.vegetationDensity), gr = 14 + 22 * Math.min(1, pr.vegetationDensity);
+      if (gc > 0) this.grass = new Grass(gfx.scene, t, this.heightTex, this.terrain.splatTex, gc, gr);
+    }
+    if (w.trees?.length) {
+      this.trees = new Trees(gfx.scene, w.trees);
+      this.trees.nearDist = 30 + 70 * pr.lodBias;
+      this.trees.drawDist = pr.drawDistance;
+    }
+    if (w.water?.length) this.water = new WaterView(gfx.scene, w.water);
+    if (w.lights.some((l) => l.kind === 'fire')) this.smoke = new Smoke(gfx.scene, w.lights, pr.particleScale);
     this.kv = new KnightsView(gfx.scene);
     this.fx = new Fx(gfx);
-    this.gore = new Gore(gfx, m.sim.world.statics);
+    this.gore = new Gore(gfx, w.statics);
+    this.gore.groundAt = this.ground;
+    this.fx.groundAt = this.ground;
   }
-  dispose() { this.wv.dispose(); this.kv.dispose(); this.fx.dispose(); this.gore.dispose(); }
+  /** Por quadro: LOD do terreno, árvores visíveis, grama e fumaça seguindo a câmera. */
+  update(cam: THREE.PerspectiveCamera, rain: number, wind: number) {
+    this.terrain?.update(cam.position);
+    this.trees?.update(cam);
+    this.grass?.update(cam.position);
+    this.wv.update(cam.position);
+    this.smoke?.update(cam, wind);
+    if (this.water) this.water.rain.value = rain;
+  }
+  dispose() {
+    this.wv.dispose(); this.kv.dispose(); this.fx.dispose(); this.gore.dispose();
+    this.terrain?.dispose(); this.trees?.dispose(); this.grass?.dispose(); this.water?.dispose(); this.smoke?.dispose(); this.heightTex?.dispose();
+  }
 }
 
 const MENU_PAIRS: [string, string][] = [['duelist', 'fullplate'], ['brute', 'mail'], ['fullplate', 'mail'], ['duelist', 'brute'], ['mail', 'duelist']];
@@ -140,6 +183,16 @@ async function boot() {
   const bolts: { t: number; i: number }[] = [];
   let lastDuel: MatchCfg | null = null;
 
+  let bakedNight = 0;
+  /** Clima da sim para o céu, a névoa e as luzes. O vale é grande: névoa bem mais rala que no pátio. */
+  const applyWeather = () => {
+    const sw = match.sim.weather, big = !!match.sim.world.terrain;
+    env.weather.night = sw.night;
+    env.weather.rain = sw.rain;
+    env.weather.fogDensity = big ? 0.0028 + sw.night * 0.0045 : sw.night > 0.5 ? 0.026 : 0.018;
+    if (Math.abs(sw.night - bakedNight) > 0.12) { env.bakeEnvMap(); bakedNight = sw.night; }
+  };
+
   const load = async (cfg: MatchCfg) => {
     loading = true;
     try {
@@ -148,12 +201,12 @@ async function boot() {
       match = await Match.create(cfg);
       views = new Views(gfx, match);
       const w = match.sim.world, sw = match.sim.weather;
-      env.weather.night = sw.night;
-      env.weather.rain = sw.rain;
-      env.weather.fogDensity = sw.night > 0.5 ? 0.026 : 0.018;
+      if (params.has('wx')) { sw.setProgress(Number(params.get('wx'))); sw.driven = true; }
+      applyWeather();
       env.setLights(w.lights);
-      env.bakeEnvMap();
+      env.bakeEnvMap(); bakedNight = sw.night;
       tp.colliders = [views.wv.group];
+      tp.groundAt = views.ground;
       if (!audio) {
         audio = new AudioEngine(w, gfx.preset.name === 'baixo' ? 'low' : 'high');
         applySettings(menu.settings);
@@ -364,9 +417,24 @@ async function boot() {
   };
 
   const focus = new THREE.Vector3(), lockPos = new THREE.Vector3(), mid = new THREE.Vector3();
+  const keys = new Set<string>();
+  window.addEventListener('keydown', (e) => keys.add(e.code));
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  /** Caminho de câmera do bench no vale: vila (os 16 cavaleiros) → campos → floresta → castelo. */
+  const BENCH_PATH = [[188, 6, -58], [205, 4, -28], [140, 8, 20], [-60, 10, 70], [-170, 5, 45], [-225, 4, 25], [-110, 9, 120], [-20, 7, 175], [0, 6, 205]];
+  const benchPath = (u: number) => {
+    const P = BENCH_PATH, n = P.length - 1, f = Math.min(0.9999, Math.max(0, u)) * n, i = Math.floor(f), k = f - i;
+    const cr = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+    const g = (j: number) => P[Math.max(0, Math.min(n, j))];
+    const at = (t: number, o: number) => cr(g(i - 1)[o], g(i)[o], g(i + 1)[o], g(i + 2)[o], t);
+    const x = at(k, 0), z = at(k, 2);
+    gfx.camera.position.set(x, views.ground(x, z) + at(k, 1), z);
+    const x2 = at(Math.min(1, k + 0.15), 0), z2 = at(Math.min(1, k + 0.15), 2);
+    gfx.camera.lookAt(i === 0 && k < 0.5 ? 200 : x2 + (x2 - x) * 3, views.ground(x, z) + 2, i === 0 && k < 0.5 ? -40 : z2 + (z2 - z) * 3);
+  };
   const camFwd = new THREE.Vector3(), camUp = new THREE.Vector3(), proj = new THREE.Vector3();
   let menuYaw = 2.4;
-  const useOrbit = () => scene === 'bench' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit';
+  const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit';
 
   const loop = new FixedLoop(step, (alpha, dt, rawMs) => {
     if (loading || !match) return;
@@ -384,6 +452,7 @@ async function boot() {
 
     // clima: chuva, molhado, raios
     const sw = sim.weather;
+    applyWeather();
     const L = lightning();
     env.weather.lightning = L * 0.85;
     gfx.fx.flash = L * 0.22;
@@ -396,8 +465,11 @@ async function boot() {
     if (cine.active && (fxFrozen || cine.update(dt * loop.timeScale, sim, gfx.camera))) { /* câmera da execução */ }
     else if (scene === 'bench') {
       benchT += dt;
-      orbit.yaw = benchT * 0.35; orbit.dist = 8 + Math.sin(benchT * 0.4) * 5; orbit.pitch = 0.25 + Math.sin(benchT * 0.23) * 0.15;
-      orbit.update();
+      if (sim.world.terrain) benchPath(benchT / (benchSeconds + 2));
+      else {
+        orbit.yaw = benchT * 0.35; orbit.dist = 8 + Math.sin(benchT * 0.4) * 5; orbit.pitch = 0.25 + Math.sin(benchT * 0.23) * 0.15;
+        orbit.update();
+      }
       if (benchT > 2 && !window.__juizo.bench) benchFrames.push(rawMs);
       if (benchT > 2 + benchSeconds && !window.__juizo.bench) {
         const f = [...benchFrames].sort((a, b) => a - b);
@@ -416,6 +488,17 @@ async function boot() {
       orbit.yaw = menuYaw; orbit.pitch = 0.13; orbit.dist = 6.4;
       orbit.target.copy(mid).addScaledVector(r, menu.visible ? -1.5 : 0);
       orbit.update();
+    } else if (scene === 'vale' && !shot) {
+      // câmera livre: arrasta para girar, roda aproxima, WASD anda (Shift voa rápido), segue o chão
+      const sp = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 45 : 12) * dt;
+      const fx = -Math.sin(orbit.yaw), fz = -Math.cos(orbit.yaw);
+      const mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+      orbit.target.x += (fx * mz - fz * mx) * sp; orbit.target.z += (fz * mz + fx * mx) * sp;
+      const gy = views.ground(orbit.target.x, orbit.target.z) + 1.6;
+      orbit.target.y += (gy - orbit.target.y) * Math.min(1, dt * 6);
+      orbit.update();
+      const cg = views.ground(gfx.camera.position.x, gfx.camera.position.z) + 0.6;
+      if (gfx.camera.position.y < cg) { gfx.camera.position.y = cg; gfx.camera.lookAt(orbit.target); }
     } else if (useOrbit() || !p) orbit.update();
     else {
       if (input.zoom) { tp.zoomBy(input.zoom); input.zoom = 0; }
@@ -461,7 +544,8 @@ async function boot() {
     }
 
     env.update(t, gfx.camera.position, gfx.camera);
-    rain.update(gfx.camera.position, sw.rain, 0.12 + L * 1.4, sw.wind, 0);
+    rain.update(gfx.camera.position, sw.rain, 0.12 + L * 1.4, sw.wind, views.ground(gfx.camera.position.x, gfx.camera.position.z));
+    views.update(gfx.camera, sw.rain, sw.wind);
     gfx.camera.getWorldDirection(camFwd);
     camUp.set(0, 1, 0).applyQuaternion(gfx.camera.quaternion);
     audio?.update(dt, { position: gfx.camera.position, forward: camFwd, up: camUp }, sim, scene === 'menu' ? null : p);
@@ -494,7 +578,12 @@ async function boot() {
     await load(cfg);
     input.enabled = !auto;
   } else if (scene === 'bench') {
-    await load({ mode: 'bench', seed, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle', map: params.get('map') === 'courtyard' ? 'courtyard' : undefined });
+    const mp = params.get('map');
+    await load({ mode: 'bench', seed, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle', map: mp === 'courtyard' || mp === 'valley' ? mp : undefined });
+  } else if (scene === 'vale') {
+    await load({ mode: 'explore', seed, loadout: params.get('loadout') ?? 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle' });
+    const C = match.sim.world.duelSpawns?.[0].pos ?? { x: 0, z: 0 };
+    orbit.target.set(C.x, views.ground(C.x, C.z) + 1.6, C.z - 20); orbit.yaw = 0.6; orbit.pitch = 0.3; orbit.dist = 40; orbit.maxDist = 400;
   } else {
     await load(sandboxCfg());
     if (!shot && !demo) hud.show(true);
@@ -515,7 +604,8 @@ async function boot() {
   if (params.has('op')) orbit.pitch = Number(params.get('op'));
   if (params.has('od')) orbit.dist = Number(params.get('od'));
   if (params.has('ox')) orbit.target.x = Number(params.get('ox'));
-  if (params.has('oh')) orbit.target.y = Number(params.get('oh'));
+  if (params.has('oz')) orbit.target.z = Number(params.get('oz'));
+  if (params.has('oh')) orbit.target.y = Number(params.get('oh')) + views.ground(orbit.target.x, orbit.target.z);
   if (shot && player && (shot === 'sandbox' || shot === 'lineup' || shot === 'gore')) for (let i = 0; i < 150; i++) sim.step(ins);
   if (shot === 'gore' && player) {
     // decapitado, sem braço, sem perna; o sangue corre alguns segundos e congela

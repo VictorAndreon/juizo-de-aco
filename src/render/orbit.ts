@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 
 export class OrbitCam {
   yaw = 0.6; pitch = 0.35; dist = 9;
+  maxDist = 60;
   target = new THREE.Vector3(0, 1, 0);
   private drag = false;
   private cam: THREE.PerspectiveCamera;
@@ -15,7 +16,7 @@ export class OrbitCam {
       this.yaw -= e.movementX * 0.005;
       this.pitch = Math.max(-0.2, Math.min(1.4, this.pitch + e.movementY * 0.004));
     });
-    el.addEventListener('wheel', (e) => { this.dist = Math.max(2, Math.min(60, this.dist * (1 + Math.sign(e.deltaY) * 0.1))); });
+    el.addEventListener('wheel', (e) => { this.dist = Math.max(2, Math.min(this.maxDist, this.dist * (1 + Math.sign(e.deltaY) * 0.1))); });
   }
   update() {
     const c = Math.cos(this.pitch);

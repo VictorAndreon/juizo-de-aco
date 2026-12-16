@@ -144,3 +144,30 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Menu**: título em Cinzel, texto em EB Garamond (OFL, em `public/fonts/`), escuro com o pátio ao fundo e dois
   campeões duelando de verdade (bots), câmera girando devagar. Battle royale e online aparecem "em breve".
 - **Pausa** quando o mouse solta (Esc/alt-tab) — o duelo é offline, pausar é honesto.
+
+## F5 Mundo
+- **Vale de 1020 m** com heightfield 256×256 (célula ~4 m). O Jolt usa blocos de 2 células (era 4): erro do colisor
+  contra `heightAt` < 5 cm, os pés não afundam nem flutuam no declive.
+- **Terreno em chunks de 32 células** com 4 LODs (passo 1/2/4/8 a 70/170/340 m × `lodBias`), saias contra frestas e no
+  máximo 3 chunks construídos por quadro (streaming sem engasgo). LOD fino que ficou longe é descartado depois de ~20 s.
+- **Splat por altura**: lama, grama morta, pedra e cinza misturadas pela altura da textura (não por alfa linear), com
+  variação macro de cor para o chão não repetir. Chuva escurece e abre poças nas partes baixas da textura.
+- **Árvores procedurais** (pinheiro, abeto, morta), sem `ez-tree`: copa em camadas serrilhadas e caídas, escuras.
+  Duas malhas por espécie (perto com sombra, longe sem sombra e com 3 camadas). Corte por frustum e distância na CPU
+  a cada quadro (InstancedMesh com contagem variável).
+- **Grama morta só perto da câmera**: tufos posicionados na GPU numa caixa que acompanha a câmera, altura lida de uma
+  textura do heightmap, densidade pelo splat (some na pedra, na lama e na cinza). Normal fixa para cima: tufos não
+  ficam pretos de costas.
+- **Rio escuro e raso**: fita com normal animada por ruído, quase espelho, a chuva enruga. Pisar na água espirra
+  gotas e muda o passo (som próprio).
+- **Estáticos agrupados** por material + tom + sombra + célula de 128 m e fundidos (`mergeGeometries`): o vale inteiro
+  em poucas dezenas de draw calls. Formas por tag: cerca (postes e travessas), barril (aros), carroça (rodas e varais),
+  casa (reboco claro com enxaimel escuro; queimada fica cinza), telhado de duas águas, caibros carbonizados com o
+  cumeeira quebrada, forca com corda e laço, campanário com flecha.
+- **Fumaça das casas em brasa** na GPU (puffs do atlas subindo 22 m, deriva com o vento). Fogo das casas maior que o das
+  tochas (tamanho pela luz `fire`).
+- **Clima amarrado ao relógio**: no vale o ambiente é `dusk-night` — começa no entardecer cinzento e vai para noite com
+  chuva e raios em ~10 min (na F6 quem manda é a zona). Névoa no vale bem mais leve que no pátio (`0,0028 + noite·0,0045`).
+- **Som por área**: o reverb troca pela menor área que contém o ouvinte (pedra no castelo, aberto nos campos, abafado
+  na floresta, vila); passo pela superfície real sob o pé (`surfaceAt`: estático, água, splat).
+- **Câmera livre do vale** (`scene=vale`): WASD/Shift voando rente ao chão, órbita até 400 m.

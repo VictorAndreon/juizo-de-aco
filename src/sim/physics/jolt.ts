@@ -148,7 +148,7 @@ export class PhysicsWorld {
     ss.mOffset = new Jm.Vec3(t.originX, 0, t.originZ);
     ss.mScale = new Jm.Vec3(c, 1, c);
     ss.mSampleCount = t.res;
-    ss.mBlockSize = 4;
+    ss.mBlockSize = 2; // blocos menores: quantização da altura < 2 cm
     ss.mHeightSamples.resize(t.res * t.res);
     const dst = new Float32Array(Jm.HEAPF32.buffer, Jm.getPointer(ss.mHeightSamples.data()), t.res * t.res);
     dst.set(t.heights);

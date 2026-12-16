@@ -33,7 +33,15 @@ export interface WaterDef { points: { x: number; z: number }[]; width: number; l
 /** Área nomeada (acústica, IA, minimapa). */
 export interface AreaDef { name: string; x: number; z: number; r: number; acoustic: WorldDef['acoustic'] }
 
-export interface LightDef { pos: V3; color: number; intensity: number; range: number; kind: 'torch' | 'brazier' | 'fire' | 'window' }
+export interface LightDef {
+  pos: V3; color: number; intensity: number; range: number; kind: 'torch' | 'brazier' | 'fire' | 'window';
+  /** yaw para onde a tocha/janela olha (sem isso: para a origem do mapa) */
+  facing?: number;
+  /** tamanho do incêndio (fogo de casa) */
+  size?: number;
+  /** altura acima do chão (luz falsa no chão) */
+  above?: number;
+}
 
 export interface WorldDef {
   name: string;
@@ -48,6 +56,8 @@ export interface WorldDef {
   radius: number;
   /** Área acústica padrão. */
   acoustic: 'courtyard' | 'forest' | 'interior' | 'open';
-  /** Iluminação/clima inicial. */
-  ambience: 'dusk' | 'night-rain';
+  /** Iluminação/clima: fixo (entardecer, noite de chuva) ou mudando do entardecer à noite de chuva. */
+  ambience: 'dusk' | 'night-rain' | 'dusk-night';
+  /** Onde nascem os dois do duelo/treino quando o mapa é grande (vale: no pátio do castelo). */
+  duelSpawns?: { pos: V3; yaw: number }[];
 }

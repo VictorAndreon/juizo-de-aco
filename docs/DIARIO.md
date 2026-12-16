@@ -96,3 +96,25 @@
 - 36 testes verdes. Console sem erros em todos os prints.
 - Para depois: luz falsa das tochas no Baixo ainda parece mancha; vozes e passos do bot no menu poderiam ser mais
   baixos; animação de enfaixar é só pose.
+
+## F5 Mundo
+- `src/render/terrain.ts`: terreno do vale em chunks de 32 células com 4 LODs, saias, streaming (3 chunks/quadro) e
+  descarte do LOD fino distante; material TSL com splat por altura (lama, grama morta, pedra, cinza), variação macro,
+  molhado e poças; `heightTexture` para a grama.
+- `src/render/vegetation.ts`: pinheiro, abeto e árvore morta procedurais (perto/longe), instanciados com corte por
+  frustum/distância e balanço do vento; grama morta posicionada na GPU perto da câmera (densidade pelo splat).
+- `src/render/water.ts`: rio (fita escura, normal animada, chuva). `fx.ts`: respingo ao pisar na água.
+- `src/render/worldview.ts` reescrito: estáticos fundidos por material/tom/sombra/célula de 128 m e cortados pela
+  distância; formas por tag (cerca, barril, carroça, casa de enxaimel, telhado, caibros carbonizados, forca,
+  campanário); ameias, tochas e janelas orientadas pela parede (`facing`).
+- `src/render/fire.ts`: fogo das casas pelo tamanho da luz, `Smoke` (fumaça na GPU). Ambiente `dusk-night` no
+  `SimWeather` (progresso 0..1: entardecer → noite com chuva/raios; a zona da F6 dirige pelo `setProgress`).
+- `src/sim/world/surface.ts`: superfície sob o pé (estático, água, splat) → passos e som por superfície (`stepWater`).
+  `src/audio/engine.ts`: reverb pela menor área que contém o ouvinte.
+- Jolt: heightfield com blocos de 2 células (erro < 5 cm). `src/game/match.ts`: `map=valley`, modo `explore`,
+  bench no vale (16 cavaleiros na praça da vila). `src/main.ts`: `scene=vale` (câmera livre WASD), caminho de câmera
+  do bench (vila → campos → floresta → castelo), névoa e mapa de ambiente seguindo o clima, `wx=0..1` na URL fixa o
+  progresso do clima.
+- Testes: `tests/mundo.test.ts` (vale determinístico pela seed; chão do Jolt = `heightAt` < 5 cm; cavaleiro de placa
+  anda e rola no declive sem afundar; 16 spawns em chão válido; superfície água/pedra/madeira). 41 testes verdes.
+- Prints novos: `vale-*` (visão geral), `vila-chamas-*`, `floresta-*`, `castelo-ruinas-*`.

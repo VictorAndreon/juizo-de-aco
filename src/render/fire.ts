@@ -26,7 +26,7 @@ export class Fires {
     for (const d of defs) {
       if (d.kind === 'torch') add(d, 10, 2, 0.21, 0.34, 0.04);
       else if (d.kind === 'brazier') add(d, 22, 8, 0.3, 0.6, 0.22);
-      else if (d.kind === 'fire') add(d, 30, 12, 0.5, 1.1, 0.7);
+      else if (d.kind === 'fire') { const z = d.size ?? 1; add(d, 36 * Math.min(3, z), 16 * Math.min(3, z), 0.6 + 0.22 * z, 1.4 + 0.6 * z, 0.75 * z); }
     }
     const n = Math.max(1, items.length);
     const A = new Float32Array(n * 4), Bf = new Float32Array(n * 4);
@@ -68,6 +68,64 @@ export class Fires {
     const e = cam.matrixWorld.elements;
     this.uRight.value.set(e[0], e[1], e[2]);
     this.uUp.value.set(e[4], e[5], e[6]);
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+/**
+ * Fumaça das casas em brasa: colunas de baforadas escuras subindo e abrindo com o vento, mais quentes (laranja)
+ * perto do fogo. Também na GPU: cada baforada tem fase própria e dá a volta no ciclo.
+ */
+export class Smoke {
+  readonly mesh: THREE.InstancedMesh;
+  private uRight = uniform(new THREE.Vector3(1, 0, 0));
+  private uUp = uniform(new THREE.Vector3(0, 1, 0));
+  readonly wind = uniform(new THREE.Vector3(1.2, 0, 0.5));
+
+  constructor(scene: THREE.Scene, defs: LightDef[], scale: number) {
+    const items: number[][] = [];
+    const per = Math.round(6 + 12 * Math.max(0.3, Math.min(1.5, scale)));
+    for (const d of defs) {
+      if (d.kind !== 'fire') continue;
+      const big = d.size ?? 1;
+      for (let i = 0; i < per; i++) items.push([d.pos.x + (Math.random() - 0.5) * big, d.pos.y + 0.6, d.pos.z + (Math.random() - 0.5) * big, Math.random(), big, 0.05 + Math.random() * 0.03, Math.floor(Math.random() * 4), Math.random()]);
+    }
+    const n = Math.max(1, items.length);
+    const A = new Float32Array(n * 4), Bf = new Float32Array(n * 4);
+    items.forEach((it, i) => { A.set(it.slice(0, 4), i * 4); Bf.set(it.slice(4, 8), i * 4); });
+    const a = instancedBufferAttribute(new THREE.InstancedBufferAttribute(A, 4), 'vec4') as any;
+    const b = instancedBufferAttribute(new THREE.InstancedBufferAttribute(Bf, 4), 'vec4') as any;
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide });
+    const life = fract(time.mul(b.y).add(a.w));
+    const rise = life.mul(22).add(life.mul(life).mul(6));
+    const drift = (this.wind as any).mul(life.mul(life).mul(9).add(life.mul(4)));
+    const center = vec3(a.x, a.y, a.z).add(vec3(drift.x, rise as any, drift.z));
+    const size = b.x.mul(1.4).add(life.mul(9)).mul(b.w.mul(0.5).add(0.75));
+    mat.positionNode = center.add(this.uRight.mul(positionLocal.x.mul(size))).add(this.uUp.mul(positionLocal.y.mul(size)));
+    const cell = b.z;
+    const cuv = uv().mul(0.5).add(vec2(cell.mod(2).mul(0.5), cell.div(2).floor().mul(0.5)));
+    const t = texture(tex('smoke_atlas', false, false), cuv);
+    const hot = smoothstep(0.25, 0.0, life);
+    mat.colorNode = mix(vec3(0.035, 0.034, 0.036), vec3(0.9, 0.32, 0.08), hot.mul(0.85)).mul(t.r.mul(0.5).add(0.6));
+    mat.opacityNode = t.a.mul(smoothstep(0, 0.08, life)).mul(pow(float(1).sub(life), float(1.2))).mul(0.85);
+    mat.mrtNode = effectOutputs();
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, n);
+    if (!items.length) this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 3;
+    scene.add(this.mesh);
+  }
+
+  update(cam: THREE.Camera, wind: number) {
+    const e = cam.matrixWorld.elements;
+    this.uRight.value.set(e[0], e[1], e[2]);
+    this.uUp.value.set(e[4], e[5], e[6]);
+    this.wind.value.set(0.5 + wind * 1.4, 0, 0.2 + wind * 0.6);
   }
 
   dispose() {

@@ -30,6 +30,9 @@ const rnd = Math.random;
 
 export class Fx {
   private sparks: Pool;
+  private drops: Pool;
+  /** altura do chão (terreno) */
+  groundAt: (x: number, z: number) => number = () => 0;
   private flash: THREE.PointLight;
   private flashT = 0;
   private flashI = 0;
@@ -38,6 +41,8 @@ export class Fx {
     const k = Math.max(0.4, gfx.preset.particleScale);
     this.sparks = makePool(Math.round(420 * k), true);
     gfx.scene.add(this.sparks.mesh);
+    this.drops = makePool(Math.round(160 * k), false);
+    gfx.scene.add(this.drops.mesh);
     this.flash = new THREE.PointLight(0xffc070, 0, 6, 2);
     this.flash.castShadow = false;
     gfx.scene.add(this.flash);
@@ -52,6 +57,7 @@ export class Fx {
 
   dispose() {
     this.sparks.mesh.removeFromParent(); this.sparks.mesh.geometry.dispose();
+    this.drops.mesh.removeFromParent(); this.drops.mesh.geometry.dispose();
     this.flash.removeFromParent();
   }
 
@@ -75,6 +81,12 @@ export class Fx {
     for (const e of events) {
       if (e.type === 'hit') {
         if (e.spark) this.sparksAt(e.pos, reflect(e.dir), Math.round(10 + Math.min(40, e.speed * 2)), 2.5 + e.speed * 0.35);
+      } else if (e.type === 'footstep' && e.surface === 'water') {
+        // respingo do pé na água rasa
+        for (let i = 0; i < 9; i++) {
+          const a = rnd() * 6.28, sp = 0.6 + rnd() * 1.2;
+          this.emit(this.drops, e.pos.x, e.pos.y + 0.05, e.pos.z, Math.cos(a) * sp, 1.4 + rnd() * 1.6, Math.sin(a) * sp, 0.35 + rnd() * 0.3);
+        }
       } else if (e.type === 'clash') {
         this.sparksAt(e.pos, { x: 0, y: 0.5, z: 0 }, Math.round(14 + Math.min(40, e.speed * 2.2)), 3 + e.speed * 0.3);
       }
@@ -90,9 +102,10 @@ export class Fx {
       if (f <= 0) this.flashI = 0;
     } else this.flash.intensity = 0;
     this.stepPool(this.sparks, dt, true);
+    this.stepPool(this.drops, dt, false, true);
   }
 
-  private stepPool(p: Pool, dt: number, spark: boolean) {
+  private stepPool(p: Pool, dt: number, spark: boolean, water = false) {
     const drag = spark ? 2.2 : 0.6;
     let any = false;
     for (let i = 0; i < p.n; i++) {
@@ -108,10 +121,11 @@ export class Fx {
       const d = Math.exp(-drag * dt);
       p.vel[j] = vx * d; p.vel[j + 1] = (vy - 9.8 * dt) * d; p.vel[j + 2] = vz * d;
       p.pos[j] += p.vel[j] * dt; p.pos[j + 1] += p.vel[j + 1] * dt; p.pos[j + 2] += p.vel[j + 2] * dt;
-      if (p.pos[j + 1] < 0.01) {
-        // chão: faísca quica e morre; sangue para
-        p.pos[j + 1] = 0.01;
-        if (spark) { p.vel[j + 1] *= -0.3; p.vel[j] *= 0.5; p.vel[j + 2] *= 0.5; } else { p.vel[j] = p.vel[j + 1] = p.vel[j + 2] = 0; }
+      const gy = this.groundAt(p.pos[j], p.pos[j + 2]) + 0.01;
+      if (p.pos[j + 1] < gy) {
+        // chão: faísca quica e morre; gota para
+        p.pos[j + 1] = gy;
+        if (spark) { p.vel[j + 1] *= -0.3; p.vel[j] *= 0.5; p.vel[j + 2] *= 0.5; } else { p.vel[j] = p.vel[j + 1] = p.vel[j + 2] = 0; if (water) p.life[i] = 0; }
       }
       const t = Math.max(0, p.life[i] / p.max[i]);
       const len = spark ? 0.022 : 0.012;
@@ -124,6 +138,10 @@ export class Fx {
         const a = Math.min(1, t * 3);
         p.vc[o] = r * a; p.vc[o + 1] = g * a; p.vc[o + 2] = b * a;
         p.vc[o + 3] = r * a * 0.35; p.vc[o + 4] = g * a * 0.25; p.vc[o + 5] = b * a * 0.2;
+      } else if (water) {
+        const s = (0.5 + p.seed[i] * 0.4) * Math.min(1, t * 2);
+        p.vc[o] = 0.42 * s; p.vc[o + 1] = 0.46 * s; p.vc[o + 2] = 0.5 * s;
+        p.vc[o + 3] = 0.3 * s; p.vc[o + 4] = 0.33 * s; p.vc[o + 5] = 0.36 * s;
       } else {
         const s = 0.75 + p.seed[i] * 0.5;
         p.vc[o] = 0.3 * s; p.vc[o + 1] = 0.015 * s; p.vc[o + 2] = 0.012 * s;

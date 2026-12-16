@@ -17,6 +17,7 @@ import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
 import type { SimEvent, VoiceCat } from '../events.ts';
 import type { WorldDef } from '../world/types.ts';
+import { surfaceAt } from '../world/surface.ts';
 
 export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
 
@@ -467,7 +468,7 @@ export class Knight {
       const u = (((this.gaitPhase + f * Math.PI) / (Math.PI * 2)) % 1 + 1) % 1;
       if (u < this.lastFootU[f] && u < stanceFrac) {
         const foot = this.body.pos[f === 0 ? B.FootR : B.FootL];
-        this.host.emit({ type: 'footstep', knight: this.id, pos: vCopy(v3(), foot), surface: 'auto', heavy: this.weight * (0.6 + run * 0.6) });
+        this.host.emit({ type: 'footstep', knight: this.id, pos: vCopy(v3(), foot), surface: surfaceAt(this.host.world, this.pos.x, this.pos.y, this.pos.z), heavy: this.weight * (0.6 + run * 0.6) });
       }
       this.lastFootU[f] = u;
     }

@@ -150,14 +150,15 @@ export class Environment {
     mat.mrtNode = effectOutputs();
     mat.polygonOffset = true; mat.polygonOffsetFactor = -4; mat.polygonOffsetUnits = -4;
     const out: THREE.Mesh[] = [];
-    const toC = new THREE.Vector3(-def.pos.x, 0, -def.pos.z);
+    const toC = def.facing !== undefined ? new THREE.Vector3(Math.sin(def.facing) * 5, 0, Math.cos(def.facing) * 5) : new THREE.Vector3(-def.pos.x, 0, -def.pos.z);
     const dC = toC.length();
     toC.normalize();
-    const size = def.kind === 'brazier' ? 7.5 : 5.2;
+    const gy = def.pos.y - (def.above ?? def.pos.y);
+    const size = def.kind === 'brazier' ? 7.5 : def.kind === 'fire' ? 9 + 3 * (def.size ?? 1) : 5.2;
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
     ground.rotation.x = -Math.PI / 2;
     const shift = def.kind === 'torch' && dC > 1 ? 0.7 : 0;
-    ground.position.set(def.pos.x + toC.x * shift, 0.03, def.pos.z + toC.z * shift);
+    ground.position.set(def.pos.x + toC.x * shift, gy + 0.04, def.pos.z + toC.z * shift);
     out.push(ground);
     if (def.kind === 'torch' && dC > 1) {
       const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.2), mat);

@@ -14,6 +14,8 @@ export class ThirdPersonCam {
   private primed = false;
   private readonly ray = new THREE.Raycaster();
   colliders: THREE.Object3D[] = [];
+  /** altura do chão (terreno) para a câmera não entrar nele */
+  groundAt: (x: number, z: number) => number = () => 0;
   /** Tremor (0..1) somado por eventos. */
   shake = 0;
   private shakeT = 0;
@@ -68,7 +70,7 @@ export class ThirdPersonCam {
       const hit = this.ray.intersectObjects(this.colliders, true)[0];
       if (hit) _want.copy(start).addScaledVector(_dir, Math.max(0.3, hit.distance - 0.2));
     }
-    _want.y = Math.max(_want.y, 0.25);
+    _want.y = Math.max(_want.y, this.groundAt(_want.x, _want.z) + 0.3);
     this.pos.copy(_want);
     this.cam.position.copy(this.pos);
     // tremor

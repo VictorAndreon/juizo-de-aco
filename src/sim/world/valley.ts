@@ -62,6 +62,8 @@ function baseHeight(x: number, z: number, seed: number): number {
   // rio: margens baixas e leito raso
   const dr = Math.abs(z - riverZ(x, seed));
   h = Math.min(h, lerp(0.35, h, smoothstep(12, 70, dr)));
+  // margens acima da água (o rio não alaga as baixadas em volta), depois o leito raso
+  h = Math.max(h, lerp(RIVER_LEVEL + 0.3, -1e3, smoothstep(26, 44, dr)));
   h = lerp(RIVER_LEVEL - 0.9, h, smoothstep(3.5, 9, dr));
   // estradas: alisa (puxa para a média larga)
   const dRoad = roadDist(x, z);
@@ -86,9 +88,13 @@ export function valleyTerrain(seed: number): Heightfield {
     let mud = 0.15 + Math.max(0, n) * 0.6, grass = 0.85 - Math.max(0, n) * 0.4, stone = 0, ash = 0;
     stone = smoothstep(0.45, 0.8, sl) * 1.5 + smoothstep(0.9, 1.0, Math.hypot(x, z) / 470) * 0.6;
     const dv = Math.hypot(x - V.x, z - V.z);
-    ash = (1 - smoothstep(45, 90, dv)) * (0.9 + n * 0.3);
+    // cinza em manchas (onde as casas arderam), lama pisada entre elas
+    const patch = smoothstep(-0.15, 0.3, fbm2(x / 14, z / 14, 3, seed + 8));
+    const vil = 1 - smoothstep(45, 90, dv);
+    ash = vil * (0.25 + 0.85 * patch);
+    mud += vil * (1 - patch) * 0.9;
     const dc = Math.hypot(x - C.x, z - C.z);
-    stone += (1 - smoothstep(30, 52, dc)) * 0.8;
+    stone += (1 - smoothstep(14, 24, Math.max(Math.abs(x - C.x) - 8, Math.abs(z - C.z) - 4))) * 0.9;
     const dRoad = roadDist(x, z), dr = Math.abs(z - riverZ(x, seed));
     mud += (1 - smoothstep(2, 5, dRoad)) * 2 + (1 - smoothstep(6, 16, dr)) * 1.5;
     const sum = mud + grass + stone + ash;
@@ -140,11 +146,11 @@ export function valleyWorld(seed = 1): WorldDef {
   }
   for (const [x, z] of [[-6, 4], [6, -4]]) {
     onGround(C.x + x, C.z + z, 0.3, 0.45, 0.3, 'metal', 'brazier');
-    lights.push({ pos: v3(C.x + x, H(C.x + x, C.z + z) + 1.15, C.z + z), color: 0xff7a2a, intensity: 38, range: 13, kind: 'brazier' });
+    lights.push({ pos: v3(C.x + x, H(C.x + x, C.z + z) + 1.15, C.z + z), color: 0xff7a2a, intensity: 38, range: 13, kind: 'brazier', above: 1.15 });
   }
-  for (const x of [-9, -3, 3, 9]) lights.push({ pos: v3(C.x + x, cy + 2.6, C.z + D - 2.05), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch' });
-  lights.push({ pos: v3(C.x - W + 2.05, cy + 2.6, C.z + 4), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch' });
-  lights.push({ pos: v3(C.x + W - 2.6, cy + 14, C.z + D - 2.6), color: 0xffa860, intensity: 10, range: 8, kind: 'window' });
+  for (const x of [-9, -3, 3, 9]) lights.push({ pos: v3(C.x + x, cy + 2.6, C.z + D - 1.25), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch', facing: Math.PI, above: 2.6 });
+  lights.push({ pos: v3(C.x - W + 1.25, cy + 2.6, C.z + 4), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch', facing: Math.PI / 2, above: 2.6 });
+  lights.push({ pos: v3(C.x + W - 0.5, cy + 14, C.z + D - 2.68), color: 0xffa860, intensity: 10, range: 8, kind: 'window', facing: Math.PI });
 
   // ---------- vila queimada ----------
   const V = VALLEY.village;
@@ -155,7 +161,7 @@ export function valleyWorld(seed = 1): WorldDef {
   }
   for (const h of houses) {
     const y0 = ground(h.x, h.z, h.w, h.d, h.yaw);
-    const wh = rng.range(1.2, 1.5), t = 0.2;
+    const wh = rng.range(1.45, 1.8), t = 0.2;
     const seg = (lx: number, lz: number, hx: number, hz: number, hh = wh) => {
       const [x, z] = local(h.x, h.z, h.yaw, lx, lz);
       put(x, y0, z, hx, hh, hz, 'plaster', 'house', h.yaw);
@@ -164,12 +170,11 @@ export function valleyWorld(seed = 1): WorldDef {
     // frente com porta (vão de 1,4 m)
     const half = (h.w - 0.7) / 2;
     seg(-h.w + half, -h.d, half, t); seg(h.w - half, -h.d, half, t);
-    // telhado caído: viga inclinada (só as casas que não estão em chamas mantêm metade do telhado)
-    const [rx, rz] = local(h.x, h.z, h.yaw, 0, h.d * 0.3);
-    S.push({ pos: v3(rx, y0 + wh * 2 + 0.4, rz), half: v3(h.w + 0.3, 0.12, h.d * 0.55), rot: qFromYaw(q4(), h.yaw), mat: 'wood', tag: h.burning ? 'charred' : 'roof', noCollide: true });
+    // telhado (só visual): inteiro nas casas de pé, caibros queimados nas que ardem. Centro no topo das paredes.
+    S.push({ pos: v3(h.x, y0 + wh * 2, h.z), half: v3(h.w + 0.35, 0.1, h.d + 0.35), rot: qFromYaw(q4(), h.yaw), mat: 'wood', tag: h.burning ? 'charred' : 'roof', noCollide: true });
     if (h.burning) {
       const [fx, fz] = local(h.x, h.z, h.yaw, rng.range(-1, 1), rng.range(-1, 1.5));
-      lights.push({ pos: v3(fx, H(fx, fz) + 0.6, fz), color: 0xff6a20, intensity: 70, range: 18, kind: 'fire' });
+      lights.push({ pos: v3(fx, y0 + wh * 1.1, fz), color: 0xff6a20, intensity: 80, range: 20, kind: 'fire', size: 1.8 + h.w * 0.3, above: wh * 1.1 });
     }
   }
   // igreja com torre e forca na praça
@@ -177,9 +182,9 @@ export function valleyWorld(seed = 1): WorldDef {
     const yaw = 0.3, cx = V.x + 4, cz = V.z + 8, y0 = ground(cx, cz, 5, 9, yaw);
     const seg = (lx: number, lz: number, hx: number, hy: number, hz: number, tag = 'church') => { const [x, z] = local(cx, cz, yaw, lx, lz); put(x, y0, z, hx, hy, hz, 'stone', tag, yaw); };
     seg(0, 9, 5, 3.5, 0.35); seg(-5, 0, 0.35, 3.5, 9); seg(5, 0, 0.35, 3.5, 9); seg(-3, -9, 2, 3.5, 0.35); seg(3, -9, 2, 3.5, 0.35);
-    seg(0, 11.5, 2.2, 8, 2.2, 'tower');
+    seg(0, 11.5, 2.2, 8, 2.2, 'belfry');
     const [lx, lz] = local(cx, cz, yaw, 0, 3);
-    lights.push({ pos: v3(lx, y0 + 0.8, lz), color: 0xff6a20, intensity: 60, range: 16, kind: 'fire' });
+    lights.push({ pos: v3(lx, y0 + 0.8, lz), color: 0xff6a20, intensity: 60, range: 16, kind: 'fire', size: 2.6, above: 0.8 });
   }
   {
     const gx = V.x - 6, gz = V.z - 10, y0 = H(gx, gz);
@@ -239,8 +244,9 @@ export function valleyWorld(seed = 1): WorldDef {
     for (let k = 0; k < 8 && slopeAt(terrain, x, z) > 0.5; k++) { x *= 0.96; z *= 0.96; }
     spawns.push({ pos: v3(x, H(x, z), z), yaw: Math.atan2(-x, -z) });
   }
+  const duelSpawns = [{ pos: v3(C.x, cy + 0.2, C.z - 3.2), yaw: 0 }, { pos: v3(C.x, cy + 0.2, C.z + 3.2), yaw: Math.PI }];
   return {
-    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights,
-    radius: VALLEY.radius, acoustic: 'open', ambience: 'dusk',
+    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights, duelSpawns,
+    radius: VALLEY.radius, acoustic: 'open', ambience: 'dusk-night',
   };
 }

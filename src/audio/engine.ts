@@ -40,6 +40,7 @@ export class AudioEngine {
   private sfxCount = 0;
   private loops = new Map<string, { src: AudioBufferSourceNode; g: GainNode; pan?: PannerNode }>();
   private ambT = { crow: 12, bell: 40 };
+  private areaT = 0;
   private acoustic: Acoustic;
   private world: WorldDef;
   maxVoices: number;
@@ -360,6 +361,14 @@ export class AudioEngine {
       this.tin.g.gain.setTargetAtTime(ring * 0.045, now, 0.05);
       if (ring <= 0.01) { const t = this.tin; t.o1.stop(now + 0.3); t.o2.stop(now + 0.3); this.tin = null; }
     }
+    // reverb pela área onde está a câmera (pedra no castelo, abafado na floresta, aberto nos campos)
+    this.areaT -= dt;
+    if (this.areaT <= 0 && this.world.areas?.length) {
+      this.areaT = 0.5;
+      let a: Acoustic = this.world.acoustic, best = 1e9;
+      for (const ar of this.world.areas) { const d = Math.hypot(p.x - ar.x, p.z - ar.z); if (d < ar.r && ar.r < best) { best = ar.r; a = ar.acoustic; } }
+      this.setAcoustic(a);
+    }
     // chuva
     const rl = this.loops.get('rain');
     if (rl) rl.g.gain.setTargetAtTime(this.rain * 0.8, now, 0.5);
@@ -375,6 +384,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const step = this.acoustic === 'courtyard' ? 'stepStone' : this.acoustic === 'interior' ? 'stepWood' : 'stepMud';
+    const stepFor = (s: string): SfxKind => s === 'stone' || s === 'metal' ? 'stepStone' : s === 'wood' ? 'stepWood' : s === 'water' ? 'stepWater' : s === 'auto' ? step : 'stepMud';
     for (const e of events) {
       switch (e.type) {
         case 'swing': this.sfx(e.charged || e.weapon === 'montante' ? 'whooshHeavy' : 'whoosh', e.pos, Math.min(0.8, e.speed / 14), { send: 0.1 }); break;
@@ -387,7 +397,7 @@ export class AudioEngine {
         case 'fall': { const k = sim.knights[e.knight]; this.sfx('fall', e.pos, 0.55 + (k?.weight ?? 0.5) * 0.4, { send: 0.3 }); break; }
         case 'roll': this.sfx('roll', e.pos, 0.6); break;
         case 'getup': { const k = sim.knights[e.knight]; if (k) this.sfx('clank', k.body.pos[B.Pelvis], 0.35); break; }
-        case 'footstep': this.sfx(step, e.pos, 0.22 + e.heavy * 0.3, { send: 0.12, hrtf: false }); break;
+        case 'footstep': this.sfx(stepFor(e.surface), e.pos, (e.surface === 'water' ? 0.4 : 0.22) + e.heavy * 0.3, { send: 0.12, hrtf: false }); break;
         case 'disarm': { const k = sim.knights[e.knight]; if (k) this.sfx('drop', k.body.pos[B.HandR], 0.7, { delay: 0.45 }); break; }
         case 'voice': { const k = sim.knights[e.knight]; if (k && !(k.severed[B.Head] && e.cat !== 'choke')) this.voice(k, e.cat, e.intensity, listener); break; }
         case 'thunder': this.sfx('thunder', { x: listener.x, y: listener.y + 30, z: listener.z }, 1.4 * e.intensity, { delay: e.delay, hrtf: false, send: 0.5 }); break;

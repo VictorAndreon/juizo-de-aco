@@ -9,5 +9,5 @@ try {
   await waitReady(page, 240_000);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `shots/tmp/${name}.jpg`, type: 'jpeg', quality: 85 });
-  console.log(`shots/tmp/${name}.jpg`, errors.length ? errors.join(' | ') : 'sem erros');
+  console.log(`shots/tmp/${name}.jpg`, errors.length ? errors.map((e) => e.slice(0, 200)).join(' | ') : 'sem erros');
 } finally { await s.close(); }

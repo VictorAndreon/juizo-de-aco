@@ -7,7 +7,7 @@ import { fbm2, hashFloat, noise2, ridged2, worley2 } from '../src/sim/noise.ts';
 
 const OUT = 'public/assets/gen';
 const force = process.argv.includes('--force');
-const VERSION = 'tex-v3';
+const VERSION = 'tex-v4';
 
 type Field = Float32Array;
 const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
@@ -383,6 +383,29 @@ function bloodAtlas(N: number) {
   });
 }
 
+/** Cartão de tufo de grama morta (RGB sRGB, A = recorte): lâminas finas, amareladas e secas, base mais escura. */
+function grassCard(N: number) {
+  const blades: { x: number; lean: number; h: number; w: number; tone: number }[] = [];
+  for (let i = 0; i < 26; i++) {
+    blades.push({ x: 0.12 + hashFloat(i, 1, 171) * 0.76, lean: (hashFloat(i, 2, 171) - 0.5) * 0.5, h: 0.45 + hashFloat(i, 3, 171) * 0.53, w: 0.012 + hashFloat(i, 4, 171) * 0.014, tone: hashFloat(i, 5, 171) });
+  }
+  writeRGBA('grass_card', N, (px, py) => {
+    const u = px / N, v = 1 - py / N; // v = 0 na base
+    let a = 0, tone = 0, hv = 0;
+    for (const b of blades) {
+      if (v > b.h) continue;
+      const t = v / b.h;
+      const cx = b.x + b.lean * t * t;
+      const w = b.w * (1 - t * 0.92);
+      const d = Math.abs(u - cx);
+      if (d < w) { const c = 1 - d / w; if (c > a) { a = Math.min(1, c * 3); tone = b.tone; hv = t; } }
+    }
+    const base = mix(0.16, 1, smooth(0, 0.5, hv));
+    const r = mix(0.30, 0.52, tone) * base, g = mix(0.27, 0.43, tone) * base, bl = mix(0.15, 0.22, tone) * base;
+    return [toSRGB(r), toSRGB(g), toSRGB(bl), a > 0.5 ? 1 : 0];
+  });
+}
+
 function sprites() {
   writeRGBA('spark', 64, (x, y) => {
     const dx = (x - 31.5) / 32, dy = (y - 31.5) / 32;
@@ -422,7 +445,7 @@ if (!force && existsSync(stamp)) {
     ['cloth', () => cloth(256)], ['mail', () => mail(256)], ['leather', () => leather(256)],
   ];
   for (const [n, f] of mats) { writeMat(n, f()); process.stdout.write(`${n} `); }
-  bloodAtlas(512); sprites();
+  bloodAtlas(512); sprites(); grassCard(128);
   writeFileSync(stamp, new Date().toISOString());
   console.log(`\n[texturas] ok em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }

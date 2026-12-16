@@ -1,13 +1,26 @@
 // Malhas do mapa estático (a partir do WorldDef) e dos objetos soltos da sim.
 import * as THREE from 'three/webgpu';
-import type { StaticBox, WorldDef } from '../sim/world/types.ts';
+import type { StaticBox, SurfaceMat, WorldDef } from '../sim/world/types.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Sim } from '../sim/sim.ts';
 import { surfaceMaterial, worldBoxGeometry } from './materials.ts';
 import { buildSwordObject } from './knight/view.ts';
 
+type Bucket = { mat: SurfaceMat; tint: number; scale: number; shadow: boolean; geos: THREE.BufferGeometry[] };
+const _m4 = new THREE.Matrix4(), _q4 = new THREE.Quaternion(), _p4 = new THREE.Vector3(), _s4 = new THREE.Vector3(1, 1, 1);
+const CELL = 128;
+
+/** Tons por uso (multiplicam a textura). */
+const TINT = { timber: 0x4e3e33, charred: 0x1d1a18, burnt: 0x6a625a, roof: 0x5c4c40, iron: 0x2a2724, rope: 0x6a5a40 };
+
 export class WorldView {
   readonly group = new THREE.Group();
   private propMeshes = new Map<number, THREE.Object3D>();
+  private buckets = new Map<string, Bucket>();
+  private cells: { mesh: THREE.Object3D; center: THREE.Vector3; radius: number }[] = [];
+  /** altura do chão (terreno) para detalhes apoiados */
+  private ground: (x: number, z: number) => number = () => 0;
+  drawDistance = 1e9;
   constructor(scene: THREE.Scene) { scene.add(this.group); }
 
   dispose() {
@@ -16,19 +29,193 @@ export class WorldView {
     this.propMeshes.clear();
   }
 
-  build(world: WorldDef) {
+  build(world: WorldDef, ground?: (x: number, z: number) => number) {
+    if (ground) this.ground = ground;
+    const burnt = world.statics.filter((s) => s.tag === 'charred');
     for (const s of world.statics) {
       if (s.tag === 'brazier') { this.group.add(brazier(s)); continue; }
-      const isGround = s.tag === 'ground';
-      const geo = worldBoxGeometry(s.half.x, s.half.y, s.half.z);
-      const mesh = new THREE.Mesh(geo, surfaceMaterial(s.mat, { scale: isGround ? 3 : 2 }));
-      mesh.position.set(s.pos.x, s.pos.y, s.pos.z);
-      mesh.quaternion.set(s.rot.x, s.rot.y, s.rot.z, s.rot.w);
-      mesh.castShadow = !isGround;
+      if (s.tag === 'ground') {
+        const mesh = new THREE.Mesh(worldBoxGeometry(s.half.x, s.half.y, s.half.z), surfaceMaterial(s.mat, { scale: 3 }));
+        mesh.position.set(s.pos.x, s.pos.y, s.pos.z);
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+        continue;
+      }
+      this.shape(s, burnt);
+    }
+    this.flush();
+    this.decorate(world);
+  }
+
+  /** Caixa (meia-extensão) num referencial local da estática: centro local (lx,ly,lz), giro extra opcional. */
+  private box(s: StaticBox, mat: SurfaceMat, tint: number, lx: number, ly: number, lz: number, hx: number, hy: number, hz: number, extra?: THREE.Quaternion, shadow = true) {
+    const g = worldBoxGeometry(hx, hy, hz);
+    this.place(g, s, lx, ly, lz, extra);
+    this.add(g, mat, tint, shadow, s.pos.x + lx, s.pos.z + lz);
+  }
+  private place(g: THREE.BufferGeometry, s: StaticBox, lx: number, ly: number, lz: number, extra?: THREE.Quaternion) {
+    _q4.set(s.rot.x, s.rot.y, s.rot.z, s.rot.w);
+    _p4.set(lx, ly, lz).applyQuaternion(_q4).add(new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z));
+    if (extra) _q4.multiply(extra);
+    g.applyMatrix4(_m4.compose(_p4, _q4, _s4));
+  }
+  private add(g: THREE.BufferGeometry, mat: SurfaceMat, tint: number, shadow: boolean, x: number, z: number) {
+    const key = `${mat}|${tint}|${shadow}|${Math.floor(x / CELL)}|${Math.floor(z / CELL)}`;
+    let b = this.buckets.get(key);
+    if (!b) { b = { mat, tint, scale: 2, shadow, geos: [] }; this.buckets.set(key, b); }
+    if (g.index) g = g.toNonIndexed();
+    g.deleteAttribute('uv1' as any);
+    b.geos.push(g);
+  }
+
+  /** Forma por tag. */
+  private shape(s: StaticBox, burnt: StaticBox[]) {
+    const { x: hx, y: hy, z: hz } = s.half;
+    const top = hy;
+    const W = 0xffffff;
+    switch (s.tag) {
+      case 'fence': {
+        const alongX = hx >= hz, L = alongX ? hx : hz;
+        for (const e of [-1, 1]) this.box(s, 'wood', TINT.timber, alongX ? e * (L - 0.06) : 0, 0, alongX ? 0 : e * (L - 0.06), 0.06, hy, 0.06);
+        for (const y of [top - 0.15, top - 0.55]) this.box(s, 'wood', 0xffffff, 0, y, 0, alongX ? L : 0.03, 0.05, alongX ? 0.03 : L);
+        return;
+      }
+      case 'barrel': {
+        const g = new THREE.CylinderGeometry(hx * 0.92, hx * 0.92, hy * 2, 10, 1);
+        this.place(g, s, 0, 0, 0);
+        this.add(g, 'wood', TINT.timber, true, s.pos.x, s.pos.z);
+        for (const y of [top - 0.15, top - 0.75]) {
+          const r = new THREE.CylinderGeometry(hx * 0.95, hx * 0.95, 0.05, 10, 1, true);
+          this.place(r, s, 0, y, 0);
+          this.add(r, 'metal', TINT.iron, false, s.pos.x, s.pos.z);
+        }
+        return;
+      }
+      case 'cart': {
+        const alongX = hx >= hz, L = alongX ? hx : hz, Wd = alongX ? hz : hx;
+        this.box(s, 'wood', W, 0, top - 0.32, 0, alongX ? L : Wd, 0.05, alongX ? Wd : L);
+        for (const e of [-1, 1]) this.box(s, 'wood', TINT.timber, alongX ? 0 : e * Wd, top - 0.12, alongX ? e * Wd : 0, alongX ? L : 0.04, 0.17, alongX ? 0.04 : L);
+        const rot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(alongX ? 0 : 1, 0, alongX ? 1 : 0), Math.PI / 2);
+        for (const a of [-0.55, 0.55]) for (const e of [-1, 1]) {
+          const w = new THREE.CylinderGeometry(0.45, 0.45, 0.08, 12, 1);
+          const lx = alongX ? a * L : e * (Wd + 0.06), lz = alongX ? e * (Wd + 0.06) : a * L;
+          this.place(w, s, lx, top - 0.65, lz, rot);
+          this.add(w, 'wood', TINT.timber, true, s.pos.x, s.pos.z);
+        }
+        // varais
+        this.box(s, 'wood', TINT.timber, alongX ? L + 0.8 : 0, top - 0.6, alongX ? 0 : L + 0.8, alongX ? 0.8 : 0.04, 0.03, alongX ? 0.04 : 0.8,
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(alongX ? 0 : 1, 0, alongX ? 1 : 0), alongX ? -0.25 : 0.25));
+        return;
+      }
+      case 'house': {
+        // parede de taipa com enxaimel; casa queimada fica com fuligem
+        const sx = s.pos.x, sz = s.pos.z;
+        const isBurnt = burnt.some((b) => Math.hypot(b.pos.x - sx, b.pos.z - sz) < 8);
+        this.box(s, 'plaster', isBurnt ? TINT.burnt : W, 0, 0, 0, hx, hy, hz);
+        const alongX = hx >= hz, L = alongX ? hx : hz, T = alongX ? hz : hx;
+        const n = Math.max(1, Math.round(L / 0.8));
+        const timber = isBurnt ? TINT.charred : TINT.timber;
+        for (const side of [-1, 1]) {
+          const off = side * (T + 0.03);
+          for (let i = 0; i <= n; i++) {
+            const a = -L + (i / n) * 2 * L;
+            this.box(s, 'wood', timber, alongX ? a : off, 0.3, alongX ? off : a, 0.07, hy - 0.3, 0.07, undefined, false);
+          }
+          for (const y of [top - 0.08, 0.3 + (top - 0.3) * 0.15]) this.box(s, 'wood', timber, alongX ? 0 : off, y, alongX ? off : 0, alongX ? L : 0.07, 0.08, alongX ? 0.07 : L, undefined, false);
+        }
+        return;
+      }
+      case 'roof': {
+        // duas águas com a cumeeira no eixo longo da casa; tábuas escuras e caibros por baixo
+        const alongX = hx >= hz, L = alongX ? hx : hz, Wd = alongX ? hz : hx;
+        const pitch = 0.62, rise = Math.tan(pitch) * Wd;
+        const axis = new THREE.Vector3(alongX ? 1 : 0, 0, alongX ? 0 : 1);
+        for (const e of [-1, 1]) {
+          const q = new THREE.Quaternion().setFromAxisAngle(axis, alongX ? e * pitch : -e * pitch);
+          const off = Wd * 0.5;
+          this.box(s, 'wood', TINT.roof, alongX ? 0 : e * off, rise * 0.5 + 0.08, alongX ? e * off : 0, alongX ? L : Wd / Math.cos(pitch) * 0.5 + 0.12, 0.07, alongX ? Wd / Math.cos(pitch) * 0.5 + 0.12 : L, q);
+        }
+        this.box(s, 'wood', TINT.timber, 0, rise + 0.12, 0, alongX ? L + 0.1 : 0.1, 0.1, alongX ? 0.1 : L + 0.1);
+        // empenas (triângulo de taipa nas pontas)
+        for (const e of [-1, 1]) {
+          const tri = new THREE.BufferGeometry();
+          const a = Wd - 0.3, P = (lx: number, ly: number) => (alongX ? [e * (L - 0.35), ly, lx] : [lx, ly, e * (L - 0.35)]);
+          tri.setAttribute('position', new THREE.Float32BufferAttribute([...P(-a, 0), ...P(a, 0), ...P(0, rise - 0.05), ...P(a, 0), ...P(-a, 0), ...P(0, rise - 0.05)], 3));
+          tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2 * a, 0, a, rise, 0, 0, 2 * a, 0, a, rise], 2));
+          tri.computeVertexNormals();
+          this.place(tri, s, 0, 0, 0);
+          this.add(tri, 'plaster', 0xffffff, true, s.pos.x, s.pos.z);
+        }
+        return;
+      }
+      case 'charred': {
+        // telhado que ardeu: caibros pretos, metade caída para dentro, cumeeira partida
+        const alongX = hx >= hz, L = alongX ? hx : hz, Wd = alongX ? hz : hx;
+        const n = Math.max(3, Math.round(L / 0.9));
+        for (let i = 0; i <= n; i++) {
+          const a = -L + 0.3 + (i / n) * (2 * L - 0.6);
+          const fallen = (i * 7) % 3 === 0;
+          for (const e of [-1, 1]) {
+            if (fallen && e > 0) continue;
+            const ang = fallen ? 1.1 : 0.62;
+            const axis = new THREE.Vector3(alongX ? 1 : 0, 0, alongX ? 0 : 1);
+            const q = new THREE.Quaternion().setFromAxisAngle(axis, (alongX ? e : -e) * ang);
+            const len = Wd / Math.cos(0.62) * 0.5;
+            const off = Wd * 0.5, y = Math.tan(0.62) * Wd * 0.5 - (fallen ? 0.9 : 0);
+            this.box(s, 'wood', TINT.charred, alongX ? a : e * off, y, alongX ? e * off : a, alongX ? 0.07 : len, 0.07, alongX ? len : 0.07, q);
+          }
+        }
+        this.box(s, 'wood', TINT.charred, alongX ? -L * 0.45 : 0, Math.tan(0.62) * Wd, alongX ? 0 : -L * 0.45, alongX ? L * 0.55 : 0.09, 0.09, alongX ? 0.09 : L * 0.55);
+        // viga caída atravessada no chão da casa
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15, 0.6, 0.3));
+        this.box(s, 'wood', TINT.charred, 0.3, -hy - 2.2, 0.2, 0.1, 0.1, L * 0.8, q);
+        return;
+      }
+      case 'gallows': {
+        this.box(s, 'wood', TINT.timber, 0, 0, 0, hx, hy, hz);
+        if (hx > 1) {
+          // corda com laço no meio da trave
+          const rope = new THREE.CylinderGeometry(0.018, 0.018, 1.1, 5);
+          this.place(rope, s, 0.3, -0.6, 0);
+          this.add(rope, 'wood', TINT.rope, true, s.pos.x, s.pos.z);
+          const loop = new THREE.TorusGeometry(0.13, 0.02, 5, 10);
+          this.place(loop, s, 0.3, -1.25, 0);
+          this.add(loop, 'wood', TINT.rope, true, s.pos.x, s.pos.z);
+        }
+        return;
+      }
+      case 'belfry': {
+        this.box(s, 'stone', W, 0, 0, 0, hx, hy, hz);
+        const spire = new THREE.ConeGeometry(Math.max(hx, hz) * 1.45, 5.5, 4, 1);
+        this.place(spire, s, 0, top + 2.75, 0, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 4));
+        this.add(spire, 'wood', TINT.charred, true, s.pos.x, s.pos.z);
+        return;
+      }
+      default:
+        this.box(s, s.mat, W, 0, 0, 0, hx, hy, hz);
+    }
+  }
+
+  /** Junta as geometrias de cada balde (material × tom × célula de 128 m) numa malha só. */
+  private flush() {
+    for (const b of this.buckets.values()) {
+      const merged = mergeGeometries(b.geos, false);
+      for (const g of b.geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, surfaceMaterial(b.mat, { scale: b.scale, tint: b.tint === 0xffffff ? undefined : b.tint }));
+      mesh.castShadow = b.shadow;
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      const bs = merged.boundingSphere!;
+      this.cells.push({ mesh, center: bs.center.clone(), radius: bs.radius });
     }
-    this.decorate(world);
+    this.buckets.clear();
+  }
+
+  /** Corte por distância de desenho (preset). */
+  update(cam: THREE.Vector3) {
+    for (const c of this.cells) c.mesh.visible = cam.distanceTo(c.center) - c.radius < this.drawDistance;
   }
 
   /** Detalhe só visual a partir das tags: ameias, janelas acesas, estandartes, porta, suportes de tocha. */
@@ -40,8 +227,12 @@ export class WorldView {
       v.set(lx, s.half.y + 0.32, lz).applyQuaternion(q).add(new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z));
       merlons.push(new THREE.Matrix4().compose(v.clone(), q.clone(), new THREE.Vector3(sx, 0.64, sz)));
     };
-    for (const s of world.statics) {
-      if (s.tag !== 'wall' && s.tag !== 'tower' && s.tag !== 'keep') continue;
+    // centro da fortificação: o parapeito fica do lado de fora
+    const forts = world.statics.filter((s) => s.tag === 'wall' || s.tag === 'tower' || s.tag === 'keep');
+    const cen = new THREE.Vector3();
+    for (const s of forts) cen.add(new THREE.Vector3(s.pos.x, 0, s.pos.z));
+    if (forts.length) cen.divideScalar(forts.length);
+    for (const s of forts) {
       const { x: hx, z: hz } = s.half;
       const edge = (along: 'x' | 'z', off: number, len: number) => {
         const n = Math.max(1, Math.floor(len / 1.1));
@@ -52,8 +243,8 @@ export class WorldView {
       };
       if (s.tag === 'tower') { edge('x', hz - 0.21, hx); edge('x', -hz + 0.21, hx); edge('z', hx - 0.21, hz - 0.42); edge('z', -hx + 0.21, hz - 0.42); }
       // parapeito do lado de fora (longe do centro do mapa)
-      else if (hx >= hz) edge('x', s.pos.z >= 0 ? hz - 0.21 : -hz + 0.21, hx);
-      else edge('z', s.pos.x >= 0 ? hx - 0.21 : -hx + 0.21, hz);
+      else if (hx >= hz) edge('x', s.pos.z >= cen.z ? hz - 0.21 : -hz + 0.21, hx);
+      else edge('z', s.pos.x >= cen.x ? hx - 0.21 : -hx + 0.21, hz);
     }
     if (merlons.length) {
       const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), surfaceMaterial('stone', { scale: 2 }), merlons.length);
@@ -66,7 +257,7 @@ export class WorldView {
     const frame = surfaceMaterial('wood', { scale: 1, tint: 0x3a2a20 });
     const iron = surfaceMaterial('metal', { scale: 1, tint: 0x222222 });
     for (const l of world.lights) {
-      const toC = Math.atan2(-l.pos.x, -l.pos.z);
+      const toC = l.facing ?? Math.atan2(-l.pos.x, -l.pos.z);
       if (l.kind === 'window') {
         const g = new THREE.Group();
         const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.3), glow);
@@ -75,8 +266,9 @@ export class WorldView {
         const sill = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.25), surfaceMaterial('stone', { scale: 2 }));
         bar.position.z = bar2.position.z = 0.02; sill.position.set(0, -0.72, 0.05);
         g.add(pane, bar, bar2, sill);
-        g.position.set(l.pos.x, l.pos.y, l.pos.z - 0.08 * Math.sign(l.pos.z));
-        g.rotation.y = Math.abs(l.pos.z) > Math.abs(l.pos.x) ? (l.pos.z > 0 ? Math.PI : 0) : (l.pos.x > 0 ? -Math.PI / 2 : Math.PI / 2);
+        const f = l.facing ?? (Math.abs(l.pos.z) > Math.abs(l.pos.x) ? (l.pos.z > 0 ? Math.PI : 0) : (l.pos.x > 0 ? -Math.PI / 2 : Math.PI / 2));
+        g.position.set(l.pos.x + Math.sin(f) * 0.08, l.pos.y, l.pos.z + Math.cos(f) * 0.08);
+        g.rotation.y = f;
         this.group.add(g);
       } else if (l.kind === 'torch') {
         // tocha inclinada para fora, presa por um suporte de ferro na parede
@@ -98,8 +290,10 @@ export class WorldView {
     // estandartes e porta na fachada da menagem
     const keep = world.statics.find((s) => s.tag === 'keep');
     if (keep) {
-      const front = keep.pos.z - keep.half.z * Math.sign(keep.pos.z) - 0.03 * Math.sign(keep.pos.z);
-      const face = keep.pos.z > 0 ? Math.PI : 0;
+      const inward = cen.z < keep.pos.z ? -1 : 1;
+      const front = keep.pos.z + (keep.half.z + 0.03) * inward;
+      const face = inward < 0 ? Math.PI : 0;
+      const kx = keep.pos.x, gy = this.ground(kx, front);
       const cloth = new THREE.MeshStandardNodeMaterial({ color: 0x7a1212, roughness: 0.92, side: THREE.DoubleSide });
       const pale = new THREE.MeshStandardNodeMaterial({ color: 0xb0a488, roughness: 0.9, side: THREE.DoubleSide });
       for (const x of [-2.3, 2.3, -8.6, 8.6]) {
@@ -116,14 +310,14 @@ export class WorldView {
         rod.rotation.z = Math.PI / 2; rod.position.y = 2.35;
         ban.castShadow = true;
         g.add(ban, stripe, cross, rod);
-        g.position.set(x, 7.2, front + 0.08 * -Math.sign(keep.pos.z));
+        g.position.set(kx + x, gy + 7.2, front + 0.08 * inward);
         g.rotation.set(-0.025, face, 0);
         this.group.add(g);
       }
       const door = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.6, 0.2), surfaceMaterial('wood', { scale: 1, tint: 0x4a3a2e }));
-      door.position.set(0, 1.8, front - 0.05 * Math.sign(keep.pos.z));
+      door.position.set(kx, gy + 1.8, front + 0.05 * inward);
       const arch = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 0.35), surfaceMaterial('stone', { scale: 2 }));
-      arch.position.set(0, 3.8, front - 0.1 * Math.sign(keep.pos.z));
+      arch.position.set(kx, gy + 3.8, front + 0.1 * inward);
       door.receiveShadow = arch.castShadow = true;
       this.group.add(door, arch);
     }

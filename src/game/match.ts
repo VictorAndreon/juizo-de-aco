@@ -3,14 +3,16 @@
 import { Sim } from '../sim/sim.ts';
 import { neutralInput, type InputFrame } from '../sim/input.ts';
 import { courtyardWorld, sandboxWorld } from '../sim/world/arenas.ts';
+import { valleyWorld } from '../sim/world/valley.ts';
 import { LOADOUTS } from '../sim/data.ts';
 import { DuelBot, type Difficulty } from '../sim/ai/duelist.ts';
 import { dummyInput, type DummyMode } from '../sim/ai/dummy.ts';
 import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
 import type { WorldDef } from '../sim/world/types.ts';
+import { heightAt } from '../sim/world/terrain.ts';
 
-export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup';
+export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore';
 
 export interface MatchCfg {
   mode: MatchMode;
@@ -25,7 +27,7 @@ export interface MatchCfg {
   near?: boolean;
   testProps?: number;
   /** mapa (o padrão vem do modo): bench no pátio mede a cena do duelo */
-  map?: 'courtyard' | 'sandbox';
+  map?: 'courtyard' | 'sandbox' | 'valley';
   /** nome do adversário (a revanche mantém o mesmo) */
   foeName?: string;
 }
@@ -65,13 +67,14 @@ export class Match {
     this.sim = sim;
   }
 
-  static worldFor(mode: MatchMode, map?: MatchCfg['map']): WorldDef {
-    if (map) return map === 'courtyard' ? courtyardWorld() : sandboxWorld();
+  static worldFor(mode: MatchMode, map?: MatchCfg['map'], seed = 1): WorldDef {
+    if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : sandboxWorld();
+    if (mode === 'explore') return valleyWorld(seed);
     return mode === 'duel' || mode === 'menu' ? courtyardWorld() : sandboxWorld();
   }
 
   static async create(cfg: MatchCfg): Promise<Match> {
-    const world = Match.worldFor(cfg.mode, cfg.map);
+    const world = Match.worldFor(cfg.mode, cfg.map, cfg.seed);
     const testProps = cfg.testProps ?? (cfg.mode === 'bench' ? 30 : cfg.mode === 'sandbox' && !cfg.near ? 8 : 0);
     const sim = await Sim.create({ seed: cfg.seed, mode: cfg.mode === 'duel' || cfg.mode === 'menu' ? 'duel' : 'sandbox', world, testProps });
     const m = new Match(cfg, sim);
@@ -81,7 +84,7 @@ export class Match {
 
   private spawn() {
     const { cfg, sim } = this;
-    const sp = sim.world.spawns;
+    const sp = sim.world.duelSpawns ?? sim.world.spawns;
     const lo = (n: string) => (n in LOADOUTS ? n : 'duelist');
     const botName = cfg.foeName ?? BOT_NAMES[(cfg.seed * 7 + 3) % BOT_NAMES.length];
     if (cfg.mode === 'lineup') {
@@ -90,8 +93,18 @@ export class Match {
       this.player = sim.knights[0];
     } else if (cfg.mode === 'bench') {
       const names = Object.keys(LOADOUTS);
-      for (let i = 0; i < 16; i++) sim.addKnight({ x: (i % 4) * 3 - 4.5, y: 0, z: Math.floor(i / 4) * 3 - 4.5 }, (i * 0.7) % 6.28, names[i % names.length], `K${i}`);
+      // no vale, os 16 ficam na praça da vila (o caminho da câmera passa por ali)
+      const c = sim.world.name === 'valley' ? { x: 200, z: -40 } : { x: 0, z: 0 };
+      const t = sim.world.terrain;
+      for (let i = 0; i < 16; i++) {
+        const x = c.x + (i % 4) * 3 - 4.5, z = c.z + Math.floor(i / 4) * 3 - 4.5;
+        sim.addKnight({ x, y: t ? heightAt(t, x, z) + 0.1 : 0, z }, (i * 0.7) % 6.28, names[i % names.length], `K${i}`);
+      }
       this.player = sim.knights[0];
+    } else if (cfg.mode === 'explore') {
+      // vale vazio para olhar: um cavaleiro parado no pátio do castelo como escala
+      const s0 = sp[0];
+      this.player = sim.addKnight(s0.pos, s0.yaw, lo(cfg.loadout), 'Você');
     } else if (cfg.mode === 'menu') {
       // dois bots duelando ao fundo do menu
       const a = sim.addKnight(sp[0].pos, sp[0].yaw, lo(cfg.loadout), BOT_NAMES[cfg.seed % BOT_NAMES.length]);
@@ -100,8 +113,10 @@ export class Match {
       this.bots[b.id] = new DuelBot(b, 'campeao', cfg.seed * 2 + 2);
     } else {
       const near = !!cfg.near;
-      this.player = sim.addKnight(near ? { x: 0, y: 0, z: -0.8 } : sp[0].pos, near ? 0 : sp[0].yaw, lo(cfg.loadout), 'Você');
-      const foe = sim.addKnight(near ? { x: 0, y: 0, z: 0.85 } : sp[1].pos, near ? Math.PI : sp[1].yaw, lo(cfg.foe), cfg.mode === 'duel' ? botName : 'Boneco');
+      const oy = near ? (sp[0].pos.y + sp[1].pos.y) / 2 : 0;
+      const nc = near ? { x: (sp[0].pos.x + sp[1].pos.x) / 2, z: (sp[0].pos.z + sp[1].pos.z) / 2 } : { x: 0, z: 0 };
+      this.player = sim.addKnight(near ? { x: nc.x, y: oy, z: nc.z - 0.8 } : sp[0].pos, near ? 0 : sp[0].yaw, lo(cfg.loadout), 'Você');
+      const foe = sim.addKnight(near ? { x: nc.x, y: oy, z: nc.z + 0.85 } : sp[1].pos, near ? Math.PI : sp[1].yaw, lo(cfg.foe), cfg.mode === 'duel' ? botName : 'Boneco');
       if (cfg.mode === 'duel' || cfg.ai === 'bot') this.bots[foe.id] = new DuelBot(foe, cfg.difficulty, cfg.seed * 2 + 2);
       if (cfg.foe2) sim.addKnight({ x: 2.2, y: 0, z: 1.2 }, -2.2, lo(cfg.foe2), 'Boneco 2');
     }

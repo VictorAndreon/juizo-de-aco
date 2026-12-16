@@ -10,7 +10,7 @@ git checkout claude/clever-davinci-nlvxls
 npm install
 npm run dev
 ```
-Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?scene=sandbox`, `?preset=baixo`, `?stats`.
+Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
 
 ## Controles
 | Tecla | Ação |

@@ -4,10 +4,10 @@ import { Biquad, OnePole, addMode, addNoiseBurst, fadeEdges, normalize, rng, sof
 
 export type SfxKind =
   | 'clash' | 'parry' | 'scrape' | 'dent' | 'flesh' | 'stab' | 'bone' | 'mail' | 'chop'
-  | 'whoosh' | 'whooshHeavy' | 'stepMud' | 'stepStone' | 'stepWood' | 'fall' | 'kick' | 'roll' | 'clank' | 'drop'
+  | 'whoosh' | 'whooshHeavy' | 'stepMud' | 'stepStone' | 'stepWood' | 'stepWater' | 'fall' | 'kick' | 'roll' | 'clank' | 'drop'
   | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell';
 export const SFX_KINDS: SfxKind[] = ['clash', 'parry', 'scrape', 'dent', 'flesh', 'stab', 'bone', 'mail', 'chop', 'whoosh', 'whooshHeavy',
-  'stepMud', 'stepStone', 'stepWood', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell'];
+  'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell'];
 /** Sons em laço (ambiente). */
 export const LOOPS: SfxKind[] = ['fire', 'rain', 'wind'];
 
@@ -183,9 +183,14 @@ export function synthSfx(kind: SfxKind, seed: number): Float32Array {
       }
       break;
     }
-    case 'stepMud': case 'stepStone': case 'stepWood': {
+    case 'stepMud': case 'stepStone': case 'stepWood': case 'stepWater': {
       o = buf(0.35);
-      if (kind === 'stepMud') { thump(o, sr, 0, 75, 0.6, 0.07); wet(o, sr, 0, 0.12, 0.5, R, 450); }
+      if (kind === 'stepWater') {
+        // pé entrando na água rasa: baque abafado, respingo agudo e gotas caindo
+        thump(o, sr, 0, 60, 0.4, 0.06); wet(o, sr, 0, 0.18, 0.7, R, 1600);
+        addNoiseBurst(o, sr, Math.floor(0.01 * sr), 0.14, 5200, 0.8, 0.35, R, 0.002);
+        for (let k = 0; k < 5; k++) addMode(o, sr, Math.floor(r2(R, 0.05, 0.25) * sr), r2(R, 900, 2200), 0.06, 0.02);
+      } else if (kind === 'stepMud') { thump(o, sr, 0, 75, 0.6, 0.07); wet(o, sr, 0, 0.12, 0.5, R, 450); }
       else if (kind === 'stepStone') { thump(o, sr, 0, 110, 0.6, 0.04); addNoiseBurst(o, sr, 0, 0.03, 3000, 1, 0.5, R, 0.0005); cracks(o, sr, 0, 3, 0.03, 4000, 0.15, R); }
       else { thump(o, sr, 0, 95, 0.6, 0.06); addMode(o, sr, 0, r2(R, 190, 230), 0.25, 0.06); addMode(o, sr, 0, r2(R, 430, 480), 0.15, 0.04); }
       // armadura tilintando no passo

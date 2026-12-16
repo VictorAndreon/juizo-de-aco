@@ -22,6 +22,7 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | Botão direito | guarda (vai sozinha para a linha do golpe); apertar logo antes do golpe chegar = aparar (em cima da hora = perfeito) |
 | Botão esquerdo / R depois de aparar | resposta: contra-golpe rápido e mais forte enquanto o outro está aberto |
 | Q | chute (quebra a guarda) |
+| C | agarrar (vence a guarda). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar |
 | F | empunhadura: normal → meia-espada → mordschlag |
 | E | executar quem está no chão ou atordoado |
 | B | enfaixar (estanca o sangue) |

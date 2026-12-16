@@ -241,3 +241,19 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Bots.** O bot aperta perto do contato estimado (0,065 + 0,12 × erro s antes): o Carrasco busca o perfeito, o
   Escudeiro aperta cedo ou tarde. 100 duelos (Cavaleiro): média 37 s (era 34), vitórias 50 × 49; aparos por duelo
   0,7 no Escudeiro e 3,2 no Carrasco.
+
+## Agarrão (depois da F6; em andamento)
+- **C estende a mão esquerda** (0,28 s, 10 de vigor). Pega quem estiver a até 1,3 m à frente, em pé e livre; errou,
+  fica 0,45 s de braço estendido. **Agarrar vence a guarda; golpe que encosta no armado vence o agarrão** (mesmo
+  resvalando na placa). Quem chega primeiro ganha: a estocada que entra no passo 17 corta um agarrão do passo 3–15.
+- **Segurando, escolhe em até 1,5 s:** esquerdo derruba (cai e fica executável), direito desarma (a espada voa; saca
+  a adaga), R pomo no rosto (dano contundente na cabeça + atordoamento de 0,5 s: E na hora executa), Q empurra
+  (sempre quase dá certo: distância e cambaleio; no BR, para dentro do fogo). Sem escolha, solta sozinho.
+- **Chance por técnica** (mostrada no HUD): base (derrubar 0,5, desarmar 0,55, pomo 0,55, empurrar 1) + diferença de
+  vigor × 0,004 + diferença de peso × 0,25 + 0,15 se o outro está sem equilíbrio + 0,2 se ele estava golpeando ou se
+  recuperando quando foi pego − 0,12 por aperto de luta. Limites 0,12–0,96 (empurrar ≥ 0,9). Falhou: o outro escapa e
+  quem segurava cambaleia.
+- **Preso: apertar qualquer botão luta** (4 de vigor cada). 4 apertos soltam (±1 pela diferença de vigor, +1 se quem
+  segura é bem mais pesado); cansado não luta. Dano > 2 de um terceiro solta os dois.
+- **Equilíbrio.** Com pomo a 0,85 e 0,6 s de atordoamento, 38% das mortes eram execução logo depois de um agarrão: forte
+  demais. Valores acima deixam 26% (13% sem agarrão), duelos de 30,5 s e vitórias 50 × 49.

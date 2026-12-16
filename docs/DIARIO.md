@@ -170,3 +170,27 @@
 - Testes novos em `tests/combate.test.ts`: estocada bloqueada em todas as alturas; parry normal e perfeito (corte e
   estocada); resposta sai 10 passos depois do aparo e entra com o atacante ainda aberto. 47 testes verdes.
 - Prints novos: `aviso-*` (anel na janela do parry contra uma estocada alta), `aparo-*` (o instante de um perfeito).
+
+## Agarrão (em andamento)
+- `src/sim/combat/grapple.ts` (novo): `grabTarget` (mão esquerda: 1,3 m, cone de ~56°, em pé, livre), `grappleChance`
+  (base da técnica + vigor, peso, equilíbrio, aberto ao ser pego, − luta), `breakAt` (apertos que soltam),
+  `resolveHoldMove` (derrubar = `Knight.thrown`, desarmar = `dropWeapon`, pomo = golpe contundente na cabeça via
+  `computeStrike`/`applyStrike` + atordoamento, empurrar = empurrão + cambaleio). Evento `grapple` com `ok`.
+- `combat.ts`: atos `grab` (armado 0,28 s; erro = 0,45 s aberto), `hold` (espera a escolha até 1,5 s; técnica em
+  `strike`, desfecho em `GRAP.at` do movimento), `held` (preso: só luta). `holdId`, `grapMove`, `struggle`,
+  `grabOpened`, `grabL/grabAmt` (mão esquerda). `seize`, `freeFromHold`, `lostHold`, `releaseHold`, `holdPartner`.
+  Finta, chute e combo não roubam os botões do agarrão; E executa logo depois da técnica.
+- `knight.ts`: agarrados se encaram a 0,72 m (quem segura arrasta devagar), `canAct` falso agarrado, `thrown()` com
+  impulso no ragdoll (ou guardado até o LOD criar o ragdoll), campo `team` (-1; para a batalha em times).
+- `animator.ts`: `grabL/grabAmt` (IK da mão esquerda da empunhadura até o colarinho do outro).
+- `hits.ts`: golpe que encosta no armado do agarrão o corta; dano > 2 solta quem segura/está preso; a lâmina de um
+  agarrado encostada no outro não conta.
+- IA (`duelist.ts`): técnica `agarrar` (contra guarda fechada ou inimigo aberto, peso ajuda), escolhe a técnica pela
+  chance × valor, luta para se soltar (ritmo pela dificuldade), recua ao ver o agarrão vindo, executa depois do pomo.
+- HUD: painel com as técnicas e a chance (segurando) ou barra de luta (preso), anel tracejado do agarrão vindo,
+  avisos ("Derrubou!", "Pomo no rosto!", "Se soltou!"…), contagem no fim do duelo. Som, tremor e câmera lenta.
+- `npm run duelos` mostra agarrões por duelo e o resultado de cada técnica.
+- Duelos (100, Cavaleiro): 30,5 s em média (31,9 sem agarrão), 50 × 49, NaN 0, 0,84 agarrões por duelo (60%
+  pegam), execuções 26% das mortes (13% sem agarrão). Escudeiro 28,9 s; Carrasco 35,2 s (recua mais: 63% pegam).
+- Testes: `tests/agarrar.test.ts` (5, verdes). **Pendente:** `tests/ia.test.ts` "o carrasco faz parry de cortes
+  repetidos" falha (1 aparo, esperado > 2): ver `docs/PROXIMA-SESSAO.md`. Sem prints nem conferência no browser ainda.

@@ -46,7 +46,9 @@ import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newT
 import { TourneyBanner } from './ui/tourneyui.ts';
 import { TeamHud, TEAM_NAMES } from './ui/teamhud.ts';
 import { NetClient } from './net/client.ts';
-import { rayPick, zoneOf, ZONE_LABEL, type AimBody } from './ui/freecam.ts';
+import { rayPick, zoneOf, ZONE_LABEL, softPick, heightOnBody, type AimBody } from './ui/freecam.ts';
+import { lockPick, lockSwitch } from './ui/target.ts';
+import { wrapAngle } from './sim/math.ts';
 import { NET_PORT, type NetMode } from './net/proto.ts';
 
 declare global {
@@ -609,10 +611,21 @@ async function boot() {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
         else {
-          let best = -1, bd = 14;
-          for (const k of m.sim.knights) if (k !== p && !k.dead && !p.isAlly(k)) { const d = k.distanceTo(p); if (d < bd) { bd = d; best = k.id; } }
-          m.lockTarget = best;
+          // quem está no centro da tela primeiro; sem ninguém, a câmera volta para as costas do cavaleiro
+          const foes = lockCands(m.sim, p);
+          const i = lockPick(p.pos.x, p.pos.z, input.yaw, foes);
+          m.lockTarget = i >= 0 ? foes[i].id : -1;
+          if (i < 0) recenterT = 0.3;
         }
+      }
+      if (input.lockSwitch) {
+        if (m.lockTarget >= 0) {
+          const foes = lockCands(m.sim, p);
+          const cur = foes.findIndex((k) => k.id === m.lockTarget);
+          const i = lockSwitch(p.pos.x, p.pos.z, input.yaw, foes, cur, input.lockSwitch);
+          if (i >= 0) m.lockTarget = foes[i].id;
+        }
+        input.lockSwitch = 0;
       }
       if (m.lockTarget >= 0 && m.sim.knights[m.lockTarget].dead) m.lockTarget = -1;
       input.targetLocked = m.lockTarget >= 0;
@@ -637,6 +650,13 @@ async function boot() {
     });
   };
 
+  /** Inimigos vivos a até 14 m (candidatos a trava), com x/z para a escolha pelo centro da tela. */
+  const lockCands = (sim: { knights: Knight[] }, p: Knight) => {
+    const out: { id: number; x: number; z: number }[] = [];
+    for (const k of sim.knights) if (k !== p && !k.dead && !p.isAlly(k) && k.distanceTo(p) < 14) out.push({ id: k.id, x: k.pos.x, z: k.pos.z });
+    return out;
+  };
+  let recenterT = 0, runFov = 0, softId = -1;
   const slow = (sec: number, scale: number) => { if (online()) return; if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
   const camV = new THREE.Vector3();
   /** Reação aos eventos: tremor, câmera lenta curta, execução em câmera de cinema, raios, sangue, sons. */
@@ -659,15 +679,20 @@ async function boot() {
       }
       if (watch < -1) continue;
       if (e.type === 'hit' && (e.attacker === pid || e.victim === pid)) {
-        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.5) + (e.riposte && !e.deflected ? 0.3 : 0));
+        // tremor e pausa do impacto crescem com o dano (golpe fraco quase não para, o forte "pesa")
+        const dmg = e.deflected ? 0 : Math.max(0, e.damage);
+        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.32 + Math.min(0.45, dmg / 30)) + (e.riposte && !e.deflected ? 0.3 : 0));
         if (e.riposte && !e.deflected && e.damage > 4) { slow(0.2, 0.14); if (e.attacker === pid) punch = Math.max(punch, 0.8); }
-        else if (e.heavy) slow(0.13, 0.12); else slow(0.05, 0.3);
+        else if (e.heavy) slow(0.13, 0.12);
+        else if (e.deflected) slow(0.05, 0.3);
+        else slow(0.045 + Math.min(0.06, dmg * 0.003), Math.max(0.17, 0.3 - dmg * 0.005));
+        if (e.attacker === pid && input.freeCam) hud.hitMark(e.deflected ? 'def' : e.heavy || dmg >= 18 ? 'big' : 'hit');
       } else if (e.type === 'parry' && (e.knight === pid || e.victim === pid)) {
         // aparo: câmera lenta, zoom curto e clarão; o perfeito segura mais
         tp.shake = Math.min(1.2, tp.shake + (e.perfect ? 0.55 : 0.35));
         slow(e.perfect ? 0.3 : 0.16, e.perfect ? 0.1 : 0.2);
         if (e.knight === pid) { punch = Math.max(punch, e.perfect ? 1 : 0.55); glow = Math.max(glow, e.perfect ? 1 : 0.5); }
-        else redFlash = Math.min(1, redFlash + 0.15);
+        else { redFlash = Math.min(1, redFlash + 0.15); if (input.freeCam) hud.hitMark('def'); }
       } else if (e.type === 'clash' && (e.a === pid || e.b === pid) && !e.parry) {
         tp.shake = Math.min(1.2, tp.shake + 0.3);
         slow(0.05, 0.35);
@@ -706,7 +731,7 @@ async function boot() {
     gfx.fx.redFlash = Math.min(1, redFlash + low * 0.25);
     punch = Math.max(0, punch - dt * 3.2);
     glow = Math.max(0, glow - dt * 2.6);
-    const fov = baseFov * (1 - 0.075 * Math.sin(Math.min(1, punch) * Math.PI * 0.5));
+    const fov = baseFov * (1 - 0.075 * Math.sin(Math.min(1, punch) * Math.PI * 0.5)) * (1 + 0.07 * runFov);
     if (Math.abs(gfx.camera.fov - fov) > 1e-3) { gfx.camera.fov = fov; gfx.camera.updateProjectionMatrix(); }
     gfx.fx.dofFocus = cine.active ? cine.focus : 0;
     const b = ring > 0.02 ? `blur(${(ring * 3.2).toFixed(1)}px)` : '';
@@ -783,6 +808,8 @@ async function boot() {
   let tv: ReturnType<typeof threatView> = null;
   let xhair: { label: string; on: boolean; reach: boolean } | null = null;
   const aimBodies: AimBody[] = [];
+  const aimIds: number[] = [];
+  let si = -1;
   const aimDir = new THREE.Vector3();
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
@@ -893,7 +920,22 @@ async function boot() {
       if (pel) focus.set(pel.x, downed ? pel.y + 0.5 : camK.pos.y + 1.45, pel.z);
       let lp: THREE.Vector3 | null = null;
       if (m.lockTarget >= 0) { const c = views.kv.bonePos(m.lockTarget, B.Chest); if (c) lp = lockPos.copy(c); }
+      if (recenterT > 0 && !lp) {
+        // Tab sem inimigo: a câmera volta para as costas do cavaleiro
+        recenterT -= dt;
+        const kk = 1 - Math.exp(-dt * 14);
+        input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
+        input.pitch += (0.05 - input.pitch) * kk;
+      }
       if (!lp) { tp.yaw = input.yaw; tp.pitch = input.pitch * 0.8 + 0.1; }
+      // câmera livre: inimigo perto (sem trava) afasta e centraliza a câmera para enquadrar a luta; correndo, centraliza e abre o FOV
+      const fr = m.inputs[camK.id];
+      const running = input.freeCam && camK === p && !!fr && !!(fr.buttons & BTN.SPRINT) && Math.hypot(fr.moveX, fr.moveZ) > 0.3 && camK.state === 'stand' && camK.stamina > 1;
+      let near = false;
+      if (input.freeCam && !lp && !downed) for (const o of sim.knights) if (o !== camK && !o.dead && !camK.isAlly(o) && o.state !== 'dead' && o.distanceTo(camK) < 6) { near = true; break; }
+      tp.combat = near ? 1 : 0;
+      tp.sprint = running ? 1 : 0;
+      runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
       tp.update(focus, lp, dt, downed);
       if (lp) { input.yaw = tp.yaw; input.pitch = (tp.pitch - 0.1) / 0.8; }
     }
@@ -903,12 +945,14 @@ async function boot() {
     const freeAimOn = input.freeCam && m.lockTarget < 0 && !!p && !p.dead && !cine.active && !useOrbit() && camK === p;
     xhair = null;
     input.aim = null;
+    if (!freeAimOn) softId = -1;
     if (freeAimOn) {
-      aimBodies.length = 0;
+      aimBodies.length = 0; aimIds.length = 0;
       for (const o of sim.knights) {
         if (o === p || o.dead || p!.isAlly(o) || (o.state !== 'stand' && o.state !== 'roll') || o.distanceTo(p!) > 9) continue;
         const pe = o.body.pos[B.Pelvis], he = o.body.pos[B.Head];
         aimBodies.push({ x: pe.x, z: pe.z, pelvisY: pe.y, headY: he.y });
+        aimIds.push(o.id);
       }
       gfx.camera.getWorldDirection(aimDir);
       const c = gfx.camera.position;
@@ -918,7 +962,17 @@ async function boot() {
         input.aim = { yaw: Math.atan2(hit.x - p!.pos.x, hit.z - p!.pos.z), pitch: z.pitch, zone: z.zone };
         const reach = Math.hypot(hit.x - p!.pos.x, hit.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
         xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
+        softId = -1;
+      } else if ((si = softPick(p!.pos.x, p!.pos.z, input.yaw, aimBodies, aimIds.indexOf(softId))) >= 0) {
+        // mira magnética: errou por pouco, o golpe vai para o inimigo mais alinhado; a altura ainda segue a câmera
+        const b = aimBodies[si];
+        const z = zoneOf(Math.max(-0.25, Math.min(1.2, heightOnBody(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, b))));
+        input.aim = { yaw: Math.atan2(b.x - p!.pos.x, b.z - p!.pos.z), pitch: z.pitch, zone: z.zone };
+        const reach = Math.hypot(b.x - p!.pos.x, b.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
+        xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
+        softId = aimIds[si];
       } else {
+        softId = -1;
         const pt = input.pitch;
         xhair = { label: pt > 0.55 ? 'corte vertical' : pt > 0.18 ? 'corte alto' : pt < -0.22 ? 'corte baixo' : 'corte no meio', on: false, reach: false };
       }
@@ -942,6 +996,13 @@ async function boot() {
       const hudOk = !!p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible;
       hud.aim(hudOk && !xhair ? m.inputs[p!.id].pitch : null);
       hud.crosshair(hudOk ? xhair : null);
+      let sx: number | null = null, sy = 0;
+      if (hudOk && softId >= 0) {
+        const c = views.kv.bonePos(softId, B.Chest);
+        if (c) { proj.copy(c).project(gfx.camera); if (proj.z < 1) { sx = (proj.x * 0.5 + 0.5) * window.innerWidth; sy = (-proj.y * 0.5 + 0.5) * window.innerHeight; } }
+      }
+      hud.softAt(sx, sy);
+      hud.xhStamina(hudOk && xhair ? p!.stamina / 100 : null);
       tv = threatView(p);
       hud.threat(tv, menu.settings.warn);
       const dirOn = input.picking() && !!p && !p.dead && p.state === 'stand' && !cine.active && !hud.endVisible && !brhud.resultVisible;

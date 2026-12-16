@@ -97,7 +97,7 @@ export class FreeControl {
     const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
     const wx = sy * mz - cy * mx, wz = cy * mz + sy * mx;
     const mag = Math.min(1, Math.hypot(wx, wz));
-    if (mag > 0.05) { f.yaw = Math.atan2(wx, wz); f.moveZ = mag; f.moveX = 0; }
+    if (mag > 0.05) { f.yaw = Math.atan2(wx, wz); f.moveZ = mag; f.moveX = 0; f.buttons |= BTN.JOG; }
     else { f.yaw = me.yaw; f.moveX = 0; f.moveZ = 0; }
   }
 }
@@ -150,4 +150,35 @@ export function rayPick(ox: number, oy: number, oz: number, dx: number, dy: numb
     best = { x: px, y, z: pz, u, i };
   }
   return best;
+}
+
+/**
+ * Alvo suave (magnetismo): sem ninguém exatamente na mira, o golpe vai para o inimigo mais alinhado com a câmera num
+ * cone à frente, perto o bastante. Pontuação: ângulo pesa mais que distância; o alvo atual só troca se outro for
+ * claramente melhor (margem), para não ficar pulando.
+ */
+export const SOFT = { cone: 0.7, range: 4.6, angleW: 1, distW: 0.45, margin: 0.18 };
+
+export function softPick(px: number, pz: number, camYaw: number, bodies: AimBody[], current: number): number {
+  const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+  let best = -1, bs = Infinity, cur = Infinity;
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i];
+    const dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz);
+    if (d > SOFT.range || d < 1e-3) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / d)));
+    if (ang > SOFT.cone) continue;
+    const s = (ang / SOFT.cone) * SOFT.angleW + (d / SOFT.range) * SOFT.distW;
+    if (i === current) cur = s;
+    if (s < bs) { bs = s; best = i; }
+  }
+  if (current >= 0 && cur < Infinity && cur <= bs + SOFT.margin) return current;
+  return best;
+}
+
+/** Altura relativa (u: 0 pelve, 1 cabeça) onde o raio passa na distância horizontal do corpo. */
+export function heightOnBody(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, b: AimBody): number {
+  const hh = Math.max(1e-6, dx * dx + dz * dz);
+  const t = Math.max(0, ((b.x - ox) * dx + (b.z - oz) * dz) / hh);
+  return (oy + dy * t - b.pelvisY) / Math.max(0.3, b.headY - b.pelvisY);
 }

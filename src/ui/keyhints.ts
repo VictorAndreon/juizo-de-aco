@@ -63,10 +63,13 @@ export function keyRows(c: HintCtx): Row[] {
     if (c.foe!.combat.guard && fd < 2.6) add('Q', 'chute quebra a guarda');
     if (fd < 1.8) add('C', 'agarrar');
     if (!c.locked) add('Tab', c.freeCam ? 'travar (modo duelo)' : 'travar no alvo');
+    else if (!c.guardDir) add('Mouse', 'puxão ← → troca de alvo');
   } else {
     if (c.loot) add('E', c.loot.label, c.loot.useful);
     if (me.bleed > 0.05 && me.eq.bandages > 0) add('B', 'enfaixar', me.bleed > 1);
     if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
+    else if (c.locked && !c.guardDir) add('Mouse', 'puxão ← → troca de alvo');
+    else if (c.freeCam) add('Tab', 'câmera atrás de você');
     add('Shift', 'correr');
     add('Espaço', 'rolar');
     if (armed) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');

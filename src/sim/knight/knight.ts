@@ -530,8 +530,9 @@ export class Knight {
       const targetYaw = Math.atan2(at.x - k.pos.x, at.z - k.pos.z);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -6 * DT, 6 * DT));
     } else if (k.state === 'stand' && !k.dead) {
-      const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight;
-      desired = (sprint ? run : walk) * mag * k.speedMul;
+      const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight, jogV = 2.85 - 0.55 * k.weight;
+      const jog = !sprint && !!(input.buttons & BTN.JOG) && !k.combat.busy && !k.combat.guard;
+      desired = (sprint ? run : jog ? jogV : walk) * mag * k.speedMul;
       if (k.stun > 0) desired *= 0.35;
       const limp = Math.max(k.anim.limpR, k.anim.limpL);
       desired *= 1 - limp * 0.45;

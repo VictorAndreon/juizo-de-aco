@@ -404,3 +404,21 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   lado do centro (que continua no modo travado e na clássica).
 - **Sensibilidade:** na câmera livre a base é 0,0015 rad por pixel (era 0,0022, ~30% menos), multiplicada pelo
   controle (30% a 250%), que agora mostra o valor e também está na pausa.
+
+## Jogabilidade com base em referências (câmera livre)
+- Pesquisa: câmera em 3ª pessoa (Unreal, "Six ingredients for a dynamic third person camera"; Game Developer sobre
+  problemas de câmera, Batman centraliza na luta e na corrida), lock-on (critpoints; texto do Elden Ring na UX
+  Collective; seleção direcional do Ravenwhisp), buffer e cancelamento (Game Developer sobre God of War; texto de
+  input buffering), hit-stop e reação de golpe (Avowed na PC Gamer; Game Developer sobre animação de impacto), mira
+  assistida (Witchfire) e HUD na visão periférica (Game Developer).
+- Trote: andando solto na câmera livre o cavaleiro trota (bit `BTN.JOG`, 2,85 m/s com gambeson, 2,3 com placa) sem
+  gastar fôlego; guardando ou golpeando volta ao passo. Andar a 1,75 m/s com a câmera solta parecia lerdo.
+- Mira magnética: errou a mira por pouco, o golpe vai para o inimigo mais alinhado num cone de 40° até 4,6 m
+  (ângulo pesa mais que distância; o atual fica a menos que outro seja claramente melhor). Marca discreta no alvo.
+- Trava: Tab escolhe quem está no centro da tela (não o mais perto); sem ninguém, a câmera volta para as costas.
+  Travado sem guarda direcional, um puxão lateral do mouse troca para o vizinho daquele lado (pausa de 0,28 s).
+- Câmera de luta: inimigo a menos de 6 m sem trava afasta a câmera 0,45 m e a puxa para o centro; correndo, a câmera
+  centraliza e o FOV abre 7%.
+- Na mira: arco de fôlego (some cheio, pulsa vermelho abaixo de 22%) e marcador de acerto (branco, vermelho no forte,
+  cinza quando desviou ou foi aparado). Pausa de impacto e tremor crescem com o dano.
+- Não entrou: cancelamento por esquiva (já existia: rolar corta qualquer golpe), buffer (já existia, 0,35 s).

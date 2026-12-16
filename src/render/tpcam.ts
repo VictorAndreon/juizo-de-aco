@@ -8,6 +8,11 @@ export class ThirdPersonCam {
   pitch = 0.12;
   dist = 2.5;
   shoulder = 0.48;
+  /** 0/1 pedidos pelo jogo (câmera livre): luta perto afasta e centraliza; correr centraliza. Suavizados aqui. */
+  combat = 0;
+  sprint = 0;
+  private combatK = 0;
+  private sprintK = 0;
   height = 0.22;
   readonly pivot = new THREE.Vector3(0, 1.5, 0);
   private readonly pos = new THREE.Vector3();
@@ -55,8 +60,12 @@ export class ThirdPersonCam {
       _dir.set(lockPos.x, lockPos.y + 0.1, lockPos.z);
       if (!this.lookPrimed) { this.look.copy(_dir); this.lookPrimed = true; } else this.look.lerp(_dir, 1 - Math.exp(-dt * 10));
     } else if (L < 0.01) this.lookPrimed = false;
-    const shoulder = downed ? 0 : this.shoulder + (1.2 - this.shoulder) * L;
-    const dist = downed ? this.dist + 0.4 : this.dist + (Math.min(this.dist, 1.75) - this.dist) * L;
+    this.combatK += (this.combat - this.combatK) * (1 - Math.exp(-dt * 2.5));
+    this.sprintK += (this.sprint - this.sprintK) * (1 - Math.exp(-dt * 3));
+    const C = this.combatK, S = this.sprintK;
+    const baseSh = this.shoulder * (1 - 0.55 * C) * (1 - 0.6 * S), baseD = this.dist + 0.45 * C + 0.2 * S;
+    const shoulder = downed ? 0 : baseSh + (1.2 - baseSh) * L;
+    const dist = downed ? baseD + 0.4 : baseD + (Math.min(baseD, 1.75) - baseD) * L;
     _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L, 0));
     const start = _want.clone();
     _want.addScaledVector(_f, -dist);

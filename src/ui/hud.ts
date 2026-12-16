@@ -123,7 +123,8 @@ export class Hud {
       <div class="lock hidden"></div>
       <div class="stance hidden"><i class="s-left"></i><i class="s-top"></i><i class="s-right"></i></div>
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
-      <div class="xhair hidden"><i class="xh-ring"></i><i class="xh-dot"></i><span class="xh-label"></span></div>
+      <div class="xhair hidden"><svg class="xh-st hidden" viewBox="-20 -20 40 40"><circle r="17" class="xh-st-bg"/><circle r="17" class="xh-st-fill"/></svg><i class="xh-ring"></i><i class="xh-dot"></i><i class="xh-hit"></i><span class="xh-label"></span></div>
+      <div class="softmark hidden"></div>
       <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
       <div class="parry-flash"></div>
       <div class="ringen hidden"><b class="rg-title"></b><div class="rg-opts"></div><div class="rg-bar"><i></i></div></div>
@@ -141,7 +142,7 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label', 'xh-st', 'xh-st-fill', 'xh-hit', 'softmark']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
     this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
@@ -218,6 +219,35 @@ export class Hud {
     el.classList.toggle('on', x.on);
     el.classList.toggle('reach', x.reach);
     this.els['xh-label'].textContent = x.label;
+  }
+
+  /** Marca discreta no inimigo que a mira magnética escolheu (o golpe vai nele). */
+  softAt(x: number | null, y = 0) {
+    const l = this.els.softmark;
+    if (x === null) { if (!l.classList.contains('hidden')) l.classList.add('hidden'); return; }
+    l.classList.remove('hidden');
+    l.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+  }
+
+  private lastSt = -1;
+  /** Fôlego como arco em volta da mira (some cheio; pulsa vermelho quando baixo): sem tirar o olho do centro. */
+  xhStamina(v: number | null) {
+    const q = v === null || v > 0.985 ? -1 : Math.round(v * 100);
+    if (q === this.lastSt) return;
+    this.lastSt = q;
+    this.els['xh-st'].classList.toggle('hidden', q < 0);
+    if (q < 0) return;
+    const len = 2 * Math.PI * 17;
+    this.els['xh-st-fill'].style.strokeDasharray = `${(len * q / 100).toFixed(1)} ${len.toFixed(1)}`;
+    this.els['xh-st'].classList.toggle('low', q < 22);
+  }
+
+  /** Marcador de acerto na mira: branco no acerto, maior no forte, cinza quando a armadura/arma desviou. */
+  hitMark(kind: 'hit' | 'big' | 'def') {
+    const el = this.els['xh-hit'];
+    el.className = 'xh-hit';
+    void el.offsetWidth; // reinicia a animação
+    el.classList.add(kind);
   }
 
   private lastStance = '';

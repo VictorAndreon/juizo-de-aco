@@ -110,3 +110,55 @@ describe('mira do centro da tela', () => {
     expect(wz).toBeCloseTo(1);
   });
 });
+
+describe('trote e alvos (pesquisa de jogabilidade)', () => {
+  it('andando solto na câmera livre o cavaleiro trota: mais rápido que andar e sem gastar fôlego', async () => {
+    const run = async (free: boolean) => {
+      const { sim, a, iv } = await setup();
+      const fc = new FreeControl();
+      const z0 = a.pos.z;
+      for (let i = 0; i < 120; i++) {
+        if (free) step(sim, fc, a, iv, 0, 0, 1, 0);
+        else sim.step([{ ...neutralInput(0), moveZ: 1 }, iv]);
+      }
+      const d = a.pos.z - z0, st = a.stamina;
+      sim.dispose();
+      return { d, st };
+    };
+    const walk = await run(false), jog = await run(true);
+    expect(jog.d).toBeGreaterThan(walk.d * 1.3);
+    expect(jog.st).toBeGreaterThanOrEqual(99);
+  });
+
+  it('trote não vale guardando: com a guarda erguida volta ao passo', async () => {
+    const { sim, a, iv } = await setup();
+    const fc = new FreeControl();
+    const z0 = a.pos.z;
+    for (let i = 0; i < 120; i++) step(sim, fc, a, iv, 0, 0, 1, BTN.GUARD);
+    const guarded = a.pos.z - z0;
+    sim.dispose();
+    expect(guarded).toBeLessThan(2.4);
+  });
+
+  it('mira magnética: pega o inimigo mais alinhado com a câmera no cone e segura o atual com margem', async () => {
+    const { softPick } = await import('../src/ui/freecam.ts');
+    const b = (x: number, z: number) => ({ x, z, pelvisY: 1, headY: 1.7 });
+    // câmera olhando para +Z; um à frente levemente à esquerda, outro de lado
+    const bodies = [b(0.5, 3), b(3, 1), b(0, 9)];
+    expect(softPick(0, 0, 0, bodies, -1)).toBe(0);
+    expect(softPick(0, 0, Math.PI, bodies, -1)).toBe(-1); // atrás: nada
+    // dois quase iguais: fica com o atual
+    const two = [b(0.3, 3), b(-0.35, 3)];
+    expect(softPick(0, 0, 0, two, 1)).toBe(1);
+  });
+
+  it('trava pelo centro da tela, não pelo mais perto; puxão troca para o vizinho do lado certo', async () => {
+    const { lockPick, lockSwitch } = await import('../src/ui/target.ts');
+    // câmera olha +Z; o mais perto está de lado, o do centro está mais longe
+    const foes = [{ x: 2, z: 0.5 }, { x: 0, z: 6 }, { x: -3, z: 6 }];
+    expect(lockPick(0, 0, 0, foes)).toBe(1);
+    // direita da câmera olhando +Z é -X: o de x=-3 está à direita na tela
+    expect(lockSwitch(0, 0, 0, foes, 1, 1)).toBe(2);
+    expect(lockSwitch(0, 0, 0, foes, 1, -1)).toBe(0);
+  });
+});

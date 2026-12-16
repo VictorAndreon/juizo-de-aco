@@ -12,6 +12,8 @@ export const BTN = {
   SWAP: 1 << 9, // troca de arma (roda / 1-2-3)
   DROP: 1 << 10, // larga a arma atual
   GRAB: 1 << 11, // C: agarrar (luta de armadura: derrubar, desarmar, pomo no rosto, empurrar)
+  // bits 12-13: postura da guarda direcional (STANCE_SHIFT)
+  JOG: 1 << 14, // câmera livre: andando solto, trota (mais rápido que andar, sem gastar fôlego)
 } as const;
 
 /** Guarda direcional (opção do jogador): a postura vai em 2 bits dos botões. 0 = guarda automática. */

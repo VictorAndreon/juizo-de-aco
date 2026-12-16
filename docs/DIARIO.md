@@ -310,3 +310,8 @@
   sensibilidade ~30% menor por padrão na câmera livre e controle com valor nas Opções e na pausa. Testes da mira em
   `livre.test.ts` (raio acha cabeça e peito, limiares batem com os da sim, W segue a câmera enquanto o corpo vira para
   a mira). 86 testes. Não vi no browser.
+
+## Jogabilidade da câmera livre (pesquisa)
+- Trote sem fôlego andando solto, mira magnética com marca no alvo, trava pelo centro da tela e troca por puxão do
+  mouse, Tab sem inimigo recentra a câmera, câmera de luta e de corrida, fôlego e marcador de acerto na mira, pausa
+  de impacto pelo dano. `src/ui/target.ts` (escolha de alvo, comum às duas versões). 90 testes. Não vi no browser.

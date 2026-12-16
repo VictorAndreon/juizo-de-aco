@@ -22,7 +22,7 @@ export function loadSettings(): Settings {
 function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* modo privado */ } }
 
 const CONTROLS: [string, string][] = [
-  ['W A S D', 'andar'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
+  ['W A S D', 'andar (solto, trota sem gastar fôlego; guardando ou lutando, passo)'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar). Apertado durante um golpe fica guardado e sai no encaixe do combo'],
   ['Shift + esquerdo / R', 'investida: correndo, o golpe sai com passo longo e mais força (gasta mais fôlego)'],
   ['Espaço e logo esquerdo / R', 'golpe saindo do rolamento: mais rápido que o normal'],
@@ -33,7 +33,7 @@ const CONTROLS: [string, string][] = [
   ['Botão esquerdo / R depois do aparo', 'contra-golpe: sai rápido e mais forte enquanto o outro está aberto'],
   ['Q', 'chute (quebra a guarda)'],
   ['C', 'agarrar (vence a guarda; golpe no armado vence o agarrão). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
-  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo (modo duelo: anda de lado encarando o outro)'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
+  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo do centro da tela (modo duelo); sem ninguém, põe a câmera atrás de você'], ['Puxão do mouse ← →', 'travado: troca para o alvo vizinho'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
 
 export class Menu {

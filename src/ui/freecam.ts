@@ -41,7 +41,7 @@ export class FreeControl {
    */
   apply(f: InputFrame, me: FreeKnight | null, aim: FreeAim | null = null) {
     // com mira: o golpe vai para o ponto do centro da tela (corpo vira para ele, altura pela zona)
-    if (aim) f.pitch = aim.pitch;
+    if (aim?.zone) f.pitch = aim.pitch;
     const camYaw = f.yaw;
     const cam = aim ? aim.yaw : camYaw;
     const raw = f.buttons;
@@ -98,7 +98,7 @@ export class FreeControl {
 
     if (this.follow) {
       // estilo PUBG: o corpo encara a câmera; W/A/S/D andam para frente, de lado e de costas; trota indo para frente/lado
-      f.yaw = camYaw;
+      f.yaw = aim?.face ?? camYaw;
       if (Math.hypot(mx, mz) > 0.05 && mz > -0.3) f.buttons |= BTN.JOG;
       return;
     }
@@ -112,7 +112,7 @@ export class FreeControl {
 }
 
 /** Mira da câmera livre: para onde o corpo vira e a inclinação que escolhe a altura do golpe. */
-export interface FreeAim { yaw: number; pitch: number; zone: AimZone | null }
+export interface FreeAim { yaw: number; pitch: number; zone: AimZone | null; /** para onde o corpo olha andando (o ponto da mira, não o eixo da câmera deslocada) */ face?: number }
 export type AimZone = 'acima' | 'cabeca' | 'pescoco' | 'peito' | 'quadril' | 'pernas';
 
 /**

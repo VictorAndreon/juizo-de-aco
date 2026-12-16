@@ -429,3 +429,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - Alt segurado olha em volta sem virar o corpo (o andar segue o corpo); ao soltar, a câmera volta em 0,3 s.
 - O jeito anterior (vira para onde anda) ficou como opção "Solta" em Opções → Câmera; o valor salvo "livre" passa a
   ser o estilo PUBG.
+
+## Câmera sobre o ombro (câmera livre)
+- O cavaleiro tapava o adversário com a mira reta: a "câmera de luta" centralizava (ombro ×0,45) e o ombro era 0,32 m.
+  Agora o ombro é 0,66 m e não centraliza mais na luta (só afasta 0,4 m); correndo centraliza só metade. V troca o ombro.
+- Com a câmera deslocada, o eixo dela não passa pelo cavaleiro: o corpo vira para o ponto do centro da tela a ~8 m
+  (convergência, como nos jogos de tiro em 3ª pessoa), e o golpe sem alvo sai para lá; com alvo, para o ponto acertado.

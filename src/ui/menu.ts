@@ -22,7 +22,7 @@ export function loadSettings(): Settings {
 function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* modo privado */ } }
 
 const CONTROLS: [string, string][] = [
-  ['W A S D', 'andar: o corpo segue a mira, A/D de lado e S de costas (trota sem gastar fôlego; guardando, passo)'], ['Alt (segurar)', 'olhar em volta sem virar o corpo'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
+  ['W A S D', 'andar: o corpo segue a mira, A/D de lado e S de costas (trota sem gastar fôlego; guardando, passo)'], ['Alt (segurar)', 'olhar em volta sem virar o corpo'], ['V', 'trocar o ombro da câmera'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar). Apertado durante um golpe fica guardado e sai no encaixe do combo'],
   ['Shift + esquerdo / R', 'investida: correndo, o golpe sai com passo longo e mais força (gasta mais fôlego)'],
   ['Espaço e logo esquerdo / R', 'golpe saindo do rolamento: mais rápido que o normal'],

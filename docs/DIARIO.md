@@ -319,3 +319,4 @@
 ## Corpo segue a mira
 - Câmera livre no estilo PUBG: corpo encara a mira, anda de lado e de costas, Alt para olhar em volta; opção "Solta"
   guarda o modo anterior. 92 testes. Não vi no browser.
+- Câmera sobre o ombro direito (0,66 m), V troca o ombro, corpo mira o ponto do centro da tela. 93 testes. Não vi no browser.

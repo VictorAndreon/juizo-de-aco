@@ -12,6 +12,9 @@ export class ThirdPersonCam {
   combat = 0;
   sprint = 0;
   private combatK = 0;
+  /** ombro: 1 direito, -1 esquerdo (troca suave) */
+  side = 1;
+  private sideK = 1;
   private sprintK = 0;
   height = 0.22;
   readonly pivot = new THREE.Vector3(0, 1.5, 0);
@@ -63,8 +66,10 @@ export class ThirdPersonCam {
     this.combatK += (this.combat - this.combatK) * (1 - Math.exp(-dt * 2.5));
     this.sprintK += (this.sprint - this.sprintK) * (1 - Math.exp(-dt * 3));
     const C = this.combatK, S = this.sprintK;
-    const baseSh = this.shoulder * (1 - 0.55 * C) * (1 - 0.6 * S), baseD = this.dist + 0.45 * C + 0.2 * S;
-    const shoulder = downed ? 0 : baseSh + (1.2 - baseSh) * L;
+    this.sideK += (this.side - this.sideK) * (1 - Math.exp(-dt * 9));
+    // luta perto: só afasta (o deslocamento de ombro fica, senão o próprio corpo tapa o adversário); correndo: centraliza metade
+    const baseSh = this.shoulder * (1 - 0.5 * S) * this.sideK, baseD = this.dist + 0.4 * C + 0.2 * S;
+    const shoulder = downed ? 0 : baseSh + (1.2 * Math.sign(this.sideK || 1) - baseSh) * L;
     const dist = downed ? baseD + 0.4 : baseD + (Math.min(baseD, 1.75) - baseD) * L;
     _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L, 0));
     const start = _want.clone();

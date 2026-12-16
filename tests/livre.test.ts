@@ -190,3 +190,13 @@ describe('estilo PUBG (padrão): o corpo segue a câmera', () => {
     sim.dispose();
   });
 });
+
+describe('câmera sobre o ombro', () => {
+  it('o corpo olha o ponto da mira (convergência), sem mexer na inclinação quando não há alvo', () => {
+    const fc = new FreeControl();
+    const f: InputFrame = { ...neutralInput(0), pitch: 0.3 };
+    fc.apply(f, { yaw: 0, state: 'stand', busy: false }, { yaw: 0.08, pitch: 0.3, zone: null, face: 0.08 });
+    expect(f.yaw).toBeCloseTo(0.08);
+    expect(f.pitch).toBeCloseTo(0.3);
+  });
+});

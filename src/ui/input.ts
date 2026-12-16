@@ -42,6 +42,8 @@ export class PlayerInput {
   private flickX = 0;
   /** Alt segurado: olhar em volta sem virar o corpo (estilo PUBG). lookYaw/lookPitch: para onde o corpo seguia. */
   freeLook = false;
+  /** V troca o ombro da câmera (1 direito, -1 esquerdo) */
+  shoulderSide = 1;
   lookYaw = 0;
   lookPitch = 0;
   /** ao soltar o Alt, a câmera volta para lookYaw durante este tempo (s; o main consome) */
@@ -62,6 +64,7 @@ export class PlayerInput {
       if (e.code === 'Digit2') this.wheelSlot = 1;
       if (e.code === 'Digit3') this.wheelSlot = 2;
       if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'KeyV' && !e.repeat && this.freeCam) this.shoulderSide = -this.shoulderSide;
       if ((e.code === 'AltLeft' || e.code === 'AltRight') && this.freeCam) {
         e.preventDefault();
         if (!this.freeLook) { this.freeLook = true; this.lookYaw = this.yaw; this.lookPitch = this.pitch; }

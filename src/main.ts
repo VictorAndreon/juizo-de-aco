@@ -260,7 +260,7 @@ async function boot() {
     input.freeCam = s.camMode !== 'classica';
     input.free.follow = s.camMode !== 'solta';
     // câmera livre: um pouco mais longe e mais atrás do ombro, para ver em volta
-    tp.dist = input.freeCam ? 3.1 : 2.5; tp.shoulder = input.freeCam ? 0.32 : 0.48;
+    tp.dist = input.freeCam ? 3.1 : 2.5; tp.shoulder = input.freeCam ? 0.66 : 0.48;
     keyhints.enabled = s.keys !== 'off';
     audio?.setVolume(s.volume);
   };
@@ -943,6 +943,7 @@ async function boot() {
       let near = false;
       if (input.freeCam && !lp && !downed) for (const o of sim.knights) if (o !== camK && !o.dead && !camK.isAlly(o) && o.state !== 'dead' && o.distanceTo(camK) < 6) { near = true; break; }
       tp.combat = near ? 1 : 0;
+      tp.side = input.freeCam ? input.shoulderSide : 1;
       tp.sprint = running ? 1 : 0;
       runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
       tp.update(focus, lp, dt, downed);
@@ -966,9 +967,13 @@ async function boot() {
       gfx.camera.getWorldDirection(aimDir);
       const c = gfx.camera.position;
       const hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
+      // a câmera fica sobre o ombro: o corpo mira o ponto do centro da tela a ~8 m (convergência), não o eixo da câmera
+      const ct = 8 / Math.max(0.3, Math.hypot(aimDir.x, aimDir.z));
+      const face = Math.atan2(c.x + aimDir.x * ct - p!.pos.x, c.z + aimDir.z * ct - p!.pos.z);
       if (hit) {
         const z = zoneOf(hit.u);
-        input.aim = { yaw: Math.atan2(hit.x - p!.pos.x, hit.z - p!.pos.z), pitch: z.pitch, zone: z.zone };
+        const hy = Math.atan2(hit.x - p!.pos.x, hit.z - p!.pos.z);
+        input.aim = { yaw: hy, pitch: z.pitch, zone: z.zone, face: hy };
         const reach = Math.hypot(hit.x - p!.pos.x, hit.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
         xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
         softId = -1;
@@ -976,12 +981,13 @@ async function boot() {
         // mira magnética: errou por pouco, o golpe vai para o inimigo mais alinhado; a altura ainda segue a câmera
         const b = aimBodies[si];
         const z = zoneOf(Math.max(-0.25, Math.min(1.2, heightOnBody(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, b))));
-        input.aim = { yaw: Math.atan2(b.x - p!.pos.x, b.z - p!.pos.z), pitch: z.pitch, zone: z.zone };
+        input.aim = { yaw: Math.atan2(b.x - p!.pos.x, b.z - p!.pos.z), pitch: z.pitch, zone: z.zone, face };
         const reach = Math.hypot(b.x - p!.pos.x, b.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
         xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
         softId = aimIds[si];
       } else {
         softId = -1;
+        input.aim = { yaw: face, pitch: input.pitch, zone: null, face };
         const pt = input.pitch;
         xhair = { label: pt > 0.55 ? 'corte vertical' : pt > 0.18 ? 'corte alto' : pt < -0.22 ? 'corte baixo' : 'corte no meio', on: false, reach: false };
       }

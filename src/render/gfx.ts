@@ -75,9 +75,12 @@ export class Gfx {
     this.parent.appendChild(this.renderer.domElement);
     this.renderScale = this.preset.renderScale;
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => { this.needResize = true; });
     this.buildPipeline();
   }
+
+  /** Redimensionar limpa o canvas: só acontece logo antes de desenhar (senão pisca um quadro preto). */
+  private needResize = false;
 
   setPreset(name: PresetName) {
     this.preset = PRESETS[name];
@@ -98,7 +101,7 @@ export class Gfx {
     s = Math.max(this.preset.minRenderScale, Math.min(this.preset.renderScale, s));
     if (Math.abs(s - this.renderScale) < 0.02) return;
     this.renderScale = s;
-    this.resize();
+    this.needResize = true;
   }
 
   /** LUT 3D procedural: sombras frias e azuladas, altas luzes quentes, dessaturação geral, contraste em S. */
@@ -214,6 +217,7 @@ export class Gfx {
   }
 
   render() {
+    if (this.needResize) { this.needResize = false; this.resize(); }
     const f = this.fx, u = this.uFx;
     u.vignette.value = f.vignette; u.blur.value = f.blur; u.desat.value = f.desat; u.red.value = f.redFlash;
     u.splat.value = f.bloodSplat; u.flash.value = f.flash; u.exposure.value = f.exposure;

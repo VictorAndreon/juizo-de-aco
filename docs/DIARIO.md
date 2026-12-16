@@ -28,3 +28,21 @@
 - Prints: `shots/lineup-*.jpg` (as 5 cargas), `shots/sandbox-*.jpg`. Vídeo de conferência: `videos/f1demo` (local).
 - Bench nuvem: a cena `bench` agora tem 16 cavaleiros com ragdoll (antes só caixas) → nova linha de base, não regressão.
   Baixo 167 ms p50 em SwiftShader (CPU); 277 mil triângulos, 316 draw calls com sombra. A medir no PC do dono.
+
+## F2 Combate
+- `src/sim/combat/`: `damage.ts` (função pura de dano), `moves.ts` (7 cortes por chaves armado→impacto→fim, estocada,
+  guardas, mordschlag), `combat.ts` (máquina de estados por cavaleiro: armado/golpe/recuo, carga segurando o botão,
+  combo no recuo, finta, empunhaduras, chute, guarda pela ameaça, parry, hitstop), `hits.ts` (lâmina × corpo,
+  lâmina × lâmina, chute; aplica dano, sangramento, peças, amassados, atordoamento, cambaleio, desarme, decepar, morte).
+- Controles: botão esquerdo corta (altura pela inclinação da câmera, lado pelo A/D ou alternando; segurar carrega até
+  ×1,45), R estoca, botão direito guarda (no tempo = parry), Q chuta, F troca a empunhadura.
+- Arma solta no chão (desarme) é um corpo físico com a malha da espada. Mão decepada leva a espada junto.
+- Boneco de treino (`src/sim/ai/dummy.ts`): `ai=idle|guard|attack|duel` na URL. O bot de verdade vem na F4.
+- Testes: `tests/dano.test.ts` (12, tabela), `tests/combate.test.ts` (7: corte fere sem armadura e resvala na placa com
+  faísca; estocada a 1,6 m; chute empurra; guarda segurada bloqueia ≥ 6 de 8 cortes; parry ≥ 3 de 4; montante fere
+  perna sem armadura; determinismo com golpes).
+- Prints: `shots/impact-*.jpg` (choque de lâminas com faíscas), `shots/impact-gambeson-*.jpg` (corte no gibão, sangue).
+  Vídeo de conferência: `videos/f2side` (cortes, estocada, chute, mordschlag contra o boneco).
+- Corrigido: quadro preto a cada ~2 s com resolução dinâmica (aparecia também no vídeo da F1).
+- Para a F3/F4: gore de verdade (cotos, poças, decalques), execuções; IA de duelo; afinar distâncias de guarda
+  (a 1,6 m as lâminas de repouso se tocam).

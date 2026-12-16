@@ -1,8 +1,8 @@
 // Modelo procedural do cavaleiro: camada de pano (gibão, calças, botas), malha e placas por peça equipada.
 // Coordenadas no referencial local de cada osso em repouso (Y para cima, frente +Z, lado direito em -X).
 import * as THREE from 'three/webgpu';
-import { B } from '../../sim/skeleton.ts';
-import type { Equipment } from '../../sim/knight/equipment.ts';
+import { B, BONES } from '../../sim/skeleton.ts';
+import type { ArmorItem, Equipment } from '../../sim/knight/equipment.ts';
 import { ModelBuilder, box, cylinder, ellipsoid, lathe, type Blend, type Geo, type LatheOpts, type MatId } from './geo.ts';
 
 /** Cores heráldicas (pano) e secundárias (calças) por cavaleiro. */
@@ -52,7 +52,10 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   const plateChest = chest === 'cuirass' || chest === 'gothic';
   const gothic = chest === 'gothic';
 
+  // peça da seção atual: partes presas a uma região onde a peça quebrou não são desenhadas
+  let cur: ArmorItem | null = null;
   const add = (mat: MatId, bone: number, g: Geo | Geo[], color: number = 0xffffff, blend?: Blend) => {
+    if (cur && (cur.integrity[BONES[bone].region] ?? 1) <= 0) return;
     for (const x of Array.isArray(g) ? g : [g]) mb.add(mat, bone, x, color, blend);
   };
   const addSide = (mat: MatId, boneR: number, boneL: number, make: (s: number) => Geo | Geo[], color = 0xffffff, blend?: (s: number) => Blend | undefined) => {
@@ -89,14 +92,15 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   add('leather', B.Pelvis, lathe([[0.181, 0.035], [0.183, 0.07]], { sz: 0.75 }), 0x3a2a1c);
   add('brass', B.Pelvis, box(0.05, 0.04, 0.012, [0, 0.052, 0.137]), 0xffffff);
   // mãos (punho fechado em volta do cabo, que passa em Z por (0,-0.075,0))
-  if (!gaunt) addSide('skin', B.HandR, B.HandL, (s) => [
+  // mão nua sempre por baixo (aparece se a manopla quebrar)
+  addSide('skin', B.HandR, B.HandL, (s) => [
     box(0.062, 0.075, 0.088, [0, -0.078, 0.004]),
     ellipsoid(0.02, 0.03, 0.02, [s * 0.03, -0.055, 0.045]),
     cylinder(0.04, 0.042, 0.05, 8, [0, -0.02, 0]),
   ], look.skin);
 
   // ---------------- cabeça ----------------
-  const closed = helmet === 'armet' || helmet === 'bascinet';
+  const closed = (helmet === 'armet' || helmet === 'bascinet') && (eq.armor.helmet!.integrity.head ?? 0) > 0;
   if (!closed) {
     add('skin', B.Head, ellipsoid(0.092, 0.118, 0.102, [0, 0.105, 0.012], { ws: 16, hs: 12 }), look.skin);
     add('skin', B.Head, box(0.022, 0.045, 0.03, [0, 0.1, 0.112], [-12, 0, 0]), look.skin);
@@ -115,6 +119,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   }
 
   // ---------------- elmos ----------------
+  cur = eq.armor.helmet;
   if (helmet === 'coif') {
     const o = { sz: 1.06, offset: [0, 0, 0.006] as [number, number, number] };
     add('mail', B.Head, lathe([[0.108, -0.02], [0.118, 0.06], [0.122, 0.15], [0.104, 0.215], [0.062, 0.25], [0.0, 0.262]], { ...o, phi0: 0.85, phi1: Math.PI * 2 - 0.85 }), MAIL);
@@ -149,6 +154,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   }
 
   // ---------------- tronco ----------------
+  cur = eq.armor.chest;
   if (chest === 'hauberk') {
     add('mail', B.Pelvis, lathe([[0.184, -0.15], [0.186, -0.04], [0.178, 0.06], [0.173, 0.12]], { sz: 0.76 }), MAIL);
     add('mail', B.Abdomen, lathe([[0.173, -0.04], [0.168, 0.05], [0.173, 0.14], [0.188, 0.22]], { sz: 0.74 }), MAIL);
@@ -217,9 +223,11 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   }
 
   // ---------------- braços ----------------
+  cur = arms === 'mailsleeves' ? eq.armor.arms : eq.armor.chest;
   if (arms === 'mailsleeves' || chest === 'hauberk') {
     addSide('mail', B.ForearmR, B.ForearmL, () => lathe([[0.05, -0.24], [0.056, -0.15], [0.064, -0.04], [0.068, 0.03]], { segs: 12 }), MAIL);
   }
+  cur = eq.armor.arms;
   if (arms === 'mailsleeves' && chest !== 'hauberk') {
     addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.072, -0.3], [0.076, -0.15], [0.079, -0.03], [0.066, 0.05], [0.034, 0.078]], { segs: 14 }), MAIL);
   }
@@ -242,6 +250,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
       lathe([[0.056, -0.225], [0.06, -0.215], [0.064, -0.12], [0.068, -0.05], [0.066, -0.035]], { segs: 16 }),
     ], STEEL);
   }
+  cur = eq.armor.gauntlets;
   if (gaunt === 'gauntlets') {
     addSide('plate', B.HandR, B.HandL, (s) => [
       lathe([[0.05, -0.035], [0.056, -0.01], [0.07, 0.04], [0.074, 0.055]], { segs: 14 }),
@@ -259,6 +268,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   }
 
   // ---------------- pernas ----------------
+  cur = eq.armor.legs;
   if (legs === 'chausses') {
     addSide('mail', B.ThighR, B.ThighL, () => lathe([[0.08, -0.47], [0.092, -0.36], [0.106, -0.2], [0.11, -0.08], [0.106, 0.0]], { segs: 14 }), MAIL);
     addSide('mail', B.ShinR, B.ShinL, () => lathe([[0.058, -0.42], [0.062, -0.3], [0.074, -0.13], [0.07, -0.02], [0.074, 0.03]], { segs: 12 }), MAIL);
@@ -281,6 +291,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
       lathe([[0.062, -0.012], [0.066, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
     ], STEEL);
   }
+  cur = null;
   void has;
   return mb;
 }

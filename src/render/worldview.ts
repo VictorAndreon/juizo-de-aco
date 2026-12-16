@@ -3,10 +3,11 @@ import * as THREE from 'three/webgpu';
 import type { WorldDef } from '../sim/world/types.ts';
 import type { Sim } from '../sim/sim.ts';
 import { surfaceMaterial, worldBoxGeometry } from './materials.ts';
+import { buildSwordObject } from './knight/view.ts';
 
 export class WorldView {
   readonly group = new THREE.Group();
-  private propMeshes = new Map<number, THREE.Mesh>();
+  private propMeshes = new Map<number, THREE.Object3D>();
   constructor(scene: THREE.Scene) { scene.add(this.group); }
 
   build(world: WorldDef) {
@@ -26,8 +27,12 @@ export class WorldView {
     for (const p of sim.props) {
       let m = this.propMeshes.get(p.id);
       if (!m) {
-        m = new THREE.Mesh(worldBoxGeometry(p.half.x, p.half.y, p.half.z), surfaceMaterial('wood', { scale: 1 }));
-        m.castShadow = true; m.receiveShadow = true;
+        if (p.kind === 'weapon' && p.item) m = buildSwordObject(p.item);
+        else {
+          const box = new THREE.Mesh(worldBoxGeometry(p.half.x, p.half.y, p.half.z), surfaceMaterial('wood', { scale: 1 }));
+          box.castShadow = true; box.receiveShadow = true;
+          m = box;
+        }
         this.group.add(m);
         this.propMeshes.set(p.id, m);
       }

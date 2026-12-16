@@ -34,3 +34,38 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Cores heráldicas** por cavaleiro (tabardo na loriga, pano da brigantina, faixa na cintura da couraça) para ler quem é
   quem de longe no BR.
 - **Câmera:** ombro direito, 2,5 m, trava de alvo no Tab ou botão do meio; colide com o cenário (não com cavaleiros).
+
+## F2
+- **Dano pela velocidade real da lâmina.** 8 pontos no gume + guarda + pomo, varridos do passo anterior ao atual contra
+  as cápsulas de carne da vítima, infladas pela espessura da armadura (placa 3,5 cm, malha 2,2 cm, gibão 1,6 cm). A
+  velocidade é a do ponto relativa ao osso atingido; se a física já freou a lâmina no contato, vale a do passo anterior.
+  A espada é parte do corpo físico da mão: ela bate, resvala e trava de verdade (inclusive na lâmina do outro).
+- **Tabela de dano em `data/damage.json`** (testada em `tests/dano.test.ts`): E = (v/vRef)^expo, por tipo (corte,
+  estocada, contusão, chute), arma, afiação, carga, região e camada. Placa resvala corte (faísca, amassado, quase sem
+  dano); a morte em armadura vem pela fresta (visor, axila, virilha, dobra do cotovelo, atrás do joelho), pelo
+  mordschlag na cabeça (atordoa e zumbe) ou depois que a peça quebra (integridade por região; a peça some do corpo).
+- **Velocidades calibradas pelo real:** corte de espada longa ~15–20 m/s na ponta, montante ~13–15 (mais pesado),
+  estocada 5–8 m/s. Golpe dura ~0,36 s/velocidade da arma; armado 0,34 s (0,22 em combo).
+- **Gume:** no golpe intencional o pulso corrige o gume (alinhamento mínimo 0,85). A trajetória física desvia um pouco
+  do fantasma no pico e, sem isso, metade dos cortes saía de chapa. Acertos acidentais (lâmina parada, recuo) podem
+  pegar de chapa e viram pancada fraca.
+- **Guarda que lê a ameaça.** Segurando o botão direito, depois de 0,1 s de reação a guarda vai para a altura e o lado do
+  golpe que vem (alto vertical = lâmina atravessada acima da testa; diagonal alto = lâmina em pé no ombro ameaçado;
+  meio = lâmina em pé no quadril do lado; baixo = ponta para baixo e para fora). Guarda segurada bloqueia ~7 de 8 cortes
+  num teste com todas as alturas e lados; bloqueio custa vigor proporcional ao impulso e sem vigor a guarda quebra.
+- **Parry = apertar a guarda nos 0,25 s antes do impacto.** O atacante fica aberto 0,75 s e o defensor ganha 0,7 s de
+  contra-ataque 20 % mais rápido. Guarda atrasada (~0,17 s) do lado errado não chega a tempo — de propósito.
+- **Guarda de repouso fora da linha** (ponta para a frente e para baixo, à direita): sem segurar o botão direito o corpo
+  fica aberto. Com a ponta na linha central as estocadas eram desviadas sozinhas e ninguém acertava ninguém.
+- **Chute (Q) quebra a guarda** (0,7 s sem guarda, equilíbrio ×1,5) e empurra; é a resposta a quem só defende.
+- **Finta:** guarda durante o armado cancela o golpe (custa 5 de vigor).
+- **Empunhaduras (F):** normal → meia-espada (só armas de duas mãos; estocada precisa, ×1,3 em fresta) → mordschlag
+  (segura pela lâmina; a cruz e o pomo viram martelo ×1,35, atordoam através do elmo). A forma física da espada na mão
+  é trocada (invertida no mordschlag) e o render gira a malha igual.
+- **Hitstop:** o golpe do atacante congela 35–140 ms no impacto (na sim, por cavaleiro). Offline, impactos do jogador
+  fazem câmera lenta curtíssima (0,05 s a 30 %; pesados 0,13 s a 12 %; parry 0,12 s a 18 %) e tremor de câmera.
+- **Faíscas** como riscos aditivos em HDR (o bloom pega) + um clarão de luz pontual que vive ~90 ms. **Sangue** como
+  gotas instanciadas esticadas pela velocidade (1 draw call). Amassados afundam a malha da placa no ponto do golpe
+  (normal inclinada para o centro); arranhões clareiam o aço; sangue escurece e avermelha os vértices.
+- **Resolução dinâmica não pisca mais:** trocar a escala limpava o canvas depois do desenho (quadro preto a cada 2 s
+  quando o FPS caía). Agora o redimensionamento acontece logo antes do próximo desenho.

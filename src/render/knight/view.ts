@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, normalMap, texture, uv, vec3 } from 'three/tsl';
 import { BONES, BONE_COUNT, B, REST_POS } from '../../sim/skeleton.ts';
 import type { Knight } from '../../sim/knight/knight.ts';
+import type { WeaponItem } from '../../sim/knight/equipment.ts';
 import type { Sim } from '../../sim/sim.ts';
 import { WEAPONS } from '../../sim/data.ts';
 import { matSet, wetness } from '../materials.ts';
@@ -52,14 +53,45 @@ export function knightMaterials() { return (MATS ??= makeMaterials()); }
 
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 
+/** Malha da espada no referencial da mão (também usada para armas soltas no chão). */
+export function buildSwordObject(w: WeaponItem): THREE.Group {
+  const def = WEAPONS[w.type];
+  const { steel, grip } = buildSwordGeometry(def, w.type);
+  const mats = knightMaterials();
+  const g = new THREE.Group();
+  const toMesh = (parts: Geo[], mat: MatId, col: number) => {
+    const mb = new ModelBuilder();
+    for (const p of parts) mb.add(mat, B.Pelvis, p, col);
+    const geo = mb.geometries().get(mat)!;
+    // ModelBuilder soma REST_POS do osso; aqui queremos o referencial da mão
+    const rp = REST_POS[B.Pelvis];
+    geo.translate(-rp.x, -rp.y, -rp.z);
+    geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight');
+    const m = new THREE.Mesh(geo, mats[mat]);
+    m.castShadow = true;
+    g.add(m);
+  };
+  const tint = w.quality === 'rusty' ? 0x8a6a58 : w.quality === 'fine' ? 0xd8dce2 : 0xc0c4ca;
+  toMesh(steel, 'plate', tint);
+  toMesh(grip, 'leather', w.quality === 'fine' ? 0x5a2a1a : 0x6a5040);
+  return g;
+}
+
+interface MeshBase { mat: MatId; pos: Float32Array; nrm: Float32Array; col: Float32Array }
+
 class KnightVisual {
   readonly root = new THREE.Group();
   readonly bones: THREE.Bone[] = [];
   readonly skeleton: THREE.Skeleton;
   readonly meshes: THREE.SkinnedMesh[] = [];
+  private readonly bases: MeshBase[] = [];
   sword: THREE.Group | null = null;
+  /** espada dentro do grupo da mão (invertida no mordschlag) */
+  private swordInner: THREE.Group | null = null;
   swordKey = '';
   armorKey = '';
+  marksVer = -1;
+  grip = '';
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
 
   constructor(parent: THREE.Object3D) {
@@ -77,16 +109,72 @@ class KnightVisual {
   rebuild(k: Knight) {
     for (const m of this.meshes) { this.root.remove(m); m.geometry.dispose(); }
     this.meshes.length = 0;
+    this.bases.length = 0;
     const mats = knightMaterials();
     const mb: ModelBuilder = buildKnightModel(k.eq, lookFor(k.id));
     for (const [mat, geo] of mb.geometries()) {
       const mesh = new THREE.SkinnedMesh(geo, mats[mat]);
+      this.bases.push({
+        mat, pos: (geo.getAttribute('position').array as Float32Array).slice(),
+        nrm: (geo.getAttribute('normal').array as Float32Array).slice(), col: (geo.getAttribute('color').array as Float32Array).slice(),
+      });
       mesh.bind(this.skeleton, new THREE.Matrix4());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.boundingSphere = this.sphere;
       this.meshes.push(mesh);
       this.root.add(mesh);
+    }
+    this.marksVer = -1;
+  }
+
+  /** Amassados (placa afunda e a normal inclina para o centro), arranhões claros e sangue nas malhas. */
+  applyMarks(k: Knight) {
+    if (k.marksVersion === this.marksVer) return;
+    this.marksVer = k.marksVersion;
+    for (let mi = 0; mi < this.meshes.length; mi++) {
+      const geo = this.meshes[mi].geometry, base = this.bases[mi];
+      const P = geo.getAttribute('position') as THREE.BufferAttribute, N = geo.getAttribute('normal') as THREE.BufferAttribute;
+      const C = geo.getAttribute('color') as THREE.BufferAttribute, SI = geo.getAttribute('skinIndex') as THREE.BufferAttribute;
+      const pa = P.array as Float32Array, na = N.array as Float32Array, ca = C.array as Float32Array;
+      pa.set(base.pos); na.set(base.nrm); ca.set(base.col);
+      const metal = base.mat === 'plate' || base.mat === 'mail' || base.mat === 'brass';
+      const depthMul = base.mat === 'plate' ? 0.035 : base.mat === 'mail' ? 0.012 : 0.006;
+      const nv = pa.length / 3;
+      for (const m of k.marks) {
+        const rp = REST_POS[m.bone];
+        const cx = rp.x + m.p.x, cy = rp.y + m.p.y, cz = rp.z + m.p.z;
+        const R = 0.045 + m.dent * 0.03 + m.blood * 0.05;
+        const R2 = R * R;
+        const D = m.dent * depthMul;
+        for (let v = 0; v < nv; v++) {
+          if (SI.getX(v) !== m.bone) continue;
+          const i = v * 3;
+          const dx = base.pos[i] - cx, dy = base.pos[i + 1] - cy, dz = base.pos[i + 2] - cz;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > R2) continue;
+          const f = 1 - d2 / R2, f2 = f * f;
+          if (D > 0) {
+            // afunda ao longo da normal da marca; normal inclina para o centro (borda da cova)
+            pa[i] -= m.n.x * D * f2; pa[i + 1] -= m.n.y * D * f2; pa[i + 2] -= m.n.z * D * f2;
+            const g = (4 * D * f) / R2;
+            na[i] -= dx * g; na[i + 1] -= dy * g; na[i + 2] -= dz * g;
+            const l = Math.hypot(na[i], na[i + 1], na[i + 2]) || 1;
+            na[i] /= l; na[i + 1] /= l; na[i + 2] /= l;
+          }
+          // arranhão: aço vivo mais claro no centro
+          if (metal && m.cut > 0) {
+            const sc = 1 + m.cut * 0.6 * f2;
+            ca[i] *= sc; ca[i + 1] *= sc; ca[i + 2] *= sc;
+          }
+          // sangue: escurece e avermelha
+          if (m.blood > 0) {
+            const b = Math.min(1, m.blood * (0.4 + 0.8 * f));
+            ca[i] = ca[i] * (1 - b) + 0.22 * b; ca[i + 1] = ca[i + 1] * (1 - b) + 0.012 * b; ca[i + 2] = ca[i + 2] * (1 - b) + 0.01 * b;
+          }
+        }
+      }
+      P.needsUpdate = true; N.needsUpdate = true; C.needsUpdate = true;
     }
   }
 
@@ -96,29 +184,30 @@ class KnightVisual {
       this.sword.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
       this.sword = null;
     }
+    this.swordInner = null;
     const w = k.eq.weapon;
     if (!w) return;
     const def = WEAPONS[w.type];
-    const { steel, grip } = buildSwordGeometry(def, w.type);
-    const mats = knightMaterials();
-    const g = new THREE.Group();
-    const toMesh = (parts: Geo[], mat: MatId, col: number) => {
-      const mb = new ModelBuilder();
-      for (const p of parts) mb.add(mat, B.Pelvis, p, col);
-      const geo = mb.geometries().get(mat)!;
-      // ModelBuilder soma REST_POS do osso; aqui queremos o referencial da mão
-      const rp = REST_POS[B.Pelvis];
-      geo.translate(-rp.x, -rp.y, -rp.z);
-      geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight');
-      const m = new THREE.Mesh(geo, mats[mat]);
-      m.castShadow = true;
-      g.add(m);
-    };
-    const tint = w.quality === 'rusty' ? 0x8a6a58 : w.quality === 'fine' ? 0xd8dce2 : 0xc0c4ca;
-    toMesh(steel, 'plate', tint);
-    toMesh(grip, 'leather', w.quality === 'fine' ? 0x5a2a1a : 0x6a5040);
-    this.sword = g;
-    this.root.add(g);
+    const g = buildSwordObject(w);
+    const outer = new THREE.Group();
+    outer.add(g);
+    this.swordInner = g;
+    this.sword = outer;
+    this.root.add(outer);
+    this.grip = '';
+    this.bladeLength = def.bladeLength;
+  }
+
+  private bladeLength = 1;
+  /** Mordschlag: a espada gira 180° na mão (segura pela lâmina, a 0,2 m da ponta). Igual à forma física. */
+  setGrip(grip: string) {
+    if (grip === this.grip || !this.swordInner) return;
+    this.grip = grip;
+    const g = this.swordInner;
+    if (grip === 'mordschlag') {
+      g.rotation.set(0, Math.PI, 0);
+      g.position.set(0, 0, this.bladeLength - 0.13);
+    } else { g.rotation.set(0, 0, 0); g.position.set(0, 0, 0); }
   }
 
   sync(k: Knight, alpha: number) {
@@ -155,8 +244,11 @@ export class KnightsView {
       if (!v) { v = new KnightVisual(this.group); this.views.set(k.id, v); }
       const ak = armorKey(k);
       if (ak !== v.armorKey) { v.armorKey = ak; v.rebuild(k); }
-      const sk = k.eq.weapon ? `${k.eq.weapon.uid}` : '';
+      // mão decepada leva a espada junto: mantém a malha presa ao osso da mão
+      const sk = k.severed[B.HandR] ? v.swordKey : k.eq.weapon ? `${k.eq.weapon.uid}` : '';
       if (sk !== v.swordKey) { v.swordKey = sk; v.rebuildSword(k); }
+      if (!k.severed[B.HandR]) v.setGrip(k.combat.grip);
+      v.applyMarks(k);
       v.sync(k, alpha);
     }
   }
@@ -170,5 +262,5 @@ export class KnightsView {
 }
 
 function armorKey(k: Knight): string {
-  return Object.values(k.eq.armor).map((a) => (a ? `${a.uid}` : '-')).join(',') + '|' + MAT_IDS.length;
+  return Object.values(k.eq.armor).map((a) => (a ? `${a.uid}` : '-')).join(',') + '|' + MAT_IDS.length + '|' + k.gearVersion;
 }

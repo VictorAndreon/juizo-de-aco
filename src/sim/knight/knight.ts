@@ -186,7 +186,6 @@ export class Knight {
   onGripChange() {
     if (this.severed[B.HandR]) return;
     this.rag?.setSword(this.swordDef(), this.combat.grip === 'mordschlag');
-    this.gearVersion++;
   }
 
   destroyRagdoll() {

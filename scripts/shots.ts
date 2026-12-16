@@ -12,6 +12,8 @@ const presets = (args.find((a) => a.startsWith('--presets='))?.split('=')[1] ?? 
 export const SCENES: Record<string, string> = {
   sandbox: 'scene=sandbox&shot=sandbox',
   lineup: 'scene=sandbox&shot=lineup',
+  impact: 'scene=sandbox&shot=impact&foe=duelist',
+  'impact-gambeson': 'scene=sandbox&shot=impact&foe=gambeson&ai=idle&hp=0&after=7&oy=-1.3&od=2.4',
 };
 
 mkdirSync('shots', { recursive: true });

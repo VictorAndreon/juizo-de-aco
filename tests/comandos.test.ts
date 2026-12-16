@@ -117,3 +117,15 @@ describe('comandos simples', () => {
     d.sim.dispose();
   });
 });
+
+describe('painel: teclas em HTML', () => {
+  it('Esq e Dir viram o ícone do mouse; combinações viram teclas separadas', async () => {
+    const { keyHtml } = await import('../src/ui/keyhints.ts');
+    expect(keyHtml('Esq')).toContain('class="mouse"');
+    expect(keyHtml('Dir')).toContain('botão direito');
+    const h = keyHtml('Shift+Esq');
+    expect(h).toContain('<kbd>Shift</kbd>');
+    expect(h).toContain('botão esquerdo');
+    expect(keyHtml('Esq / R')).toContain('<kbd>R</kbd>');
+  });
+});

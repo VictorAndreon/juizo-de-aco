@@ -1,4 +1,5 @@
 # Publica o jogo (só a parte offline: menu, duelo, battle royale, treino) no GitHub Pages a cada push no branch principal.
+# A versão clássica fica na raiz; a de câmera livre (branch claude/versao-livre) em /livre/.
 name: Pages
 
 on:
@@ -24,11 +25,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # a versão de câmera livre (outro branch) vai junto, em /livre/
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: claude/versao-livre
+          path: livre-src
       - run: npm ci
       # sem os sons baixados: manifesto vazio (o jogo usa os sons sintetizados)
       - run: mkdir -p public/assets && (test -f public/assets/manifest.json || echo '{"sounds":[]}' > public/assets/manifest.json)
       # gera as texturas e compila com o caminho do site (https://<dono>.github.io/<repo>/)
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: versão livre em /livre/
+        run: |
+          if [ -f livre-src/package.json ]; then
+            cd livre-src && npm ci
+            mkdir -p public/assets && (test -f public/assets/manifest.json || echo '{"sounds":[]}' > public/assets/manifest.json)
+            npm run build -- --base=/${{ github.event.repository.name }}/livre/
+            cp -r dist ../dist/livre
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

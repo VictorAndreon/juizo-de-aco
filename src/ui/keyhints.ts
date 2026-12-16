@@ -100,8 +100,22 @@ export class KeyHints {
     if (key === this.key) return;
     this.key = key;
     this.root.classList.toggle('hidden', !rows.length);
-    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : ''}"><span>${esc(r.t)}</span><kbd>${esc(r.k)}</kbd></div>`).join('');
+    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : ''}"><span>${esc(r.t)}</span><b class="keys">${keyHtml(r.k)}</b></div>`).join('');
   }
+}
+
+/** Ícone de mouse com o botão aceso (esquerdo, direito ou só o corpo). */
+export function mouseIcon(btn: 'l' | 'r' | 'm'): string {
+  const on = (b: string) => (btn === b ? ' class="on"' : '');
+  return `<svg class="mouse" viewBox="0 0 20 28" aria-label="${btn === 'l' ? 'botão esquerdo' : btn === 'r' ? 'botão direito' : 'mouse'}">`
+    + `<path${on('l')} d="M9.3 1.2C4.8 1.6 2 4.6 2 9v2.2h7.3z"/><path${on('r')} d="M10.7 1.2c4.5.4 7.3 3.4 7.3 7.8v2.2h-7.3z"/>`
+    + `<path class="body" d="M2 12.6h16V19c0 4.6-3.6 7.8-8 7.8S2 23.6 2 19z"/></svg>`;
+}
+
+/** Tecla do painel em HTML: 'Esq' e 'Dir' viram o mouse; 'A / B' e 'A+B' viram teclas separadas. */
+export function keyHtml(k: string): string {
+  const one = (t: string) => (t === 'Esq' ? mouseIcon('l') : t === 'Dir' ? mouseIcon('r') : t === 'Mouse' ? mouseIcon('m') : `<kbd>${esc(t)}</kbd>`);
+  return k.split(' / ').map((alt) => alt.split('+').map(one).join('<i>+</i>')).join('<i>/</i>');
 }
 
 function esc(s: string) { return s.replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;')); }

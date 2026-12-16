@@ -1,5 +1,6 @@
 // HUD do duelo: silhueta do corpo com as regiões feridas, vigor, vida, sangramento; adversário no topo; mira do alvo;
 // avisos curtos; tela de fim com revanche; pausa. Só lê o estado da sim.
+import { keyHtml } from './keyhints.ts';
 import { REGIONS, type Region } from '../sim/skeleton.ts';
 import { PIECES, SLOTS } from '../sim/data.ts';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
@@ -271,7 +272,7 @@ export class Hud {
     if (me && c && p && c.act === 'hold' && c.phase === 'wind') {
       const opt = (k: string, name: string, m: HoldMove) => {
         const ch = Math.round(grappleChance(me, p, m) * 100);
-        return `<span class="${ch < 35 ? 'bad' : ch > 70 ? 'good' : ''}"><kbd>${k}</kbd>${name} <em>${ch}%</em></span>`;
+        return `<span class="${ch < 35 ? 'bad' : ch > 70 ? 'good' : ''}">${keyHtml(k)}${name} <em>${ch}%</em></span>`;
       };
       html = opt('Esq', 'derrubar', 'throw') + opt('Dir', 'desarmar', 'disarm') + opt('R', 'pomo', 'pommel') + opt('Q', 'empurrar', 'shove');
       title = 'Segurando'; key = 'h' + html; fill = 1 - c.t / c.dur; cls = 'hold';

@@ -295,3 +295,6 @@
 - Testes novos em `comandos.test.ts`: fila sai no encaixe e toque velho não vira golpe fantasma, investida com 25% de
   força, postura escolhe guarda e corte, postura passa por rede/replay, painel mostra as teclas certas. 79 testes.
 - Não vi no browser (sem Chromium na nuvem): conferir no PC o painel, as cunhas e o limiar do puxão do mouse.
+- Depois: painel com símbolos maiores (17 px, teclas 15 px) e ícone de mouse no lugar de "Esq"/"Dir" (botão aceso),
+  também nas opções do agarrão. Branch `main` criado igual à versão atual. O Pages passa a publicar a versão clássica
+  na raiz e a de câmera livre (branch `claude/versao-livre`) em `/livre/`; o menu no Pages tem o link entre as duas.

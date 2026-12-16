@@ -172,7 +172,7 @@ export class Menu {
           <table>${CONTROLS.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>
         </section>
       </div>
-      <div class="menu-foot">v0.2-br · F3 mostra o desempenho</div>`;
+      <div class="menu-foot">v0.2-br · F3 mostra o desempenho${location.hostname.endsWith('github.io') ? ' · <a href="./livre/">versão de câmera livre →</a>' : ''}</div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
     r.addEventListener('click', (e) => this.click(e));

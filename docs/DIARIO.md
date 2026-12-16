@@ -315,3 +315,7 @@
 - Trote sem fôlego andando solto, mira magnética com marca no alvo, trava pelo centro da tela e troca por puxão do
   mouse, Tab sem inimigo recentra a câmera, câmera de luta e de corrida, fôlego e marcador de acerto na mira, pausa
   de impacto pelo dano. `src/ui/target.ts` (escolha de alvo, comum às duas versões). 90 testes. Não vi no browser.
+
+## Corpo segue a mira
+- Câmera livre no estilo PUBG: corpo encara a mira, anda de lado e de costas, Alt para olhar em volta; opção "Solta"
+  guarda o modo anterior. 92 testes. Não vi no browser.

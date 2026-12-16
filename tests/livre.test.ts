@@ -25,9 +25,10 @@ function step(sim: Sim, fc: FreeControl, a: Knight, iv: InputFrame, cam: number,
 }
 
 describe('câmera livre', () => {
-  it('andando, o cavaleiro vira para onde anda (não encara a câmera)', async () => {
+  it('modo solto: andando, o cavaleiro vira para onde anda (não encara a câmera)', async () => {
     const { sim, a, iv } = await setup();
     const fc = new FreeControl();
+    fc.follow = false;
     const x0 = a.pos.x;
     for (let i = 0; i < 90; i++) step(sim, fc, a, iv, 0, 1, 0, 0); // D com a câmera para +Z
     // direita da câmera olhando para +Z é -X: anda para -X e vira para lá
@@ -116,6 +117,7 @@ describe('trote e alvos (pesquisa de jogabilidade)', () => {
     const run = async (free: boolean) => {
       const { sim, a, iv } = await setup();
       const fc = new FreeControl();
+      fc.follow = false;
       const z0 = a.pos.z;
       for (let i = 0; i < 120; i++) {
         if (free) step(sim, fc, a, iv, 0, 0, 1, 0);
@@ -160,5 +162,31 @@ describe('trote e alvos (pesquisa de jogabilidade)', () => {
     // direita da câmera olhando +Z é -X: o de x=-3 está à direita na tela
     expect(lockSwitch(0, 0, 0, foes, 1, 1)).toBe(2);
     expect(lockSwitch(0, 0, 0, foes, 1, -1)).toBe(0);
+  });
+});
+
+describe('estilo PUBG (padrão): o corpo segue a câmera', () => {
+  it('D anda de lado sem virar o corpo; girar a câmera vira o corpo junto', async () => {
+    const { sim, a, iv } = await setup();
+    const fc = new FreeControl();
+    const x0 = a.pos.x;
+    for (let i = 0; i < 90; i++) step(sim, fc, a, iv, 0, 1, 0, 0);
+    expect(a.pos.x).toBeLessThan(x0 - 1); // direita da câmera olhando +Z é -X
+    expect(Math.abs(wrapAngle(a.yaw))).toBeLessThan(0.2); // continua encarando a câmera
+    // câmera vira 90° para a esquerda; parado, o corpo acompanha
+    for (let i = 0; i < 40; i++) step(sim, fc, a, iv, Math.PI / 2, 0, 0, 0);
+    expect(Math.abs(wrapAngle(a.yaw - Math.PI / 2))).toBeLessThan(0.15);
+    sim.dispose();
+  });
+
+  it('S anda de costas encarando a câmera (sem trote); W trota', async () => {
+    const { sim, a, iv } = await setup();
+    const fc = new FreeControl();
+    const z0 = a.pos.z;
+    for (let i = 0; i < 90; i++) expect(step(sim, fc, a, iv, 0, 0, -1, 0).buttons & BTN.JOG).toBe(0);
+    expect(a.pos.z).toBeLessThan(z0 - 0.5);
+    expect(Math.abs(wrapAngle(a.yaw))).toBeLessThan(0.2);
+    expect(step(sim, fc, a, iv, 0, 0, 1, 0).buttons & BTN.JOG).toBeTruthy();
+    sim.dispose();
   });
 });

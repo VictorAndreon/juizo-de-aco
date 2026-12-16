@@ -422,3 +422,10 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - Na mira: arco de fôlego (some cheio, pulsa vermelho abaixo de 22%) e marcador de acerto (branco, vermelho no forte,
   cinza quando desviou ou foi aparado). Pausa de impacto e tremor crescem com o dano.
 - Não entrou: cancelamento por esquiva (já existia: rolar corta qualquer golpe), buffer (já existia, 0,35 s).
+
+## Corpo segue a mira (estilo PUBG), padrão da câmera livre
+- Pedido do Bernardo: a mira mexia e o cavaleiro não olhava para lá. Agora, na câmera livre, o corpo encara a câmera o
+  tempo todo: A/D andam de lado, S anda de costas (sem trote), W trota. Correndo (Shift) o corpo vai para onde corre.
+- Alt segurado olha em volta sem virar o corpo (o andar segue o corpo); ao soltar, a câmera volta em 0,3 s.
+- O jeito anterior (vira para onde anda) ficou como opção "Solta" em Opções → Câmera; o valor salvo "livre" passa a
+  ser o estilo PUBG.

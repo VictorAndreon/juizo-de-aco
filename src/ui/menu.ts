@@ -11,7 +11,7 @@ import type { LobbyState } from '../net/client.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string;
   /** guarda: 'auto' segue o golpe sozinha; 'dir' o jogador escolhe o lado com o mouse. keys: painel de teclas à direita ('on'/'off') */ guardMode: string; keys: string;
-  /** câmera: 'livre' (o cavaleiro vira para onde anda) ou 'classica' (sempre encara a câmera) */ camMode: string;
+  /** câmera: 'livre' (estilo PUBG: corpo segue a mira, Alt olha em volta), 'solta' (vira para onde anda) ou 'classica' */ camMode: string;
   /** online: nome, servidor (vazio = o desta página) e modo da sala */ netName: string; server: string; netMode: string }
 const KEY = 'juizo.settings';
 const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on', camMode: 'livre' };
@@ -22,7 +22,7 @@ export function loadSettings(): Settings {
 function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* modo privado */ } }
 
 const CONTROLS: [string, string][] = [
-  ['W A S D', 'andar (solto, trota sem gastar fôlego; guardando ou lutando, passo)'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
+  ['W A S D', 'andar: o corpo segue a mira, A/D de lado e S de costas (trota sem gastar fôlego; guardando, passo)'], ['Alt (segurar)', 'olhar em volta sem virar o corpo'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar). Apertado durante um golpe fica guardado e sai no encaixe do combo'],
   ['Shift + esquerdo / R', 'investida: correndo, o golpe sai com passo longo e mais força (gasta mais fôlego)'],
   ['Espaço e logo esquerdo / R', 'golpe saindo do rolamento: mais rápido que o normal'],
@@ -166,7 +166,7 @@ export class Menu {
           <h3>Aviso de golpe</h3>
           <div class="cards">${card('warn', 'full', 'Completo', 'de onde vem e o anel do tempo do aparo')}${card('warn', 'dir', 'Só a direção', 'a seta, sem o anel')}${card('warn', 'off', 'Desligado', 'só os olhos')}</div>
           <h3>Câmera</h3>
-          <div class="cards">${card('camMode', 'livre', 'Livre', 'gira solta; o cavaleiro vira para onde anda e encara a câmera ao golpear')}${card('camMode', 'classica', 'Clássica', 'o cavaleiro sempre encara a câmera')}</div>
+          <div class="cards">${card('camMode', 'livre', 'Livre (PUBG)', 'o corpo segue a mira, WASD anda de lado e de costas; Alt olha em volta')}${card('camMode', 'solta', 'Solta', 'o cavaleiro vira para onde anda e encara a câmera ao golpear')}${card('camMode', 'classica', 'Clássica', 'o cavaleiro sempre encara a câmera')}</div>
           <h3>Guarda</h3>
           <div class="cards">${card('guardMode', 'auto', 'Automática', 'vai sozinha para a linha do golpe que vem')}${card('guardMode', 'dir', 'Direcional', 'travado no alvo, o mouse escolhe cima, esquerda ou direita')}</div>
           <h3>Painel de teclas</h3>

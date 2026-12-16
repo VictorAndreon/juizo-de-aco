@@ -40,6 +40,12 @@ export class PlayerInput {
   /** Lado escolhido (STANCE.*); começa em cima. */
   stance: number = STANCE.top;
   private flickX = 0;
+  /** Alt segurado: olhar em volta sem virar o corpo (estilo PUBG). lookYaw/lookPitch: para onde o corpo seguia. */
+  freeLook = false;
+  lookYaw = 0;
+  lookPitch = 0;
+  /** ao soltar o Alt, a câmera volta para lookYaw durante este tempo (s; o main consome) */
+  lookReturn = 0;
   /** Travado sem guarda direcional: puxão lateral do mouse pede troca de alvo (-1 esquerda, +1 direita; o main consome). */
   lockSwitch = 0;
   private swX = 0;
@@ -56,10 +62,17 @@ export class PlayerInput {
       if (e.code === 'Digit2') this.wheelSlot = 1;
       if (e.code === 'Digit3') this.wheelSlot = 2;
       if (e.code === 'Space') e.preventDefault();
+      if ((e.code === 'AltLeft' || e.code === 'AltRight') && this.freeCam) {
+        e.preventDefault();
+        if (!this.freeLook) { this.freeLook = true; this.lookYaw = this.yaw; this.lookPitch = this.pitch; }
+      }
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouse = 0; });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      if ((e.code === 'AltLeft' || e.code === 'AltRight') && this.freeLook) { e.preventDefault(); this.endLook(); }
+    });
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse = 0; if (this.freeLook) this.endLook(); });
     el.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (!this.locked) lockPointer(el);
@@ -105,6 +118,8 @@ export class PlayerInput {
     this.swT = now;
   }
 
+  private endLook() { this.freeLook = false; this.lookReturn = 0.3; }
+
   /** Monta o InputFrame do passo atual. */
   sample(lockTarget: number): InputFrame {
     const f = this.frame;
@@ -123,7 +138,8 @@ export class PlayerInput {
     f.yaw = this.yaw;
     f.pitch = this.pitch;
     f.lockTarget = lockTarget;
-    if (this.freeCam && lockTarget < 0 && this.enabled) this.free.apply(f, this.me, this.aim);
+    if (this.freeLook && this.freeCam && lockTarget < 0) { f.yaw = this.lookYaw; f.pitch = this.lookPitch; }
+    if (this.freeCam && lockTarget < 0 && this.enabled) this.free.apply(f, this.me, this.freeLook ? null : this.aim);
     else this.free.reset();
     f.slot = this.wheelSlot;
     this.wheelSlot = -1;
@@ -131,7 +147,7 @@ export class PlayerInput {
   }
 
   /** Solta tudo (ao pausar/voltar: o clique que trava o mouse não vira golpe). */
-  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; this.lockSwitch = 0; this.swX = 0; this.free.reset(); }
+  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; this.lockSwitch = 0; this.freeLook = false; this.lookReturn = 0; this.swX = 0; this.free.reset(); }
 
   isDown(code: string) { return this.keys.has(code); }
   get element() { return this.el; }

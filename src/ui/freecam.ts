@@ -1,4 +1,5 @@
-// Câmera livre: a câmera gira solta com o mouse e o cavaleiro vira para onde anda (WASD relativo à câmera).
+// Câmera livre: a câmera gira solta com o mouse. Padrão (estilo PUBG): o corpo segue a câmera e WASD anda de lado e de
+// costas; Alt segura o corpo para olhar em volta. Opção "solta": o cavaleiro vira para onde anda (WASD relativo à câmera).
 // Na hora de lutar (golpe, chute, agarrão, guarda) ele vira para onde a câmera olha e anda de lado, como no modo
 // clássico. Só traduz a entrada do jogador para o InputFrame de sempre: a sim não muda (rede e replay iguais).
 import { BTN, type InputFrame } from '../sim/input.ts';
@@ -18,6 +19,8 @@ const BACK_WAIT = 1.0;
 export interface FreeKnight { yaw: number; state: string; busy: boolean }
 
 export class FreeControl {
+  /** true (padrão, estilo PUBG): o corpo segue a câmera e WASD anda de lado/de costas; false: vira para onde anda. */
+  follow = true;
   private prev = 0;
   private aimT = 0;
   private pend = 0;
@@ -93,6 +96,12 @@ export class FreeControl {
       return;
     }
 
+    if (this.follow) {
+      // estilo PUBG: o corpo encara a câmera; W/A/S/D andam para frente, de lado e de costas; trota indo para frente/lado
+      f.yaw = camYaw;
+      if (Math.hypot(mx, mz) > 0.05 && mz > -0.3) f.buttons |= BTN.JOG;
+      return;
+    }
     // andando solto: o corpo vira para onde anda
     const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
     const wx = sy * mz - cy * mx, wz = cy * mz + sy * mx;

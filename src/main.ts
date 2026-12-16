@@ -258,6 +258,7 @@ async function boot() {
     input.invertY = s.invertY;
     input.guardDir = s.guardMode === 'dir';
     input.freeCam = s.camMode !== 'classica';
+    input.free.follow = s.camMode !== 'solta';
     // câmera livre: um pouco mais longe e mais atrás do ombro, para ver em volta
     tp.dist = input.freeCam ? 3.1 : 2.5; tp.shoulder = input.freeCam ? 0.32 : 0.48;
     keyhints.enabled = s.keys !== 'off';
@@ -927,6 +928,14 @@ async function boot() {
         input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
         input.pitch += (0.05 - input.pitch) * kk;
       }
+      if (input.lookReturn > 0 && !lp) {
+        // soltou o Alt: a câmera volta para onde o corpo olha
+        input.lookReturn -= dt;
+        const kk = 1 - Math.exp(-dt * 16);
+        input.yaw += wrapAngle(input.lookYaw - input.yaw) * kk;
+        input.pitch += (input.lookPitch - input.pitch) * kk;
+        if (input.lookReturn <= 0) { input.yaw = input.lookYaw; input.pitch = input.lookPitch; }
+      }
       if (!lp) { tp.yaw = input.yaw; tp.pitch = input.pitch * 0.8 + 0.1; }
       // câmera livre: inimigo perto (sem trava) afasta e centraliza a câmera para enquadrar a luta; correndo, centraliza e abre o FOV
       const fr = m.inputs[camK.id];
@@ -942,7 +951,7 @@ async function boot() {
     if (wasCine && !cine.active) cineEndT = t;
 
     // câmera livre: o centro da tela é a mira (o golpe vira para o ponto e a altura sai da parte do corpo)
-    const freeAimOn = input.freeCam && m.lockTarget < 0 && !!p && !p.dead && !cine.active && !useOrbit() && camK === p;
+    const freeAimOn = input.freeCam && !input.freeLook && m.lockTarget < 0 && !!p && !p.dead && !cine.active && !useOrbit() && camK === p;
     xhair = null;
     input.aim = null;
     if (!freeAimOn) softId = -1;

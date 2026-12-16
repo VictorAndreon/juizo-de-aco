@@ -72,6 +72,7 @@ export function keyRows(c: HintCtx): Row[] {
     else if (c.freeCam) add('Tab', 'câmera atrás de você');
     add('Shift', 'correr');
     add('Espaço', 'rolar');
+    if (c.freeCam && !c.locked) add('Alt', 'olhar em volta');
     if (armed) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');
   }
   if (c.loot && fd < 5) add('E', c.loot.label);

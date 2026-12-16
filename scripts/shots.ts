@@ -14,6 +14,9 @@ export const SCENES: Record<string, string> = {
   lineup: 'scene=sandbox&shot=lineup',
   impact: 'scene=sandbox&shot=impact&foe=duelist',
   'impact-gambeson': 'scene=sandbox&shot=impact&foe=gambeson&ai=idle&hp=0&after=7&oy=-1.3&od=2.4',
+  gore: 'scene=sandbox&shot=gore&foe=gambeson&foe2=mail',
+  exec: 'scene=sandbox&shot=exec&foe=fullplate&loadout=duelist',
+  'exec-decap': 'scene=sandbox&shot=exec&foe=duelist&loadout=brute&at=0.6',
 };
 
 mkdirSync('shots', { recursive: true });

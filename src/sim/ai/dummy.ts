@@ -1,6 +1,7 @@
 // Boneco de treino (F2): comportamentos fixos, determinísticos pelo tick. O bot de verdade vem na F4.
 import { BTN, type InputFrame } from '../input.ts';
 import type { Knight } from '../knight/knight.ts';
+import { executable } from '../combat/execution.ts';
 
 export type DummyMode = 'idle' | 'guard' | 'attack' | 'duel';
 
@@ -15,6 +16,12 @@ export function dummyInput(mode: DummyMode, k: Knight, target: Knight | null, ti
   const dist = Math.hypot(dx, dz);
   if (mode === 'idle') return out;
   if (mode === 'guard') { out.buttons = BTN.GUARD; return out; }
+  // alvo no chão ou atordoado: chega perto e executa
+  if (executable(target)) {
+    if (dist > 1.4) out.moveZ = 1;
+    else if (tick % 20 === 0) out.buttons = BTN.INTERACT;
+    return out;
+  }
   // aproxima até a distância de golpe
   if (dist > 1.9) out.moveZ = 1; else if (dist < 1.3) out.moveZ = -0.6;
   const period = mode === 'attack' ? 80 : 130;

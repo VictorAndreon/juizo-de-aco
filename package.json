@@ -16,7 +16,8 @@
     "assets:fetch": "node scripts/assets-fetch.ts",
     "shots": "node scripts/gen-textures.ts && node scripts/shots.ts",
     "bench": "node scripts/gen-textures.ts && node scripts/bench.ts",
-    "video": "node scripts/video.ts"
+    "video": "node scripts/video.ts",
+    "sons": "node scripts/sons.ts"
   },
   "dependencies": {
     "jolt-physics": "^1.1.2",

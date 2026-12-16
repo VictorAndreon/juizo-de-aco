@@ -69,3 +69,32 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   (normal inclinada para o centro); arranhões clareiam o aço; sangue escurece e avermelha os vértices.
 - **Resolução dinâmica não pisca mais:** trocar a escala limpava o canvas depois do desenho (quadro preto a cada 2 s
   quando o FPS caía). Agora o redimensionamento acontece logo antes do próximo desenho.
+
+## F3 Brutalidade
+- **Execução roteirizada, caminho físico.** O golpe final mata sempre no clímax (não depende da física achar a fresta),
+  mas a mão vai por IK até o osso real da vítima e a lâmina física faz o caminho; sangue e eventos saem do ponto real.
+- **Tipos.** Arma com `decap` (montante) decapita. Senão saca a adaga: visor se a vítima está de costas, axila se está de
+  bruços ou atordoada em pé (cai no começo da execução). Depois volta à espada que estava na mão.
+- **Onde o executor fica.** Ao lado do corpo ou além da cabeça, o lado mais perto dele; nunca em cima (pisar empurrava o
+  ragdoll e o alvo fugia).
+- **Câmera.** Adaga: de frente para o executor, por cima da vítima. Montante: de perfil (a lâmina desce no quadro).
+  Câmera lenta 0,42× por 0,3 s quando a lâmina entra → ~1,9 s no total. Respingo na tela é menor nesse plano.
+- **Desmembramento.** O pedaço já é corpo físico desde a F2 (a subárvore do ragdoll solta, com a malha skinada junto),
+  então não precisa escalar osso a zero nem dividir malha no placeholder procedural. Cotos de carne com osso nos dois
+  lados do corte. Com o modelo baixado, o `npm run assets` divide pelo osso dominante (já previsto).
+- **Sangue na armadura por vértice**, não render-to-texture: o cavaleiro procedural não tem UV única, e pintar vértice
+  por marca custa zero por quadro. Revisitar quando o modelo baixado chegar.
+- **Decalques instanciados** (1 draw call): respingos no chão e nas paredes (caixas do cenário), poças que crescem com o
+  sangue perdido, secam (escurecem) em ~90 s e a chuva lava (`gore.rain`, ligado ao clima na F4).
+- **Respingo na tela** em DOM/canvas 2D à meia resolução: custo zero quando não há sangue; só bem perto ou sendo a vítima.
+- **Sons sintetizados** (formantes para as vozes, síntese modal para o aço, ruído filtrado para carne/chuva/fogo):
+  o freesound está fora da allowlist. Os samples do dono entram sozinhos pelo manifest do `npm run assets` (pasta =
+  categoria). `npm run sons` grava prévias WAV em `sons/` para comparar.
+- **Vozes.** 4 atores × altura base por cavaleiro; tomadas sorteadas sem repetir; elmo fechado = passa-baixa 1,8 kHz +
+  ressonância em 720 Hz. Limite 6 vozes (Baixo) / 10, por prioridade (morte/agonia > engasgo > dor forte > dor leve >
+  esforço/gemido > respiração) e distância; um grito por cavaleiro por vez. Decapitado não grita; adaga no visor ou na
+  axila = engasgo.
+- **Golpe no elmo:** zumbido (4,10 + 4,17 kHz, batimento), mundo abafado (passa-baixa até 700 Hz) e visão turva (blur CSS
+  no canvas, custo zero parado) enquanto durar o `ring`.
+- **Reverb por área** com resposta ao impulso gerada: pátio 1,9 s claro, floresta 1,1 s escuro, interior 0,8 s, aberto 0,6 s.
+- **Gemidos** de quem rasteja ou está caído sangrando a cada 2,4–4,6 s; respiração ofegante abaixo de 22 de vigor.

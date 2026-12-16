@@ -15,7 +15,7 @@ import { WEAPONS } from '../data.ts';
 import { Combat } from '../combat/combat.ts';
 import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
-import type { SimEvent } from '../events.ts';
+import type { SimEvent, VoiceCat } from '../events.ts';
 
 export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
 
@@ -102,6 +102,10 @@ export class Knight {
   speedMul = 1;
   lockTarget = -1;
   killer = -1;
+  /** sendo executado por (id) ou -1 */
+  execBy = -1;
+  /** tempo até o próximo gemido/respiração */
+  private voiceT = 1;
   private readonly prevGhostPel = v3();
   private readonly prevGhostRot = q4();
   private ghostPrimed = false;
@@ -241,7 +245,20 @@ export class Knight {
     this.anim.hitReactAmt = Math.max(0, this.anim.hitReactAmt - DT * 3.5);
     this.anim.limpR = Math.max(0, this.anim.limpR - DT * 0.004);
     this.anim.limpL = Math.max(0, this.anim.limpL - DT * 0.004);
-    if (this.hp <= 0 && !this.dead) this.die(this.killer, 'bleed', 'bleed');
+    if (this.hp <= 0 && !this.dead) { this.die(this.killer, 'bleed', 'bleed'); return; }
+    // gemidos de ferido (sem perna, caído sangrando) e respiração ofegante
+    this.voiceT -= DT;
+    if (this.voiceT <= 0) {
+      const r = this.host.rng;
+      const wounded = this.state === 'crawl' || (this.state === 'down' && (this.legless() || (this.hp < 35 && this.bleed > 0.5)));
+      if (wounded) {
+        this.host.emit({ type: 'voice', knight: this.id, cat: 'moan', intensity: clamp(1 - this.hp / 100 + 0.3, 0.3, 1) });
+        this.voiceT = r.range(2.4, 4.6);
+      } else if (this.stamina < 22 && this.state === 'stand') {
+        this.host.emit({ type: 'voice', knight: this.id, cat: 'breath', intensity: clamp(1 - this.stamina / 22, 0.2, 1) });
+        this.voiceT = r.range(1.3, 2.0);
+      } else this.voiceT = 0.5;
+    }
   }
 
   useStamina(n: number) {
@@ -273,7 +290,7 @@ export class Knight {
         k.invulnerable = k.stateT > 0.06 && k.stateT < 0.06 + clamp(0.24 - k.weight * 0.1, 0.1, 0.24);
         break;
       case 'down':
-        if (k.stateT >= k.stateDur && !k.dead && k.stun <= 0) {
+        if (k.stateT >= k.stateDur && !k.dead && k.stun <= 0 && k.execBy < 0) {
           if (k.legless()) { k.setState('crawl'); break; }
           k.startGetup();
         }
@@ -291,7 +308,7 @@ export class Knight {
 
   /** Pode iniciar ação (não está caído, rolando ou levantando). */
   canAct(): boolean {
-    return this.state === 'stand' && this.stun <= 0 && !this.dead;
+    return this.state === 'stand' && this.stun <= 0 && !this.dead && this.execBy < 0;
   }
 
   startRoll(input: InputFrame) {
@@ -371,7 +388,17 @@ export class Knight {
     k.anim.sprint = sprint;
     let desired = 0;
     let tx = 0, tz = 0;
-    if (k.state === 'stand' && !k.dead) {
+    const ex = k.combat.exec;
+    if (ex && k.state === 'stand') {
+      // execução: vai até o ponto de apoio e encara o alvo
+      const sx = k.combat.execStand.x - k.pos.x, sz = k.combat.execStand.z - k.pos.z;
+      const d = Math.hypot(sx, sz);
+      desired = Math.min(2.2, d * 6);
+      if (d > 1e-3) { tx = sx / d; tz = sz / d; }
+      const p = k.combat.execPoint;
+      const targetYaw = Math.atan2(p.x - k.pos.x, p.z - k.pos.z);
+      k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -7 * DT, 7 * DT));
+    } else if (k.state === 'stand' && !k.dead) {
       const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight;
       desired = (sprint ? run : walk) * mag * k.speedMul;
       if (k.stun > 0) desired *= 0.35;
@@ -393,7 +420,7 @@ export class Knight {
       const t = k.stateT / k.stateDur;
       const prof = Math.pow(Math.sin(Math.PI * clamp(t * 1.05, 0, 1)), 0.6) * 1.28;
       tx = k.rollVel.x; tz = k.rollVel.z; desired = prof;
-    } else if (k.state === 'crawl') {
+    } else if (k.state === 'crawl' && k.execBy < 0 && !k.dead) {
       desired = 0.35 * mag; if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
       if (mag > 0.2) k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(Math.atan2(tx, tz) - k.yaw), -1.2 * DT, 1.2 * DT));
     }
@@ -648,7 +675,7 @@ export class Knight {
     return false;
   }
 
-  die(killer: number, cause: string, region: DeathRegion) {
+  die(killer: number, cause: string, region: DeathRegion, voice: VoiceCat = 'death') {
     if (this.dead) return;
     this.dead = true;
     this.hp = Math.min(this.hp, 0);
@@ -657,7 +684,7 @@ export class Knight {
     this.strengthMul = 0;
     this.host.charVsChar.Remove(this.char);
     this.host.emit({ type: 'death', knight: this.id, killer, cause, region, pos: vCopy(v3(), this.body.pos[B.Chest]) });
-    this.host.emit({ type: 'voice', knight: this.id, cat: 'death', intensity: 1 });
+    if (cause !== 'decap') this.host.emit({ type: 'voice', knight: this.id, cat: voice, intensity: 1 });
   }
 
   /** Altura da cabeça em relação à base da cápsula. */

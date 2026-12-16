@@ -46,3 +46,23 @@
 - Corrigido: quadro preto a cada ~2 s com resolução dinâmica (aparecia também no vídeo da F1).
 - Para a F3/F4: gore de verdade (cotos, poças, decalques), execuções; IA de duelo; afinar distâncias de guarda
   (a 1,6 m as lâminas de repouso se tocam).
+
+## F3 Brutalidade
+- `src/sim/combat/execution.ts`: execuções (E perto de inimigo caído, rastejando ou atordoado): adaga no visor/axila ou
+  decapitação com o montante; coreografia no referencial de yaw (`anim.swordInYaw`), agachamento e inclinação.
+- `Knight`: `execBy` (vítima presa), gemidos e respiração ofegante, `die(..., voz)`. Boneco executa quem está no chão.
+- `src/render/gore.ts`: gotas instanciadas que viram decalques no chão e nas paredes, névoa, jato pulsante nos cotos
+  (1,25 Hz, enfraquece; para ~1,6 s depois da morte), pescoço jorrando, gotejamento das feridas, poças, chuva lavando,
+  respingo na tela. `fx.ts` ficou só com faíscas e clarão.
+- `src/render/knight/view.ts`: cotos (carne + osso) nos dois lados de cada corte. `src/render/cinecam.ts`: câmera da execução.
+- `src/audio/`: `dsp.ts` (biquad, modos amortecidos, WAV), `voice.ts` (9 categorias × 4 atores), `sfx.ts` (25 sons:
+  aço/aço, parry, resvalo, amassado, carne, estocada, osso, malha, decapitação, zunido, passos em lama/pedra/madeira,
+  queda, chute, cambalhota, arma caindo, fogo, chuva, vento, trovão, corvo, sino), `engine.ts` (HRTF, reverb por área,
+  abafamento do elmo, prioridade de vozes, zumbido, ambiente, samples do manifest).
+- Testes: `tests/brutalidade.test.ts` (adaga no visor < 2 s e volta à espada; montante decapita; atordoado em pé pela axila
+  e alerta não; sem perna rasteja, geme e sangra até morrer) e `tests/audio.test.ts` (todos os sons finitos, audíveis,
+  sem clipar; tomadas diferem). 32 testes verdes.
+- Prints: `shots/gore-*`, `shots/exec-*` (adaga no visor), `shots/exec-decap-*` (montante). Vídeo: `videos/f3` (local).
+- Bench nuvem sem regressão: Baixo p50 166,7 ms (antes 166,6), Médio 233 ms.
+- Para depois: ligar `gore.rain`/`audio.rain` ao clima (F4); animação de rastejar ainda simples; DOF só no Ultra;
+  vozes sintetizadas são placeholder — com os gritos do freesound fica muito melhor.

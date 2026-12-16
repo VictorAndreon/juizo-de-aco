@@ -23,7 +23,7 @@ export async function startSession(opts: { headed?: boolean; port?: number } = {
   const pw = loadPlaywright();
   const args = opts.headed
     ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']
-    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'];
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'];
   const browser = await pw.chromium.launch({ headless: !opts.headed, args });
   return { server, url, browser, async close() { await browser.close(); await server.close(); } };
 }

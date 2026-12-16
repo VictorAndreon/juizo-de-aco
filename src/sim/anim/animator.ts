@@ -60,6 +60,8 @@ export interface AnimInput {
   freeLeftArm: boolean;
   /** sem pernas: rastejar */
   legless: boolean;
+  /** pose da espada no referencial de yaw (execução) em vez do peito */
+  swordInYaw: boolean;
   /** cabeça/ombros cortados etc. não afetam o fantasma */
 }
 
@@ -67,7 +69,7 @@ export function newAnimInput(): AnimInput {
   return {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
     sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
-    limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false,
+    limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
   };
 }
 
@@ -176,9 +178,12 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   const chestP = wp.pos[B.Chest], chestR = wp.rot[B.Chest];
   if (!a.sword) { freeArm(pose, 'R', a); freeArm(pose, 'L', a); return; }
   // ponto e direções no referencial de yaw
-  qRot(_p, chestR, a.sword.p); vAdd(_p, _p, chestP);
-  qRot(_d, chestR, a.sword.d);
-  qRot(_e, chestR, a.sword.e);
+  if (a.swordInYaw) { vCopy(_p, a.sword.p); vCopy(_d, a.sword.d); vCopy(_e, a.sword.e); }
+  else {
+    qRot(_p, chestR, a.sword.p); vAdd(_p, _p, chestP);
+    qRot(_d, chestR, a.sword.d);
+    qRot(_e, chestR, a.sword.e);
+  }
   // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
   handFromBlade(_hand, _d, _e);
   solveArm(pose, wp, 'R', _p, _hand);

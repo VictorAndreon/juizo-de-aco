@@ -1,4 +1,4 @@
-// Efeitos de impacto: faíscas (riscos aditivos HDR que o bloom pega), gotas de sangue e clarão de luz.
+// Efeitos de impacto: faíscas (riscos aditivos HDR que o bloom pega) e clarão de luz. O sangue fica em gore.ts.
 // Só reage aos SimEvents; nunca escreve na sim. Partículas na CPU num único LineSegments por tipo (1 draw call cada).
 import * as THREE from 'three/webgpu';
 import type { SimEvent } from '../sim/events.ts';
@@ -28,64 +28,8 @@ function makePool(n: number, additive: boolean): Pool {
 /** Gerador simples só para o visual (não é a sim: pode ser Math.random). */
 const rnd = Math.random;
 
-/** Gotas de sangue: esferas instanciadas esticadas na direção do movimento. */
-class Drops {
-  readonly n: number;
-  readonly mesh: THREE.InstancedMesh;
-  readonly pos: Float32Array; readonly vel: Float32Array; readonly life: Float32Array; readonly size: Float32Array;
-  next = 0;
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private sc = new THREE.Vector3(); private p = new THREE.Vector3();
-  private up = new THREE.Vector3(0, 1, 0); private v = new THREE.Vector3();
-  constructor(n: number) {
-    this.n = n;
-    const mat = new THREE.MeshStandardNodeMaterial({ color: 0x7a0707, roughness: 0.22, metalness: 0, emissive: 0x1a0000 });
-    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat, n);
-    this.mesh.frustumCulled = false;
-    this.mesh.castShadow = false;
-    this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.life = new Float32Array(n); this.size = new Float32Array(n);
-    this.m.makeScale(0, 0, 0);
-    for (let i = 0; i < n; i++) this.mesh.setMatrixAt(i, this.m);
-  }
-  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number) {
-    const i = this.next; this.next = (this.next + 1) % this.n;
-    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
-    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
-    this.life[i] = life; this.size[i] = size;
-  }
-  update(dt: number) {
-    let any = false;
-    for (let i = 0; i < this.n; i++) {
-      if (this.life[i] <= 0) {
-        if (this.size[i] > 0) { this.size[i] = 0; this.m.makeScale(0, 0, 0); this.mesh.setMatrixAt(i, this.m); any = true; }
-        continue;
-      }
-      any = true;
-      this.life[i] -= dt;
-      const j = i * 3;
-      const onGround = this.pos[j + 1] <= 0.012;
-      if (!onGround) {
-        this.vel[j + 1] -= 9.8 * dt;
-        const d = Math.exp(-0.4 * dt);
-        this.vel[j] *= d; this.vel[j + 1] *= d; this.vel[j + 2] *= d;
-        this.pos[j] += this.vel[j] * dt; this.pos[j + 1] += this.vel[j + 1] * dt; this.pos[j + 2] += this.vel[j + 2] * dt;
-        if (this.pos[j + 1] <= 0.012) { this.pos[j + 1] = 0.006; this.vel[j] = this.vel[j + 1] = this.vel[j + 2] = 0; }
-      }
-      const r = this.size[i] * Math.min(1, this.life[i] * 2 + 0.3);
-      this.v.set(this.vel[j], this.vel[j + 1], this.vel[j + 2]);
-      const sp = this.v.length();
-      if (onGround || sp < 0.05) { this.q.identity(); this.sc.set(r * 2.2, r * 0.25, r * 2.2); }
-      else { this.q.setFromUnitVectors(this.up, this.v.multiplyScalar(1 / sp)); this.sc.set(r, r * (1 + Math.min(4, sp * 0.5)), r); }
-      this.p.set(this.pos[j], this.pos[j + 1], this.pos[j + 2]);
-      this.m.compose(this.p, this.q, this.sc);
-      this.mesh.setMatrixAt(i, this.m);
-    }
-    if (any) this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}
-
 export class Fx {
   private sparks: Pool;
-  private blood: Drops;
   private flash: THREE.PointLight;
   private flashT = 0;
   private flashI = 0;
@@ -93,8 +37,7 @@ export class Fx {
   constructor(gfx: Gfx) {
     const k = Math.max(0.4, gfx.preset.particleScale);
     this.sparks = makePool(Math.round(420 * k), true);
-    this.blood = new Drops(Math.round(600 * k));
-    gfx.scene.add(this.sparks.mesh, this.blood.mesh);
+    gfx.scene.add(this.sparks.mesh);
     this.flash = new THREE.PointLight(0xffc070, 0, 6, 2);
     this.flash.castShadow = false;
     gfx.scene.add(this.flash);
@@ -117,15 +60,6 @@ export class Fx {
     this.flashAt(pos, Math.min(9, 2 + count * 0.25));
   }
 
-  /** Gotas de sangue: jato na direção do golpe e respingo. */
-  bloodAt(pos: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }, count: number, speed: number) {
-    for (let i = 0; i < count; i++) {
-      const s = speed * (0.2 + rnd() * 0.8);
-      const vx = dir.x * s + (rnd() - 0.5) * s * 0.8, vy = dir.y * s + rnd() * s * 0.6, vz = dir.z * s + (rnd() - 0.5) * s * 0.8;
-      this.blood.emit(pos.x, pos.y, pos.z, vx, vy, vz, 2.5 + rnd() * 3, 0.006 + rnd() * rnd() * 0.016);
-    }
-  }
-
   flashAt(pos: { x: number; y: number; z: number }, intensity: number) {
     if (intensity < this.flashI * (1 - this.flashT / 0.09)) return;
     this.flash.position.set(pos.x, pos.y, pos.z);
@@ -135,15 +69,9 @@ export class Fx {
   onEvents(events: SimEvent[]) {
     for (const e of events) {
       if (e.type === 'hit') {
-        const n = { x: -e.dir.x, y: -e.dir.y + 0.3, z: -e.dir.z };
         if (e.spark) this.sparksAt(e.pos, reflect(e.dir), Math.round(10 + Math.min(40, e.speed * 2)), 2.5 + e.speed * 0.35);
-        if (!e.deflected && e.damage > 2 && (e.armorLayer === 'gambeson' || e.gap || e.bleed > 0)) {
-          this.bloodAt(e.pos, { x: e.dir.x * 0.6 + n.x * 0.4, y: 0.3, z: e.dir.z * 0.6 + n.z * 0.4 }, Math.round(8 + Math.min(70, e.damage * 1.6)), 1.5 + e.speed * 0.18);
-        }
       } else if (e.type === 'clash') {
         this.sparksAt(e.pos, { x: 0, y: 0.5, z: 0 }, Math.round(14 + Math.min(40, e.speed * 2.2)), 3 + e.speed * 0.3);
-      } else if (e.type === 'sever') {
-        this.bloodAt(e.pos, { x: e.dir.x * 0.4, y: 0.7, z: e.dir.z * 0.4 }, 120, 4);
       }
     }
   }
@@ -157,7 +85,6 @@ export class Fx {
       if (f <= 0) this.flashI = 0;
     } else this.flash.intensity = 0;
     this.stepPool(this.sparks, dt, true);
-    this.blood.update(dt);
   }
 
   private stepPool(p: Pool, dt: number, spark: boolean) {

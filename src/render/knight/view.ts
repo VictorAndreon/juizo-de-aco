@@ -79,6 +79,30 @@ export function buildSwordObject(w: WeaponItem): THREE.Group {
 
 interface MeshBase { mat: MatId; pos: Float32Array; nrm: Float32Array; col: Float32Array }
 
+// coto: domo de carne com o osso no meio (um no corpo, outro no pedaço solto)
+let STUMP: { flesh: THREE.BufferGeometry; bone: THREE.BufferGeometry; fleshMat: THREE.MeshStandardNodeMaterial; boneMat: THREE.MeshStandardNodeMaterial } | null = null;
+function stumpParts() {
+  if (STUMP) return STUMP;
+  const flesh = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  const bone = new THREE.CylinderGeometry(1, 1.1, 1, 10);
+  bone.translate(0, 0.5, 0);
+  const fleshMat = new THREE.MeshStandardNodeMaterial({ color: 0x6e0a08, roughness: 0.22, metalness: 0, emissive: 0x120000 });
+  const boneMat = new THREE.MeshStandardNodeMaterial({ color: 0xd9d0b8, roughness: 0.55, metalness: 0 });
+  STUMP = { flesh, bone, fleshMat, boneMat };
+  return STUMP;
+}
+function makeStump(radius: number): THREE.Group {
+  const sp = stumpParts();
+  const g = new THREE.Group();
+  const f = new THREE.Mesh(sp.flesh, sp.fleshMat);
+  f.scale.set(radius, radius * 0.32, radius);
+  const b = new THREE.Mesh(sp.bone, sp.boneMat);
+  b.scale.set(radius * 0.28, radius * 0.55, radius * 0.28);
+  g.add(f, b);
+  return g;
+}
+const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _qs = new THREE.Quaternion();
+
 class KnightVisual {
   readonly root = new THREE.Group();
   readonly bones: THREE.Bone[] = [];
@@ -92,6 +116,7 @@ class KnightVisual {
   armorKey = '';
   marksVer = -1;
   grip = '';
+  private stumps: { bone: number; onBody: THREE.Group; onPiece: THREE.Group; axis: THREE.Quaternion; axisInv: THREE.Quaternion }[] = [];
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.6);
 
   constructor(parent: THREE.Object3D) {
@@ -126,6 +151,24 @@ class KnightVisual {
       this.root.add(mesh);
     }
     this.marksVer = -1;
+    this.rebuildStumps(k);
+  }
+
+  /** Um coto em cada lado de cada corte (osso decepado cujo pai continua no corpo). */
+  private rebuildStumps(k: Knight) {
+    for (const st of this.stumps) { this.root.remove(st.onBody, st.onPiece); }
+    this.stumps.length = 0;
+    for (let i = 1; i < BONE_COUNT; i++) {
+      if (!k.severed[i] || k.severed[BONES[i].parent]) continue;
+      const r = BONES[i].radius * 1.05;
+      const off = BONES[i].offset;
+      _dir.set(off.x, off.y, off.z).normalize();
+      const axis = new THREE.Quaternion().setFromUnitVectors(_up, _dir);
+      const axisInv = new THREE.Quaternion().setFromUnitVectors(_up, _dir.clone().negate());
+      const onBody = makeStump(r), onPiece = makeStump(r);
+      this.root.add(onBody, onPiece);
+      this.stumps.push({ bone: i, onBody, onPiece, axis, axisInv });
+    }
   }
 
   /** Amassados (placa afunda e a normal inclina para o centro), arranhões claros e sangue nas malhas. */
@@ -221,6 +264,15 @@ class KnightVisual {
       bone.quaternion.copy(_qa.slerp(_qb, alpha));
     }
     this.sphere.center.copy(this.bones[B.Pelvis].position);
+    for (const st of this.stumps) {
+      const par = this.bones[BONES[st.bone].parent], ch = this.bones[st.bone];
+      const off = BONES[st.bone].offset;
+      _dir.set(off.x, off.y, off.z).applyQuaternion(par.quaternion);
+      st.onBody.position.copy(par.position).add(_dir);
+      st.onBody.quaternion.copy(par.quaternion).multiply(st.axis);
+      st.onPiece.position.copy(ch.position);
+      st.onPiece.quaternion.copy(_qs.copy(ch.quaternion).multiply(st.axisInv));
+    }
     if (this.sword) {
       this.sword.position.copy(this.bones[B.HandR].position);
       this.sword.quaternion.copy(this.bones[B.HandR].quaternion);

@@ -12,6 +12,7 @@ import { Rng } from './rng.ts';
 import type { WorldDef } from './world/types.ts';
 import { sandboxWorld } from './world/arenas.ts';
 import { Knight } from './knight/knight.ts';
+import { SimWeather } from './world/weather.ts';
 import type JoltNS from 'jolt-physics/wasm-compat';
 
 const NEUTRAL = neutralInput();
@@ -50,6 +51,7 @@ export class Sim {
   readonly knights: Knight[] = [];
   readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly hits: HitSystem;
+  readonly weather: SimWeather;
   private nextId = 1;
 
   static async create(cfg: SimConfig): Promise<Sim> {
@@ -64,6 +66,7 @@ export class Sim {
     this.world = cfg.world ?? sandboxWorld();
     this.charVsChar = new this.phys.J.CharacterVsCharacterCollisionSimple();
     this.hits = new HitSystem(this);
+    this.weather = new SimWeather(this.world, this.rng.fork(77));
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
     this.phys.system.OptimizeBroadPhase();
     for (let i = 0; i < (cfg.testProps ?? 0); i++) {
@@ -128,6 +131,7 @@ export class Sim {
       p.pos.x = bp.GetX(); p.pos.y = bp.GetY(); p.pos.z = bp.GetZ();
       p.rot.x = br.GetX(); p.rot.y = br.GetY(); p.rot.z = br.GetZ(); p.rot.w = br.GetW();
     }
+    this.weather.step(DT, (e) => this.emit(e));
     this.tick++;
     this.time += DT;
   }

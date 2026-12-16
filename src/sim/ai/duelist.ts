@@ -1,0 +1,546 @@
+// IA de duelo: lê a guarda e a armadura do inimigo, mira nas frestas, finta, rola e faz parry. Só produz InputFrames.
+// Percepção com atraso (o bot vê o inimigo como ele estava há `reação` segundos) e erro de mira/tempo dão a dificuldade.
+import { DT } from '../constants.ts';
+import { BTN, type InputFrame } from '../input.ts';
+import { clamp, wrapAngle } from '../math.ts';
+import { GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
+import { DMG } from '../combat/damage.ts';
+import { executable } from '../combat/execution.ts';
+import { Rng } from '../rng.ts';
+import { B, type Region } from '../skeleton.ts';
+import type { ActKind, Phase } from '../combat/combat.ts';
+import type { Knight } from '../knight/knight.ts';
+
+export type Difficulty = 'escudeiro' | 'cavaleiro' | 'campeao' | 'carrasco';
+export interface DiffDef { name: string; desc: string; reaction: number; error: number }
+
+/** A dificuldade muda o tempo de reação (s) e o erro (0..1: mira, tempo do parry, leitura). */
+export const DIFFICULTIES: Record<Difficulty, DiffDef> = {
+  escudeiro: { name: 'Escudeiro', desc: 'reage devagar, erra a fresta', reaction: 0.42, error: 0.6 },
+  cavaleiro: { name: 'Cavaleiro', desc: 'duelista honesto', reaction: 0.28, error: 0.34 },
+  campeao: { name: 'Campeão', desc: 'lê a guarda e pune', reaction: 0.19, error: 0.16 },
+  carrasco: { name: 'Carrasco', desc: 'quase não erra', reaction: 0.13, error: 0.06 },
+};
+
+type TechKind = 'cut' | 'thrust' | 'mord' | 'kick';
+interface Tech {
+  id: string; kind: TechKind; pitch: number;
+  /** distância ideal (m) para a espada longa e tolerância */
+  dist: number; tol: number;
+  region: Region; gap: GapId | null;
+}
+
+/** Técnicas calibradas em Node contra um cavaleiro parado (scripts de calibração no DIARIO da F4). */
+const TECHS: Tech[] = [
+  { id: 'vertical', kind: 'cut', pitch: 0.72, dist: 1.4, tol: 0.16, region: 'head', gap: null },
+  { id: 'alto', kind: 'cut', pitch: 0.4, dist: 1.35, tol: 0.18, region: 'torso', gap: null },
+  { id: 'medio', kind: 'cut', pitch: 0.0, dist: 1.45, tol: 0.2, region: 'forearmL', gap: null },
+  { id: 'baixo', kind: 'cut', pitch: -0.4, dist: 1.4, tol: 0.18, region: 'shinL', gap: null },
+  { id: 'visor', kind: 'thrust', pitch: 0.35, dist: 1.6, tol: 0.1, region: 'head', gap: 'visor' },
+  { id: 'rosto', kind: 'thrust', pitch: 0.35, dist: 1.6, tol: 0.12, region: 'head', gap: 'face' },
+  { id: 'garganta', kind: 'thrust', pitch: 0.25, dist: 1.65, tol: 0.13, region: 'neck', gap: 'throat' },
+  { id: 'peito', kind: 'thrust', pitch: 0.0, dist: 1.62, tol: 0.15, region: 'torso', gap: null },
+  { id: 'virilha', kind: 'thrust', pitch: -0.3, dist: 1.66, tol: 0.06, region: 'groin', gap: 'groin' },
+  { id: 'mordschlag', kind: 'mord', pitch: 0.3, dist: 1.18, tol: 0.1, region: 'head', gap: null },
+  { id: 'chute', kind: 'kick', pitch: 0, dist: 1.05, tol: 0.2, region: 'torso', gap: null },
+];
+
+/** O que o bot lembra de ver no inimigo em cada passo. */
+interface Snap {
+  act: ActKind; phase: Phase; t: number; dur: number; charge: number; swingId: number;
+  guard: boolean; guardBreak: number; state: string; stun: number; stamina: number;
+  x: number; z: number; id: number;
+}
+const newSnap = (): Snap => ({ act: 'none', phase: 'wind', t: 0, dur: 0, charge: 0, swingId: 0, guard: false, guardBreak: 0, state: 'stand', stun: 0, stamina: 100, x: 0, z: 0, id: -1 });
+
+interface ScriptStep { tick: number; buttons: number; pitch: number; moveX: number }
+
+const ATTACKS: ReadonlySet<ActKind> = new Set(['cut', 'thrust', 'mord']);
+
+export class DuelBot {
+  readonly k: Knight;
+  diff: DiffDef;
+  private readonly rng: Rng;
+  /** Personalidade: agressividade, gosto por estocada, por chute e por finta. */
+  readonly style: { aggression: number; thrust: number; kick: number; feint: number };
+  private readonly snaps: Snap[] = Array.from({ length: 64 }, newSnap);
+  private tick = 0;
+  private targetId = -1;
+  // defesa
+  private threatKey = -1;
+  private defense: 'none' | 'parry' | 'block' | 'step' | 'roll' | 'ignore' = 'none';
+  private pressTick = -1;
+  private guardHeld = false;
+  // ataque
+  private plan: Tech | null = null;
+  private planUntil = 0;
+  /** espreita (fora do alcance, guarda) ou pressão (entra e golpeia) */
+  private mode: 'watch' | 'press' = 'watch';
+  private pressAt = 0;
+  private commitAt = 0;
+  private idleGuard = false;
+  private guardDecideAt = 0;
+  private aimTech: Tech | null = null;
+  private aimErr = 0;
+  /** distância em que o último golpe foi lançado */
+  private attackDist = 1.8;
+  private readonly recent: string[] = [];
+  private script: ScriptStep[] = [];
+  private chargeUntil = -1;
+  private chargeBtn = 0;
+  // movimento
+  private circleDir: 1 | -1 = 1;
+  private circleUntil = 0;
+  private wobble = 0;
+  private gripCd = 0;
+  private interactCd = 0;
+  /** distância desejada no momento (depuração) */
+  wantDist = 2;
+  lastTech = '';
+
+  constructor(k: Knight, diff: Difficulty | DiffDef, seed: number) {
+    this.k = k;
+    this.diff = typeof diff === 'string' ? DIFFICULTIES[diff] : diff;
+    this.rng = new Rng((seed ^ Math.imul(k.id + 7, 0x9e3779b1)) >>> 0);
+    const r = this.rng;
+    this.style = { aggression: r.range(0.35, 0.85), thrust: r.range(0.8, 1.25), kick: r.range(0.6, 1.4), feint: r.range(0.5, 1.5) };
+    this.circleDir = r.chance(0.5) ? 1 : -1;
+    this.schedulePress();
+  }
+
+  setDifficulty(d: Difficulty) { this.diff = DIFFICULTIES[d]; }
+
+  private get delayTicks() { return clamp(Math.round(this.diff.reaction / DT), 1, this.snaps.length - 2); }
+
+  private record(t: Knight) {
+    const s = this.snaps[this.tick % this.snaps.length];
+    const c = t.combat;
+    s.act = c.act; s.phase = c.phase; s.t = c.t; s.dur = c.dur; s.charge = c.charge; s.swingId = c.swingId;
+    s.guard = c.guard; s.guardBreak = c.guardBreak; s.state = t.state; s.stun = t.stun; s.stamina = t.stamina;
+    s.x = t.pos.x; s.z = t.pos.z; s.id = t.id;
+  }
+
+  /** O inimigo como o bot o percebe agora (atrasado pela reação). */
+  private seen(): Snap {
+    const d = Math.min(this.delayTicks, this.tick);
+    return this.snaps[(this.tick - d) % this.snaps.length];
+  }
+
+  /** Alcance relativo à espada longa (as técnicas foram calibradas com ela). */
+  private reachScale(): number {
+    const w = this.k.eq.weapon;
+    const bl = w ? WEAPONS[w.type].bladeLength : 0;
+    return clamp((0.75 + bl) / (0.75 + 0.98), 0.55, 1.25);
+  }
+
+  think(target: Knight | null, out: InputFrame): InputFrame {
+    const k = this.k;
+    out.moveX = 0; out.moveZ = 0; out.buttons = 0; out.slot = -1;
+    this.tick++;
+    if (!target || k.dead) { out.lockTarget = -1; return out; }
+    if (target.id !== this.targetId) { this.targetId = target.id; for (const s of this.snaps) Object.assign(s, newSnap()); this.threatKey = -1; this.plan = null; }
+    this.record(target);
+    const dx = target.pos.x - k.pos.x, dz = target.pos.z - k.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const yawTo = Math.atan2(dx, dz);
+    out.yaw = yawTo;
+    out.lockTarget = target.dead ? -1 : target.id;
+    out.pitch = 0;
+    this.gripCd = Math.max(0, this.gripCd - DT);
+    this.interactCd = Math.max(0, this.interactCd - DT);
+    if (target.dead) { this.move(out, dist, 2.6, yawTo); return out; }
+    if (k.state !== 'stand') {
+      // caído, rolando ou levantando: prepara a guarda
+      if (k.state === 'getup') out.buttons |= BTN.GUARD;
+      this.plan = null; this.script.length = 0;
+      return out;
+    }
+    const c = k.combat;
+    const s = this.seen();
+    const scale = this.reachScale();
+
+    // execução: inimigo no chão ou atordoado ao alcance
+    if (executable(target) && (k.eq.weapon || k.eq.dagger)) {
+      this.script.length = 0;
+      if (dist > 1.35) this.move(out, dist, 1.0, yawTo, 0);
+      else if (c.act === 'none' && this.interactCd <= 0) { out.buttons |= BTN.INTERACT; this.interactCd = 0.4; }
+      return out;
+    }
+    if (c.act === 'exec') return out;
+
+    // roteiro em curso (finta, golpe carregado)
+    if (this.runScript(out)) {
+      if (!(ATTACKS.has(c.act) && c.phase !== 'recover')) this.move(out, dist, this.wantDist, yawTo);
+      else if (c.act === 'thrust' && this.aimTech) { out.lockTarget = -1; out.yaw = this.aimYaw(target, this.aimTech); }
+      return out;
+    }
+    if (this.chargeUntil > this.tick && c.act !== 'none' && c.phase === 'wind') {
+      out.buttons |= this.chargeBtn;
+      return out;
+    }
+
+    // bandagem em curso: fica longe e deixa terminar
+    if (c.act === 'bandage') { this.move(out, dist, 99, yawTo, 0.2); return out; }
+
+    // ---------------- defesa
+    const theirReach = this.theirReach(target);
+    const threat = ATTACKS.has(s.act) && s.phase !== 'recover' && dist < theirReach + 0.55;
+    const kickThreat = s.act === 'kick' && dist < 1.7;
+    if (threat || kickThreat) {
+      const key = s.id * 100000 + s.swingId * 10 + (s.act === 'cut' ? 1 : s.act === 'thrust' ? 2 : s.act === 'mord' ? 3 : 4);
+      if (key !== this.threatKey) { this.threatKey = key; this.chooseDefense(s, dist, theirReach, kickThreat, c.act !== 'none'); }
+      if (this.defend(out, s, dist, theirReach, yawTo)) return out;
+    } else if (this.defense !== 'none') {
+      this.defense = 'none'; this.pressTick = -1;
+    }
+
+    // ---------------- ataque
+    // contra-ataque logo depois do parry
+    if (c.riposte > 0 && c.act === 'none') {
+      const t = this.pickTech(target, s, dist, scale, true);
+      if (t && Math.abs(dist - t.dist * scale) < t.tol * 2.5 + 0.2) { this.strike(out, t, false); this.move(out, dist, t.dist * scale, yawTo, 0); return out; }
+    }
+    // emenda (combo) na recuperação do golpe
+    const comboOk = c.act !== 'none' && c.phase === 'recover' && c.t > c.dur * 0.3 && (c.act === 'cut' || c.act === 'thrust');
+    if (comboOk && this.rng.chance(0.06 * this.style.aggression) && k.stamina > 30 && dist < 1.7 * scale) {
+      const t = this.pickTech(target, s, dist, scale, false);
+      if (t && t.kind === 'cut' && Math.abs(dist - t.dist * scale) < t.tol + 0.15) this.strike(out, t, false);
+    }
+    const ready = c.act === 'none';
+    const lowStamina = k.stamina < 26;
+    // sangrando forte: recua e enfaixa quando tiver espaço
+    const wantsBandage = k.bleed > 1.2 && k.eq.bandages > 0 && k.hp > 12;
+    if (wantsBandage && ready) {
+      const safe = dist > theirReach + 1.0 && !ATTACKS.has(s.act);
+      if (safe) { out.buttons |= BTN.BANDAGE; this.plan = null; this.mode = 'watch'; return out; }
+      this.move(out, dist, theirReach + 2.2, yawTo, 0.7);
+      return out;
+    }
+    const oppBusy = ATTACKS.has(s.act) && s.phase !== 'recover';
+    const opening = this.opening(s);
+    // pune na hora: inimigo aberto e alguma técnica já ao alcance
+    if (ready && opening >= 0.85 && !lowStamina && this.rng.chance(0.3 - this.diff.error * 0.15)) {
+      const t = this.pickTech(target, s, dist, scale, false);
+      if (t && t.kind !== 'mord' && Math.abs(dist - t.dist * scale) < t.tol + 0.12) {
+        this.strike(out, t, this.chargeWanted(s));
+        this.afterAttack();
+        this.move(out, dist, t.dist * scale, yawTo, 0);
+        return out;
+      }
+    }
+    // espreita -> pressão: o bot decide entrar quando vê abertura ou quando perde a paciência
+    if (this.mode === 'watch' && ready && !lowStamina && !oppBusy && (opening >= 0.7 || this.tick >= this.pressAt)) {
+      this.plan = this.pickTech(target, s, dist, scale, false);
+      this.aimErr = this.rng.gauss() * this.diff.error * 0.12;
+      if (this.plan) { this.mode = 'press'; this.planUntil = this.tick + Math.round(this.rng.range(1.0, 2.0) / DT); this.commitAt = this.tick + Math.round(this.rng.range(0.05, 0.45) / DT); }
+    }
+    if (this.mode === 'press' && (this.tick > this.planUntil || lowStamina || !this.plan)) { this.mode = 'watch'; this.plan = null; this.schedulePress(); }
+    let want = (theirReach + 0.3) + (lowStamina ? 1.1 : 0) + this.wobbleOff();
+    // durante o próprio golpe: segura a distância do golpe (entra um pouco no armado) e acompanha o alvo com a ponta
+    if (ATTACKS.has(c.act) && c.phase !== 'recover') {
+      want = this.attackDist;
+      if (c.act === 'thrust' && this.aimTech) { out.lockTarget = -1; out.yaw = this.aimYaw(target, this.aimTech); }
+    }
+    else if (c.act === 'kick') want = 0.9;
+    if (this.mode === 'press' && this.plan && ready) {
+      const p = this.plan;
+      want = p.dist * scale;
+      // empunhadura para a técnica
+      const needGrip = p.kind === 'mord' ? 'mordschlag' : 'normal';
+      if (c.grip !== needGrip) {
+        if (this.gripCd <= 0) { out.buttons |= BTN.GRIP; this.gripCd = 0.12; }
+      } else if (!oppBusy || this.rng.chance(0.04 * (1 - this.diff.error))) {
+        const err = Math.abs(dist - want);
+        // mira: perto da distância, encara o ponto previsto do alvo (cabeça, pescoço, virilha) em vez do centro
+        let aimYaw = yawTo;
+        if (err < p.tol + 0.3 && p.kind === 'thrust') { aimYaw = this.aimYaw(target, p); out.lockTarget = -1; out.yaw = aimYaw; }
+        const aim = Math.abs(wrapAngle(aimYaw - k.yaw));
+        if (err < p.tol && aim < (p.kind === 'thrust' ? 0.06 + this.diff.error * 0.08 : 0.2) && k.stamina > 12 && this.tick >= this.commitAt && this.rng.chance(0.4)) {
+          const feint = p.kind !== 'kick' && s.guard && this.rng.chance(0.2 * this.style.feint * (1 - this.diff.error * 0.5));
+          if (feint) this.feint(out, p);
+          else this.strike(out, p, this.chargeWanted(s));
+          this.afterAttack();
+        }
+      }
+    } else if (c.act === 'none' && c.grip !== 'normal' && this.gripCd <= 0 && (!this.plan || this.plan.kind !== 'mord')) {
+      out.buttons |= BTN.GRIP; this.gripCd = 0.12;
+    }
+    this.wantDist = want;
+    this.move(out, dist, want, yawTo);
+    // golpeando: pés plantados (andar gira o tronco e tira a ponta da linha)
+    if (ATTACKS.has(c.act) && c.phase !== 'recover' && !(out.buttons & (BTN.ATTACK | BTN.THRUST))) { out.moveX = 0; out.moveZ = 0; }
+    // guarda enquanto espera, se o inimigo estiver perto: decisão que dura um tempo (não pisca)
+    if (this.tick >= this.guardDecideAt) {
+      const near = dist < theirReach + 0.3;
+      this.idleGuard = near && this.rng.chance(0.45 + (1 - this.diff.error) * 0.35);
+      this.guardDecideAt = this.tick + Math.round(this.rng.range(0.4, 1.4) / DT);
+    }
+    if (this.idleGuard && this.mode === 'watch' && c.act === 'none' && !(out.buttons & ~(BTN.SPRINT | BTN.GUARD)) && dist < theirReach + 0.5) out.buttons |= BTN.GUARD;
+    return out;
+  }
+
+  // ------------------------------------------------------------------ defesa
+  private theirReach(t: Knight): number {
+    const w = t.eq.weapon;
+    return w ? 0.75 + WEAPONS[w.type].bladeLength * 0.95 : 1.1;
+  }
+
+  private chooseDefense(s: Snap, dist: number, reach: number, kick: boolean, busy: boolean) {
+    const r = this.rng, e = this.diff.error, k = this.k;
+    this.pressTick = -1;
+    if (r.chance(e * 0.3)) { this.defense = 'ignore'; return; }
+    if (kick) { this.defense = k.stamina > 30 && r.chance(0.5) ? 'step' : 'ignore'; return; }
+    if (busy) {
+      const c = k.combat;
+      const canCancel = c.phase === 'wind' && c.act !== 'kick' && c.act !== 'exec';
+      if (!canCancel || !r.chance((1 - e) * 0.65)) { this.defense = 'ignore'; return; }
+    }
+    const early = s.phase === 'wind' && s.t < s.dur * 0.6;
+    const charged = s.charge > 0.12;
+    const heavy = (this.k.host.knights[s.id]?.eq.weapon?.type ?? '') === 'montante';
+    const roll = (charged || heavy ? 0.28 : 0.1) * (k.stamina > 40 ? 1 : 0);
+    const step = early && dist > reach - 0.45 ? 0.3 : 0;
+    const parry = (1 - e) * 0.62;
+    const x = r.next();
+    if (x < roll) this.defense = 'roll';
+    else if (x < roll + step) this.defense = 'step';
+    else if (r.chance(parry)) {
+      this.defense = 'parry';
+      // quando o golpe chega (tempo real): impacto ≈ fim do armado + parte do golpe
+      const strikeDur = s.act === 'cut' ? s.dur * (0.36 / 0.34) : s.act === 'thrust' ? s.dur * (0.17 / 0.28) : s.dur * (0.3 / 0.4);
+      const frac = s.act === 'thrust' ? 0.75 : s.act === 'mord' ? 0.5 : 0.45;
+      let toImpact: number;
+      if (s.phase === 'wind') toImpact = Math.max(0, s.dur - s.t) + strikeDur * frac + (s.charge > 0 ? 0.2 : 0);
+      else toImpact = Math.max(0, s.dur * frac - s.t);
+      const delay = this.delayTicks;
+      const impactTick = this.tick - delay + Math.round(toImpact / DT);
+      const jitter = r.gauss() * e * 0.14;
+      this.pressTick = impactTick - Math.round((0.11 + jitter) / DT);
+    } else this.defense = 'block';
+  }
+
+  /** Devolve true se a defesa decidiu o quadro. */
+  private defend(out: InputFrame, s: Snap, dist: number, reach: number, yawTo: number): boolean {
+    const k = this.k, c = k.combat;
+    switch (this.defense) {
+      case 'ignore':
+        return false;
+      case 'step':
+        this.move(out, dist, reach + 0.6, yawTo, 0);
+        out.moveZ = -1;
+        return true;
+      case 'roll': {
+        if (c.act === 'none' && k.stamina > 20) {
+          out.buttons |= BTN.ROLL;
+          out.moveZ = -0.6; out.moveX = this.circleDir;
+          this.defense = 'block';
+        }
+        return true;
+      }
+      case 'parry': {
+        this.move(out, dist, this.wantDist, yawTo);
+        if (this.tick < this.pressTick) {
+          // solta a guarda para poder apertar no tempo
+          return true;
+        }
+        if (c.act !== 'none' && c.phase === 'wind' && c.act !== 'exec') out.buttons |= BTN.GUARD; // finta defensiva
+        out.buttons |= BTN.GUARD;
+        return true;
+      }
+      case 'block':
+        this.move(out, dist, this.wantDist, yawTo);
+        if (c.act === 'none' || (c.phase === 'wind' && c.act !== 'exec')) out.buttons |= BTN.GUARD;
+        return true;
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------------ ataque
+  /** Dano esperado através das camadas da região (com a fresta, se a técnica mira nela). */
+  private through(t: Knight, region: Region, kind: 'cut' | 'thrust' | 'blunt', gap: GapId | null): { rem: number; plate: boolean; hasGap: boolean } {
+    const layers = t.eq.layersAt(region);
+    let rem = 1, plate = false, hasGap = false, first = true;
+    for (const L of layers) {
+      if (L.item && gap && L.gaps.includes(gap) && (kind === 'thrust' || !GAPS[gap].point)) { hasGap = true; continue; }
+      const absorb = (LAYERS[L.layer] as unknown as Record<string, number>)[kind] ?? 0;
+      const cov = L.item ? L.coverage : 1;
+      rem *= 1 - absorb * cov;
+      if (first && L.item) { plate = L.layer === 'plate'; first = false; }
+    }
+    return { rem, plate, hasGap };
+  }
+
+  private pickTech(t: Knight, s: Snap, dist: number, scale: number, riposte: boolean): Tech | null {
+    const k = this.k;
+    const w = k.eq.weapon;
+    if (!w) return null;
+    const wt = WEAPONS[w.type];
+    const e = this.diff.error;
+    // abertura: o quanto o inimigo pode se defender agora (como o bot o vê)
+    let open = this.opening(s);
+    if (riposte) open = Math.max(open, 0.85);
+    let best: Tech | null = null, bv = -1;
+    for (const tech of TECHS) {
+      if (w.type === 'dagger' && tech.kind !== 'thrust' && tech.kind !== 'kick') continue;
+      if (tech.kind === 'mord' && (w.type === 'dagger' || riposte)) continue;
+      if (tech.gap && !t.eq.layersAt(tech.region).some((L) => L.gaps.includes(tech.gap!))) continue;
+      let v: number;
+      if (tech.kind === 'kick') {
+        v = s.guard && dist < 2.2 ? 26 * this.style.kick : 5;
+        if (k.stamina < 40) v *= 0.4;
+      } else {
+        const kind = tech.kind === 'mord' ? 'blunt' : tech.kind;
+        const base = kind === 'cut' ? 30 * wt.cut * 1.45 : kind === 'thrust' ? 40 * wt.thrust * 1.35 : 24 * wt.blunt * DMG.mordschlag.mul * 1.5;
+        const th = this.through(t, tech.region, kind, tech.gap);
+        const regionMul = (DMG.regions as Record<string, number>)[tech.region] ?? 1;
+        v = base * th.rem * regionMul;
+        // frestas pequenas: a mira erra com o erro do bot
+        if (tech.gap) v *= th.hasGap ? 1.2 - e * 0.9 : 0.3;
+        // corte na placa resvala e dá recuo: ruim
+        if (kind === 'cut' && th.plate) v *= 0.35;
+        if (kind === 'blunt') v += t.eq.helmetClosed() ? 16 : 10; // atordoa
+        if (kind === 'thrust') v *= this.style.thrust;
+        // técnica lenta (mordschlag precisa trocar a empunhadura)
+        if (tech.kind === 'mord' && k.combat.grip !== 'mordschlag') v *= 0.65;
+        v *= tech.kind === 'mord' ? 0.85 : 1;
+      }
+      // abertura do inimigo (o chute ignora a guarda)
+      v *= tech.kind === 'kick' ? 1 : open;
+      // distância: preferir o que já está ao alcance
+      v *= 1 / (1 + Math.abs(dist - tech.dist * scale) * 0.8);
+      // variedade (não repete a mesma coisa)
+      const rep = this.recent.filter((r) => r === tech.id).length;
+      v *= 1 - rep * 0.22;
+      // ruído de decisão
+      v *= 1 + this.rng.gauss() * (0.15 + e * 0.45);
+      if (v > bv) { bv = v; best = tech; }
+    }
+    return best;
+  }
+
+  /** Yaw que alinha a estocada com a parte visada, com antecipação do movimento do alvo e erro de mira. */
+  private aimYaw(t: Knight, tech: Tech): number {
+    const k = this.k;
+    const bone = tech.region === 'head' ? B.Head : tech.region === 'neck' ? B.Neck : tech.region === 'groin' ? B.Pelvis : B.Chest;
+    const p = t.body.pos[bone];
+    const lead = 0.3 * (1 - this.diff.error * 0.6);
+    const x = p.x + t.vel.x * lead - k.pos.x, z = p.z + t.vel.z * lead - k.pos.z;
+    return Math.atan2(x, z) + this.aimErr;
+  }
+
+  /** Quanto o inimigo (como o bot o vê) está aberto: 0 = guarda firme, 1 = indefeso. */
+  private opening(s: Snap): number {
+    if (s.state !== 'stand') return 1;
+    if (s.stun > 0 || s.guardBreak > 0 || s.act === 'parried' || s.act === 'recoil') return 1;
+    if (ATTACKS.has(s.act) && s.phase === 'recover') return 0.9;
+    if (s.act === 'kick') return 0.85;
+    if (s.stamina < 15) return 0.75;
+    if (s.guard) return 0.2;
+    return 0.45;
+  }
+
+  private afterAttack() {
+    this.plan = null;
+    this.mode = 'watch';
+    this.schedulePress();
+  }
+
+  private schedulePress() {
+    const a = this.style.aggression;
+    this.pressAt = this.tick + Math.round(this.rng.range(0.9, 3.4) * (1.4 - a) / DT);
+  }
+
+  private chargeWanted(s: Snap): boolean {
+    return s.state !== 'stand' || s.stun > 0.4 || s.guardBreak > 0.3;
+  }
+
+  private strike(out: InputFrame, t: Tech, charge: boolean) {
+    const e = this.diff.error;
+    const pitch = t.pitch + this.rng.gauss() * e * (t.gap ? 0.26 : 0.3);
+    const side = this.rng.chance(0.5) ? 1 : -1;
+    let btn = 0;
+    switch (t.kind) {
+      case 'cut': btn = BTN.ATTACK; out.moveX = side; break;
+      case 'thrust': btn = BTN.THRUST; break;
+      case 'mord': btn = BTN.ATTACK; break;
+      case 'kick': btn = BTN.KICK; break;
+    }
+    out.buttons = (out.buttons & ~BTN.GUARD) | btn;
+    out.pitch = pitch;
+    this.attackDist = t.dist * this.reachScale();
+    this.aimTech = t;
+    if (charge && t.kind !== 'kick') { this.chargeUntil = this.tick + Math.round(this.rng.range(0.15, 0.5) / DT); this.chargeBtn = btn; }
+    else this.chargeUntil = -1;
+    // o roteiro mantém a altura do golpe durante o armado
+    this.script.push({ tick: this.tick + 1, buttons: charge ? btn : 0, pitch, moveX: 0 });
+    this.recent.push(t.id);
+    if (this.recent.length > 3) this.recent.shift();
+    this.lastTech = t.id;
+  }
+
+  /** Finta: arma um corte, cancela com a guarda e emenda outro golpe. */
+  private feint(out: InputFrame, real: Tech) {
+    const e = this.diff.error;
+    const fakePitch = real.pitch > 0.2 ? -0.35 : 0.45;
+    out.buttons = BTN.ATTACK;
+    out.pitch = fakePitch;
+    out.moveX = this.rng.sign();
+    const t0 = this.tick;
+    const cancel = t0 + Math.round(this.rng.range(0.1, 0.16) / DT);
+    for (let i = t0 + 1; i < cancel; i++) this.script.push({ tick: i, buttons: 0, pitch: fakePitch, moveX: 0 });
+    this.script.push({ tick: cancel, buttons: BTN.GUARD, pitch: fakePitch, moveX: 0 });
+    const pitch = real.pitch + this.rng.gauss() * e * 0.12;
+    const btn = real.kind === 'thrust' ? BTN.THRUST : BTN.ATTACK;
+    this.script.push({ tick: cancel + 1, buttons: 0, pitch, moveX: 0 });
+    this.script.push({ tick: cancel + 2, buttons: btn, pitch, moveX: real.kind === 'cut' ? -out.moveX : 0 });
+    this.script.push({ tick: cancel + 3, buttons: 0, pitch, moveX: 0 });
+    this.recent.push(real.id);
+    if (this.recent.length > 3) this.recent.shift();
+    this.lastTech = 'finta+' + real.id;
+    this.attackDist = real.dist * this.reachScale();
+    this.aimTech = real;
+  }
+
+  private runScript(out: InputFrame): boolean {
+    if (!this.script.length) return false;
+    while (this.script.length && this.script[0].tick < this.tick) this.script.shift();
+    const st = this.script[0];
+    if (!st || st.tick !== this.tick) return this.script.length > 0 && this.script[0].tick - this.tick < 30 && this.k.combat.act !== 'none';
+    this.script.shift();
+    out.buttons = st.buttons;
+    out.pitch = st.pitch;
+    if (st.moveX) out.moveX = st.moveX;
+    return true;
+  }
+
+  // ------------------------------------------------------------------ movimento
+  private wobbleOff(): number {
+    this.wobble += DT * (0.6 + this.style.aggression * 0.5);
+    return Math.sin(this.wobble * 2.1) * 0.18 + Math.sin(this.wobble * 0.73) * 0.12;
+  }
+
+  /** Vai para a distância pedida, rodeando o inimigo; puxa para o centro perto das paredes. */
+  private move(out: InputFrame, dist: number, want: number, yawTo: number, circle = 0.42) {
+    const k = this.k;
+    if (this.tick >= this.circleUntil) {
+      this.circleUntil = this.tick + Math.round(this.rng.range(1.2, 3.5) / DT);
+      if (this.rng.chance(0.55)) this.circleDir = this.circleDir === 1 ? -1 : 1;
+    }
+    const err = dist - want;
+    let mz = Math.abs(err) < 0.06 ? 0 : clamp(err * 3, -1, 1);
+    let mx = Math.abs(err) < 0.35 ? circle * this.circleDir : circle * 0.4 * this.circleDir;
+    // limites da arena: vetor para o centro no referencial do olhar
+    const R = k.host.world.radius;
+    const r = Math.hypot(k.pos.x, k.pos.z);
+    if (r > R * 0.7) {
+      const pull = clamp((r - R * 0.7) / (R * 0.2), 0, 1);
+      const wx = -k.pos.x / r, wz = -k.pos.z / r;
+      const cy = Math.cos(yawTo), sy = Math.sin(yawTo);
+      mz += (wx * sy + wz * cy) * pull;
+      mx += (-wx * cy + wz * sy) * pull;
+    }
+    out.moveZ = clamp(mz, -1, 1);
+    out.moveX = out.moveX || clamp(mx, -1, 1);
+    if (dist > 7 && err > 0) out.buttons |= BTN.SPRINT;
+  }
+}

@@ -105,7 +105,7 @@ export function computeStrike(s: StrikeInput): StrikeResult {
   const absorbKind = kind === 'kick' ? 'blunt' : kind;
   for (const L of s.layers) {
     const gap = L.item ? gapAt(L.gaps, s.region, s.t, s.angle) : null;
-    if (gap) { r.gap ??= gap; continue; }
+    if (gap && (kind === 'thrust' || !GAPS[gap].point)) { r.gap ??= gap; continue; }
     if (L.item && s.roll > L.coverage) continue; // ponto que a peça não cobre
     const layer = LAYERS[L.layer];
     if (first) {

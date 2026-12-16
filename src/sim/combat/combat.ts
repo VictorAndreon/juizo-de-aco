@@ -12,7 +12,7 @@ import { B } from '../skeleton.ts';
 import type { Knight } from '../knight/knight.ts';
 import { EXEC, armpitSide, chooseKind, execKill, execPose, execStandoff, execTarget, findExecVictim, stanceDir, type ExecState } from './execution.ts';
 
-export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec';
+export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage';
 export type Phase = 'wind' | 'strike' | 'recover';
 
 /** Repouso: ponta para a frente e para baixo, fora da linha central (só a guarda ativa cobre o corpo). */
@@ -21,9 +21,12 @@ const RUN_POSE: SwordPose = swordPose(v3(-0.22, -0.32, 0.1), v3(-0.05, 0.3, 1), 
 const PARRIED_POSE: SwordPose = swordPose(v3(-0.32, 0.18, 0.12), v3(-0.85, 0.5, 0.1), v3(0, 0, 1));
 const HALF_GUARD: SwordPose = swordPose(v3(-0.06, -0.06, 0.26), v3(0.05, 0.2, 1), v3(0, -1, 0.2));
 const MORD_GUARD: SwordPose = swordPose(v3(-0.1, 0.1, 0.22), v3(0.1, 0.85, 0.4), v3(0, 0.2, -1));
+/** Enfaixando: espada baixa, ponta no chão, ao lado do corpo. */
+const BANDAGE_POSE: SwordPose = swordPose(v3(-0.22, -0.42, 0.12), v3(-0.2, -0.9, 0.35), v3(0, 0, 1));
+export const BANDAGE = { dur: 2.4, keep: 0.15 };
 
 const _tmp = newSwordPose();
-const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7 };
+const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8 };
 const CUT_IDX: Record<CutDir, number> = { hr: 0, hl: 1, mr: 2, ml: 3, lr: 4, ll: 5, v: 6 };
 
 export class Combat {
@@ -99,6 +102,7 @@ export class Combat {
   /** Interrompe a ação (golpe recebido, queda). */
   interrupt() {
     if (this.act === 'exec') this.finishExec();
+    if (this.act === 'bandage') this.k.host.emit({ type: 'bandage', knight: this.k.id, done: false });
     if (this.act !== 'none' && this.act !== 'parried') this.end();
     this.kick = 0;
   }
@@ -148,6 +152,11 @@ export class Combat {
     if (pressed & BTN.GUARD && this.act !== 'none' && this.phase === 'wind' && this.act !== 'kick' && this.act !== 'exec') { k.useStamina(5); this.end(); }
     // execução
     if (pressed & BTN.INTERACT && this.act === 'none') this.tryExecute();
+    // bandagem: parado, sem golpear, 2,4 s; estanca quase todo o sangramento
+    if (pressed & BTN.BANDAGE && this.act === 'none' && k.eq.bandages > 0 && k.bleed > 0.05) {
+      this.start('bandage', 'recover', BANDAGE.dur);
+      k.host.emit({ type: 'bandage', knight: k.id, done: false });
+    }
     // troca de empunhadura (parado)
     if (pressed & BTN.GRIP && this.act === 'none' && wt && w!.type !== 'dagger') {
       this.grip = this.grip === 'normal' ? (wt.hands > 1 ? 'half' : 'mordschlag') : this.grip === 'half' ? 'mordschlag' : 'normal';
@@ -199,7 +208,7 @@ export class Combat {
     const wt = WEAPONS[k.eq.weapon!.type];
     if (!this.cost(9 * wt.stamina)) return;
     this.thrustH = clamp(pitch * 2.2, -1, 1);
-    this.start('thrust', 'wind', 0.24 / this.speed);
+    this.start('thrust', 'wind', 0.28 / this.speed);
     this.charge = 0; this.power = 1;
   }
 
@@ -286,12 +295,12 @@ export class Combat {
           mordPose(_tmp, 0);
           lerpSword(tgt, this.from, _tmp, smoothstep(0, 1, u));
           pitch = -10 * u; yaw = -8 * u;
-          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.22 / this.speed);
+          if (u >= 1 && !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec)) this.beginStrike(0.3 / this.speed);
           chase = 30;
         } else if (this.phase === 'strike') {
           mordPose(tgt, 0.5 - 0.5 * Math.cos(Math.PI * u));
-          pitch = lerp(-10, 22, u); yaw = lerp(-8, 6, u); lunge = 0.15 * Math.sin(Math.PI * u);
-          assist = 0.3; chase = 60;
+          pitch = lerp(-10, 22, u); yaw = lerp(-8, 6, u); lunge = 0.2 * Math.sin(Math.PI * u);
+          assist = 0.5; chase = 60;
           if (u >= 1) this.next('recover', 0.4 / this.speed);
         } else {
           mordPose(_tmp, 1);
@@ -318,6 +327,18 @@ export class Combat {
         yaw = -20 * Math.sin(Math.PI * u); pitch = -10 * Math.sin(Math.PI * u);
         chase = 18;
         if (u >= 1) this.end();
+        break;
+      case 'bandage':
+        lerpSword(tgt, this.from, BANDAGE_POSE, smoothstep(0, 0.25, u));
+        if (u > 0.85) lerpSword(tgt, BANDAGE_POSE, this.baseGuard(input), smoothstep(0.85, 1, u));
+        pitch = 22 * Math.sin(Math.PI * Math.min(1, u * 1.15)); yaw = 12 * Math.sin(Math.PI * u);
+        chase = 12;
+        if (u >= 1) {
+          k.eq.bandages--;
+          k.bleed = k.bleed * BANDAGE.keep < 0.4 ? 0 : k.bleed * BANDAGE.keep;
+          k.host.emit({ type: 'bandage', knight: k.id, done: true });
+          this.end();
+        }
         break;
       case 'exec': {
         const e = this.exec!;
@@ -372,6 +393,7 @@ export class Combat {
     }
     let h: 'high' | 'mid' | 'low' = input.pitch > 0.3 ? 'high' : input.pitch < -0.3 ? 'low' : 'mid';
     let side = h === 'high' ? 0 : -1;
+    let thrust = false;
     if (best) {
       const c = best.combat;
       const key = best.id * 1e6 + c.swingId * 100 + ACT_IDX[c.act] * 10 + CUT_IDX[c.cut];
@@ -384,11 +406,11 @@ export class Combat {
           h = def.height === 'high' ? 'high' : def.height === 'low' ? 'low' : 'mid';
           side = -def.side; // golpe pela direita dele chega pela minha esquerda (0 = vertical)
         } else if (c.act === 'mord') { h = 'high'; side = 0; }
-        else if (c.act === 'thrust') { h = c.thrustH > 0.5 ? 'high' : c.thrustH < -0.5 ? 'low' : 'mid'; side = -1; }
+        else if (c.act === 'thrust') { h = c.thrustH > 0.5 ? 'high' : c.thrustH < -0.5 ? 'low' : 'mid'; side = -1; thrust = true; }
       }
     }
     this.guardH = h; this.guardSide = side;
-    return guardPose(_guardTmp, h, side);
+    return guardPose(_guardTmp, h, side, thrust);
   }
 
   /** Começa uma execução se houver vítima ao alcance. */

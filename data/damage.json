@@ -17,7 +17,7 @@
   "stagger": { "balanceToStagger": 16, "strengthDrop": 0.55 },
   "limp": { "perDamage": 0.025 },
   "disarm": { "handDamage": 14, "forearmDamage": 22 },
-  "critical": { "comment": "dano em cabeça/pescoço acima disto mata na hora", "head": 55, "neck": 45 },
+  "critical": { "comment": "dano em cabeça/pescoço acima disto mata na hora (abaixo disso a garganta furada sangra até a morte)", "head": 55, "neck": 58 },
   "mordschlag": { "mul": 1.35 },
   "halfsword": { "thrustGapMul": 1.3, "cutMul": 0.5 },
   "charge": { "maxSec": 0.55, "maxMul": 1.45 },

@@ -20,7 +20,8 @@ export interface ArmorPiece {
   name: string; slot: Slot; level: number; layer: LayerId; mass: number; integrity: number; closed?: boolean;
   covers: Partial<Record<Region, { coverage: number; gaps: GapId[] }>>;
 }
-export interface GapDef { name: string; region: string; t: [number, number]; angle: [number, number]; side: string }
+/** point: fenda estreita (visor) onde só a ponta entra; corte bate na placa. */
+export interface GapDef { name: string; region: string; t: [number, number]; angle: [number, number]; side: string; point?: boolean }
 export interface Loadout { pieces: string[]; weapon: WeaponTypeId; quality: QualityId }
 
 export const WEAPONS = weaponsJson.types as Record<WeaponTypeId, WeaponType>;

@@ -299,13 +299,24 @@ export class Ragdoll {
   }
 
   /** Assistência de mundo num corpo: puxa a velocidade em direção a um alvo (usado nas mãos para golpes precisos). */
-  assist(i: number, target: V3, targetRot: Q4 | null, gain: number, current: WorldPose, rotGain = gain) {
+  assist(i: number, target: V3, targetRot: Q4 | null, gain: number, current: WorldPose, rotGain = gain, prev: WorldPose | null = null) {
     if ((gain <= 0 && rotGain <= 0) || this.severed[i]) return;
     const b = this.bodies[i];
     const cp = current.pos[i];
     const lv = b.GetLinearVelocity();
     const k = 0.5;
-    const tx = ((target.x - cp.x) * k) / DT, ty = ((target.y - cp.y) * k) / DT, tz = ((target.z - cp.z) * k) / DT;
+    let tx = ((target.x - cp.x) * k) / DT, ty = ((target.y - cp.y) * k) / DT, tz = ((target.z - cp.z) * k) / DT;
+    // alimentação direta: a velocidade do próprio alvo (movimentos muito rápidos, como o mordschlag)
+    let fx = 0, fy = 0, fz = 0;
+    if (prev) {
+      const pp = prev.pos[i];
+      tx += (target.x - pp.x) / DT; ty += (target.y - pp.y) / DT; tz += (target.z - pp.z) / DT;
+      if (targetRot) {
+        qMul(_q, targetRot, qConj(_q2, prev.rot[i]));
+        qToRotVec(_rv, qNorm(_q, _q));
+        fx = _rv.x / DT; fy = _rv.y / DT; fz = _rv.z / DT;
+      }
+    }
     this.tv.Set(lv.GetX() + (tx - lv.GetX()) * gain, lv.GetY() + (ty - lv.GetY()) * gain, lv.GetZ() + (tz - lv.GetZ()) * gain);
     const av = b.GetAngularVelocity();
     if (targetRot) {
@@ -313,7 +324,7 @@ export class Ragdoll {
       qToRotVec(_rv, qNorm(_q, _q));
       const kr = 0.45;
       const g = Math.min(1, rotGain);
-      this.tv2.Set(av.GetX() + ((_rv.x * kr) / DT - av.GetX()) * g, av.GetY() + ((_rv.y * kr) / DT - av.GetY()) * g, av.GetZ() + ((_rv.z * kr) / DT - av.GetZ()) * g);
+      this.tv2.Set(av.GetX() + ((_rv.x * kr) / DT + fx - av.GetX()) * g, av.GetY() + ((_rv.y * kr) / DT + fy - av.GetY()) * g, av.GetZ() + ((_rv.z * kr) / DT + fz - av.GetZ()) * g);
     } else this.tv2.Set(av.GetX(), av.GetY(), av.GetZ());
     this.phys.bi.SetLinearAndAngularVelocity(b.GetID(), this.tv, this.tv2);
   }

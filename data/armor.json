@@ -41,7 +41,7 @@
       "covers": { "thighR": { "coverage": 0.85, "gaps": ["kneeBack"] }, "thighL": { "coverage": 0.85, "gaps": ["kneeBack"] }, "shinR": { "coverage": 0.92, "gaps": ["kneeBack"] }, "shinL": { "coverage": 0.92, "gaps": ["kneeBack"] }, "footR": { "coverage": 0.9, "gaps": [] }, "footL": { "coverage": 0.9, "gaps": [] } } }
   },
   "gaps": {
-    "visor": { "name": "visor", "region": "head", "t": [0.35, 0.7], "angle": [-35, 35], "side": "front" },
+    "visor": { "name": "visor", "region": "head", "t": [0.35, 0.7], "angle": [-35, 35], "side": "front", "point": true },
     "face": { "name": "rosto", "region": "head", "t": [0.0, 0.75], "angle": [-60, 60], "side": "front" },
     "throat": { "name": "garganta", "region": "neck", "t": [0.0, 1.0], "angle": [-50, 50], "side": "front" },
     "armpit": { "name": "axila", "region": "torso", "t": [0.55, 1.0], "angle": [65, 125], "side": "sides" },

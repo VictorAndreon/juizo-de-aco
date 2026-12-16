@@ -90,17 +90,23 @@ export function thrustPose(out: SwordPose, height: number, u: number, half: bool
   const y = clamp(height, -1, 1);
   const ty = y > 0 ? 0.2 * y + 0.02 : 0.24 * y;
   const s = smoothstep(0, 1, u);
-  vSet(out.p, lerp(-0.12, -0.04, s), lerp(-0.08 + ty * 0.3, ty, s), lerp(0.02, half ? 0.5 : 0.66, s));
+  // a mão já sobe no armado: a ponta viaja quase reta na altura do alvo (estocada alta não sobe raspando o queixo)
+  vSet(out.p, lerp(-0.12, -0.04, s), lerp(-0.06 + ty * 0.75, ty, s), lerp(0.02, half ? 0.5 : 0.66, s));
   // o peito inclina para a frente na estocada: a direção compensa para a ponta subir até o peito do alvo
-  vSet(out.d, lerp(0.1, 0.03, s), lerp(0.12, 0.3 + y * 0.28, s), 1);
+  vSet(out.d, lerp(0.1, 0.13, s), lerp(0.12, 0.3 + y * 0.28, s), 1);
   vNorm(out.d, out.d);
   vSet(out.e, 0, -1, 0);
   return out;
 }
 
-/** Guarda: alta (cobre cabeça), média, baixa; lado -1 direita, 1 esquerda (para onde vem o golpe). */
-export function guardPose(out: SwordPose, height: 'high' | 'mid' | 'low', side: number): SwordPose {
-  if (height === 'high' && side === 0) {
+/** Guarda: alta (cobre cabeça), média, baixa; lado -1 direita, 1 esquerda (para onde vem o golpe).
+ *  thrust: contra estocada a lâmina fecha a linha central (cruza na frente do rosto, do peito ou da virilha). */
+export function guardPose(out: SwordPose, height: 'high' | 'mid' | 'low', side: number, thrust = false): SwordPose {
+  if (thrust) {
+    if (height === 'low') { vSet(out.p, -0.04, -0.24, 0.32); vSet(out.d, 0.22, -0.8, 0.5); vSet(out.e, 1, 0, 0.1); }
+    else if (height === 'high') { vSet(out.p, -0.06, 0.02, 0.32); vSet(out.d, 0.3, 0.9, 0.3); vSet(out.e, 1, -0.2, 0); }
+    else { vSet(out.p, -0.06, -0.14, 0.34); vSet(out.d, 0.26, 0.92, 0.28); vSet(out.e, 1, -0.2, 0); }
+  } else if (height === 'high' && side === 0) {
     // golpe vertical: lâmina atravessada acima da testa, ponta para a esquerda
     vSet(out.p, -0.1, 0.42, 0.26); vSet(out.d, 0.95, 0.2, 0.15); vSet(out.e, 0, 1, 0.2);
   } else if (height === 'high') {
@@ -123,11 +129,14 @@ export function guardPose(out: SwordPose, height: 'high' | 'mid' | 'low', side: 
 
 /** Mordschlag: segura pela lâmina; a cruz desce como martelo. d = da mão para a guarda. */
 export function mordPose(out: SwordPose, u: number): SwordPose {
-  // armado alto atrás, desce em arco vertical
-  const a = lerp(-2.2, 0.9, smoothstep(0, 1, u)); // ângulo no plano sagital (0 = para a frente)
-  vSet(out.d, -0.05, -Math.sin(a), Math.cos(a));
+  // armado alto atrás; as mãos sobem e avançam até a altura da cabeça (impacto em u = 0,5 com a cruz à frente,
+  // na altura do elmo do outro) e depois descem com a cruz cravada para baixo
+  const h = u < 0.5 ? smoothstep(0, 1, u * 2) : 1;
+  const l = u < 0.5 ? 0 : smoothstep(0, 1, (u - 0.5) * 2);
+  const a = u < 0.5 ? lerp(-2.3, 0.08, h) : lerp(0.08, 1.0, l); // ângulo no plano sagital (0 = para a frente)
+  vSet(out.d, 0.16, -Math.sin(a), Math.cos(a));
   vNorm(out.d, out.d);
-  vSet(out.p, -0.08, lerp(0.32, -0.05, smoothstep(0, 1, u)), lerp(0.02, 0.32, smoothstep(0, 0.6, u)));
+  vSet(out.p, 0.02, u < 0.5 ? lerp(0.38, 0.26, h) : lerp(0.26, -0.02, l), u < 0.5 ? lerp(0.0, 0.44, h) : lerp(0.44, 0.38, l));
   vSet(out.e, 0, 0, 1);
   const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
   vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);

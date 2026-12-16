@@ -68,6 +68,10 @@ export class HitSystem {
   private pads: { ver: number; pad: Float32Array }[] = [];
   /** cooldown de choque por par de cavaleiros */
   private clashCd = new Map<number, number>();
+  /** Golpes do passo: aplicados juntos depois de todos os contatos (golpes simultâneos valem para os dois lados). */
+  private pending: Parameters<typeof applyStrike>[] = [];
+  /** Depuração: chamado a cada contato lâmina-corpo com a geometria (calibração da IA e testes). */
+  debug: ((info: { attacker: number; victim: number; bone: number; t: number; angle: number; kind: StrikeKind; speed: number }) => void) | null = null;
 
   constructor(host: HitHost) { this.host = host; }
 
@@ -91,6 +95,8 @@ export class HitSystem {
         this.kickHit(a, v);
       }
     }
+    for (const args of this.pending) if (!args[2].dead) applyStrike(...args);
+    this.pending.length = 0;
     for (const b of this.blades) b.lastSpd.set(b.spd);
   }
 
@@ -270,6 +276,7 @@ export class HitSystem {
     const region = bd.region;
     const w = a.eq.weapon!;
     const rng = this.host.rng;
+    this.debug?.({ attacker: a.id, victim: v.id, bone: b, t, angle, kind, speed });
     const res = computeStrike({
       kind, speed, weapon: w.type, quality: w.quality, power: striking ? c.power : DMG.incidental.power, grip: c.grip,
       bone: b, region, t, angle, edge, layers: v.eq.layersAt(region), roll: rng.next(), roll2: rng.next(),
@@ -279,7 +286,7 @@ export class HitSystem {
     if (striking) c.hitVictims.add(v.id);
     c.pairCooldown.set(v.id, 0.4);
     const finalKind: StrikeKind = kind === 'cut' && edge < 0.45 ? 'blunt' : kind;
-    applyStrike(this.host, a, v, b, region, pos, vd, _n, speed, finalKind, res);
+    this.pending.push([this.host, a, v, b, region, pos, vd, vCopy(v3(), _n), speed, finalKind, res]);
   }
 
   // ---------------------------------------------------------------- chute
@@ -319,7 +326,7 @@ export class HitSystem {
     v.push.x += fwd.x * DMG.kick.push; v.push.z += fwd.z * DMG.kick.push;
     this.host.emit({ type: 'kick', knight: a.id, victim: v.id, pos: vCopy(v3(), _p) });
     vSet(_n, -fwd.x, 0, -fwd.z);
-    applyStrike(this.host, a, v, bestBone, region, vCopy(v3(), _p), fwd, _n, speed, 'kick', res);
+    this.pending.push([this.host, a, v, bestBone, region, vCopy(v3(), _p), fwd, vCopy(v3(), _n), speed, 'kick', res]);
   }
 
   private padsFor(v: Knight): Float32Array {
@@ -374,6 +381,8 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   // vida
   v.killer = a.id;
   v.hp -= res.damage;
+  // golpe que fere interrompe a bandagem
+  if (res.damage > 2 && v.combat.act === 'bandage') v.combat.interrupt();
   v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);
   // empurrão físico no osso
   if (v.rag && res.impulse > 0) {

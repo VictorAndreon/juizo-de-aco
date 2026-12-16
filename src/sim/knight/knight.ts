@@ -16,6 +16,7 @@ import { Combat } from '../combat/combat.ts';
 import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
 import type { SimEvent, VoiceCat } from '../events.ts';
+import type { WorldDef } from '../world/types.ts';
 
 export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
 
@@ -26,6 +27,7 @@ export interface KnightHost {
   time: number;
   knights: Knight[];
   rng: Rng;
+  world: WorldDef;
   /** Solta uma arma no mundo (desarme). Devolve o id do objeto solto. */
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number;
 }
@@ -220,7 +222,7 @@ export class Knight {
     // combate limita giro e passo
     const c = this.combat;
     this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : 1;
-    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'parried' || c.act === 'recoil' ? 0.6 : c.guard ? 0.7 : 1;
+    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6 : c.guard ? 0.7 : 1;
     this.moveCapsule(input);
     this.buildGhost();
     this.driveRagdoll();
@@ -548,7 +550,8 @@ export class Knight {
     const ha = this.combat.handAssist * Math.min(1, this.strengthMul);
     if (ha > 0 && this.state === 'stand') {
       // a posição segue com folga (a física manda), a orientação da lâmina (gume) segue firme
-      rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4));
+      const ff = this.combat.act === 'mord' && this.combat.phase === 'strike' ? this.prevGhost : null;
+      rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4), ff);
       if (this.anim.twoHanded) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
     }
   }

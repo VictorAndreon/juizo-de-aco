@@ -6,6 +6,7 @@ import { BTN, neutralInput } from '../src/sim/input.ts';
 import { PIECES } from '../src/sim/data.ts';
 import { makeArmor } from '../src/sim/knight/equipment.ts';
 import { ZONE_TOTAL } from '../src/sim/br/zone.ts';
+import { B } from '../src/sim/skeleton.ts';
 
 const brCfg = (seed: number, extra: object = {}) => ({ mode: 'br' as const, seed, loadout: 'gambeson', foe: 'gambeson', difficulty: 'cavaleiro' as const, ai: 'idle' as const, ...extra });
 
@@ -55,7 +56,14 @@ describe('battle royale', () => {
     const f = neutralInput(); f.buttons = BTN.INTERACT;
     m.step(f);
     expect(p.combat.act).toBe('loot');
-    for (let i = 0; i < 240; i++) m.step(neutralInput());
+    // F8: dá um passo até o baú e a mão esquerda entra nele
+    const d0 = Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z);
+    let handIn = Infinity;
+    for (let i = 0; i < 40; i++) m.step(neutralInput());
+    for (let i = 0; i < 20; i++) { m.step(neutralInput()); const h = p.body.pos[B.HandL]; handIn = Math.min(handIn, Math.hypot(h.x - c.pos.x, h.z - c.pos.z)); }
+    expect(Math.hypot(c.pos.x - p.pos.x, c.pos.z - p.pos.z)).toBeLessThan(d0 - 0.3);
+    expect(handIn).toBeLessThan(0.6);
+    for (let i = 0; i < 180; i++) m.step(neutralInput());
     expect(p.eq.armor.chest?.piece).toBe('cuirass');
     expect(p.eq.bandages).toBe(2);
     expect(p.weight).toBeGreaterThan(w0);

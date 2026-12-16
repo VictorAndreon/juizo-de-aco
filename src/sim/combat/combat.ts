@@ -106,6 +106,12 @@ export class Combat {
   /** mão esquerda no agarrão: alvo no referencial de yaw e quanto vale (0..1) */
   readonly grabL = v3();
   grabAmt = 0;
+  /** onde a mão esquerda remexe durante o saque (mundo) */
+  lootAt: V3 | null = null;
+  /** um passo para perto do que revista (entre o ponto de alcance e o objeto) */
+  lootStand: V3 | null = null;
+  private readonly lootAtV = v3();
+  private readonly lootStandV = v3();
 
   constructor(k: Knight) {
     this.k = k;
@@ -625,6 +631,19 @@ export class Combat {
         if (u > 0.85) lerpSword(tgt, BANDAGE_POSE, this.baseGuard(input), smoothstep(0.85, 1, u));
         pitch = 30 * Math.sin(Math.PI * Math.min(1, u * 1.1)); this.crouch = 0.22 * Math.sin(Math.PI * Math.min(1, u * 1.1));
         chase = 12;
+        {
+          // mão esquerda: levanta a tampa/abre o cinto e remexe lá dentro
+          const tt = this.t, L = this.grabL;
+          grab = smoothstep(0.05, 0.25, u) * (1 - smoothstep(0.8, 0.95, u));
+          if (this.lootAt) {
+            // na direção do baú/cadáver, até onde o braço alcança
+            this.toYaw(L, this.lootAt.x, this.lootAt.y + 0.3, this.lootAt.z);
+            const h = Math.hypot(L.x, L.z) || 1, r = Math.min(h, 0.95);
+            L.x = L.x / h * r; L.z = L.z / h * r; L.y = clamp(L.y, 0.5, 1.05);
+          } else vSet(L, 0.14, 0.6, 0.9);
+          L.x += Math.sin(tt * 8.5) * 0.1; L.y += Math.max(0, Math.sin(tt * 5.3)) * 0.12; L.z += Math.sin(tt * 6.7 + 1) * 0.07;
+          lunge = 0.3 * grab;
+        }
         if (u >= 1) { this.end(); this.crouch = 0; k.host.finishLoot?.(k); }
         break;
       case 'bandage':
@@ -699,7 +718,9 @@ export class Combat {
   }
 
   /** Saque: fica agachado `dur` segundos (vulnerável); o fim chama host.finishLoot. */
-  startLoot(dur: number) {
+  startLoot(dur: number, at?: V3, stand?: { x: number; z: number }) {
+    this.lootAt = at ? vCopy(this.lootAtV, at) : null;
+    this.lootStand = stand && at ? vSet(this.lootStandV, stand.x + (at.x - stand.x) * 0.35, 0, stand.z + (at.z - stand.z) * 0.35) : null;
     this.start('loot', 'recover', dur);
     this.guard = false;
   }

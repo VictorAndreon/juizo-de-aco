@@ -190,11 +190,13 @@ export class BattleRoyale {
     if (!f) return false;
     let dur: number;
     let kind: string;
+    let at: { x: number; y: number; z: number };
+    let stand: { x: number; z: number } | undefined;
     if (f.t.kind === 'prop') {
       const p = this.propOf(f.t.id)!;
       const plan = planTake(k, [p.item!]);
       if (!plan.items.length) return false;
-      dur = 0.55; kind = 'weapon';
+      dur = 0.55; kind = 'weapon'; at = p.pos;
     } else {
       const c = this.containers[f.t.id];
       const plan = planTake(k, this.itemsOf(c));
@@ -202,9 +204,10 @@ export class BattleRoyale {
       dur = lootDuration(plan) + (c.opened ? 0 : 0.3);
       kind = c.knight >= 0 ? 'corpse' : c.kind;
       c.opened = true; c.version++;
+      at = c.pos; stand = c.reach;
     }
     this.looting.set(k.id, f.t);
-    k.combat.startLoot(dur);
+    k.combat.startLoot(dur, at, stand);
     this.sim.emit({ type: 'loot', knight: k.id, kind, dur });
     return true;
   }

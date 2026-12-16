@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   texture, uniform, vec2, vec3, float, mix, smoothstep, uv, time, positionLocal, sin, cos, floor, fract, pow, instancedBufferAttribute,
+  varying, cameraPosition,
 } from 'three/tsl';
 import type { Heightfield } from '../sim/world/types.ts';
 import type { Zone } from '../sim/br/zone.ts';
@@ -51,7 +52,10 @@ export class FireWall {
     // chamas: aditivas, línguas subindo (ruído rolando para cima), quente embaixo
     {
       const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-      m.positionNode = ring(-2, WALL_H);
+      const wp = ring(-2, WALL_H);
+      m.positionNode = wp;
+      // de perto a cortina cobre a tela inteira e as camadas aditivas estouram no branco: apaga o que está a poucos metros
+      const near = smoothstep(2.5, 22, varying(wp).sub(cameraPosition).length()).mul(0.6).add(0.4);
       // línguas: ruído esticado na vertical (~9 m por ladrilho em volta, 50 m na altura), torcido por um ruído lento;
       // a altura das chamas varia ao longo do anel e no tempo
       const around = uv().x.mul(zoneRadius.mul(Math.PI * 2 / 9));
@@ -63,11 +67,11 @@ export class FireWall {
       const hmax = texture(noise, vec2(around.mul(0.07), time.mul(0.025))).a.mul(0.65).add(0.3);
       const fall = v.div(hmax);
       const tongue = smoothstep(0.32, 0.72, n.sub(fall.mul(0.85)).add(0.42));
-      const base = smoothstep(0.08, 0.0, v).mul(n.mul(0.45).add(0.12));
+      const base = smoothstep(0.06, 0.0, v).mul(n.mul(0.3).add(0.06));
       const heat = tongue.add(base);
       const col = mix(vec3(1.0, 0.45, 0.11).mul(1.2), vec3(0.85, 0.13, 0.02).mul(0.9), smoothstep(0.0, 0.6, fall));
       m.colorNode = mix(col, vec3(0.3, 0.035, 0.0), smoothstep(0.55, 1.0, fall));
-      m.opacityNode = heat.mul(smoothstep(1.08, 0.6, fall)).mul(0.78);
+      m.opacityNode = heat.mul(smoothstep(1.08, 0.6, fall)).mul(0.78).mul(near);
       m.mrtNode = effectOutputs();
       this.flames = new THREE.Mesh(geo, m);
       this.flames.frustumCulled = false;
@@ -134,7 +138,8 @@ export class FireWall {
     const lx = c.x + Math.cos(ang) * c.r, lz = c.z + Math.sin(ang) * c.r;
     this.light.position.set(lx, heightAt(this.t, lx, lz) + 4, lz);
     const flick = 0.8 + 0.2 * Math.sin(t * 11) * Math.sin(t * 7.3 + 1);
-    this.light.intensity = d < 90 ? 520 * flick * (1 - d / 90) : 0;
+    // perto da borda a luz pontual (4 m acima do chão) lavava o chão de branco: menos forte nos últimos 15 m
+    this.light.intensity = d < 90 ? 520 * flick * (1 - d / 90) * (0.45 + 0.55 * Math.min(1, d / 15)) : 0;
     this.group.visible = c.r < 515;
   }
 

@@ -29,6 +29,50 @@ function inEnclosure(e: Enclosure, x: number, z: number, pad = 0): boolean {
   return Math.abs(lx) < e.hx + pad && Math.abs(lz) < e.hz + pad;
 }
 
+/** Algum obstáculo na linha reta até (x,z)? (amostras a cada 0,6 m) */
+function wallBetween(sim: Sim, k: Knight, x: number, z: number, d: number): boolean {
+  const obs = obstaclesFor(sim), n = Math.floor(d / 0.6);
+  for (let i = 1; i < n; i++) {
+    const f = i / n;
+    if (obs.blocked(k.pos.x + (x - k.pos.x) * f, k.pos.z + (z - k.pos.z) * f, k.pos.y, 0.1)) return true;
+  }
+  return false;
+}
+
+function toLocalE(e: Enclosure, x: number, z: number): [number, number] {
+  const dx = x - e.x, dz = z - e.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  return [dx * c - dz * s, dx * s + dz * c];
+}
+
+/** O segmento a→b cruza o retângulo do cercado (com folga)? */
+function segHitsEnclosure(e: Enclosure, ax: number, az: number, bx: number, bz: number, pad: number): boolean {
+  const [x0, z0] = toLocalE(e, ax, az), [x1, z1] = toLocalE(e, bx, bz);
+  let t0 = 0, t1 = 1;
+  for (const [p, d, h] of [[x0, x1 - x0, e.hx + pad], [z0, z1 - z0, e.hz + pad]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) return false; continue; }
+    let ta = (-h - p) / d, tb = (h - p) / d;
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+const _corner = { x: 0, z: 0 };
+/** Canto (afastado) do cercado que leva de a até b pelo caminho mais curto sem atravessar. */
+function aroundCorner(e: Enclosure, ax: number, az: number, bx: number, bz: number): { x: number; z: number } | null {
+  const c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  let best = Infinity, found = false;
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const lx = sx * (e.hx + 2.2), lz = sz * (e.hz + 2.2);
+    const wx = e.x + lx * c + lz * s, wz = e.z - lx * s + lz * c;
+    if (Math.hypot(wx - ax, wz - az) < 1.2 || segHitsEnclosure(e, ax, az, wx, wz, 0.6)) continue;
+    const L = Math.hypot(wx - ax, wz - az) + Math.hypot(bx - wx, bz - wz);
+    if (L < best) { best = L; _corner.x = wx; _corner.z = wz; found = true; }
+  }
+  return found ? _corner : null;
+}
+
 /** Posição relativa ao portão: t ao longo de fora(0)→dentro(1) e distância lateral à linha. */
 function gateLine(e: Enclosure, x: number, z: number): [number, number] {
   const ax = e.gateIn.x - e.gateOut.x, az = e.gateIn.z - e.gateOut.z, L = Math.hypot(ax, az) || 1;
@@ -87,6 +131,13 @@ export class BrBot {
       case 'fight': {
         const t = sim.knights[this.targetId];
         if (!t || t.dead) { this.nextDecide = 0; break; }
+        // muro ou cerca entre os dois: dá a volta em vez de ficar encarando a parede
+        const fd = Math.hypot(t.pos.x - k.pos.x, t.pos.z - k.pos.z);
+        if (fd > 2.2 && wallBetween(sim, k, t.pos.x, t.pos.z, fd)) {
+          this.dest.x = t.pos.x; this.dest.z = t.pos.z;
+          this.steer(sim, out, true);
+          return out;
+        }
         this.duel.think(t, out);
         return out;
       }
@@ -265,7 +316,14 @@ export class BrBot {
     // cercados (pátio do castelo, igreja): entra e sai pelo portão
     for (const e of sim.world.enclosures ?? []) {
       const dIn = inEnclosure(e, tx, tz), meIn = inEnclosure(e, k.pos.x, k.pos.z, -0.5);
-      if (dIn === meIn) continue;
+      if (dIn === meIn) {
+        // os dois do lado de fora com o cercado no meio: contorna por um canto (senão a sonda acha o portão e entra)
+        if (!dIn && segHitsEnclosure(e, k.pos.x, k.pos.z, tx, tz, 0.6)) {
+          const c = aroundCorner(e, k.pos.x, k.pos.z, tx, tz);
+          if (c) { tx = c.x; tz = c.z; break; }
+        }
+        continue;
+      }
       // no corredor do portão (linha fora→dentro) segue reto; fora dele vai primeiro à boca do lado em que está
       const [t, perp] = gateLine(e, k.pos.x, k.pos.z);
       const inLane = perp < 1 && t > -0.3 && t < 1.3;

@@ -263,3 +263,24 @@
   o Jolt: destruir um mundo com outros vivos funciona (conferido); o erro era usar o descartado.
 - Não visto no browser (sem Chromium na nuvem). Conferir no PC: `npm run build && npm run server`, abrir duas abas em
   http://localhost:8787, criar a sala numa e entrar com o código na outra. Ver se o aviso de divergência não aparece.
+
+## Polimento (F8): o que ficou do diário
+- Bots presos: medido em Node (BR só de bots, seeds 1 a 3, 150 s cada, bot vivo parado 6 s fora de luta e saque).
+  Antes 6 travadas (3 em cerca, 1 em casa, 2 sem nada por perto); depois 0 (sobrou um cavaleiro morto que o script
+  contava). Quatro causas:
+  - Os campos cercados não eram "cercados" para a IA: agora cada um tem portão (o vão do lado sul) e o bot entra e
+    sai por ele. A carroça do campo leste estava na frente do vão: foi para o lado.
+  - O barranco do rio virava um degrau de até 4 m onde a baixada ficava abaixo da margem (a conta caía para -1000 em
+    18 m). Agora a margem desce até o chão natural; o pior degrau no vale caiu de 1,25 para 0,45 m por metro.
+  - Ir ao portão: o bot ia direto ao portão de dentro quando estava a 1,5 m de qualquer muro (atravessando a parede
+    da igreja). Agora só segue reto quando está no corredor do portão; fora dele vai primeiro à boca do lado de fora.
+  - Com o cercado entre o bot e o destino, a sonda achava o vão e ele entrava e saía sem fim: agora contorna por um
+    canto. Na luta, muro entre os dois faz o bot dar a volta em vez de encarar a parede. E no desvio ele mantém o lado
+    por duas tentativas (antes trocava a cada uma e oscilava rente à quina).
+- Saque: o cavaleiro dá um passo até o baú (ou cadáver) e a mão esquerda entra nele e remexe; a direita baixa a
+  espada como antes. Usa a mão do agarrão. Teste no `br.test.ts` (chega 0,3 m mais perto, mão a menos de 0,6 m).
+- Mapa do canto: estradas (as linhas centrais vêm do mundo, `world.roads`) e o contorno dos campos.
+- Muralha de fogo de perto: as camadas aditivas somem até 40% a poucos metros da câmera, a faixa quente da base ficou
+  mais estreita e fraca, e a luz pontual perde força nos últimos 15 m. Não vi no browser: conferir no PC com o print
+  `br-muralha-*`.
+- Teste novo no `mundo.test.ts`: sem degrau acima de 0,8 m por metro no chão andável e todo cercado com portão livre.

@@ -521,6 +521,14 @@ export class Knight {
       const p = k.combat.execPoint;
       const targetYaw = Math.atan2(p.x - k.pos.x, p.z - k.pos.z);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -7 * DT, 7 * DT));
+    } else if (k.combat.act === 'loot' && k.combat.lootStand && k.state === 'stand' && !k.dead) {
+      // saque: um passo até o baú/cadáver e encara o que revista
+      const st = k.combat.lootStand, at = k.combat.lootAt!;
+      const sx = st.x - k.pos.x, sz = st.z - k.pos.z, d = Math.hypot(sx, sz);
+      desired = d > 0.08 ? Math.min(1.3, d * 4) : 0;
+      if (d > 1e-3) { tx = sx / d; tz = sz / d; }
+      const targetYaw = Math.atan2(at.x - k.pos.x, at.z - k.pos.z);
+      k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -6 * DT, 6 * DT));
     } else if (k.state === 'stand' && !k.dead) {
       const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight;
       desired = (sprint ? run : walk) * mag * k.speedMul;

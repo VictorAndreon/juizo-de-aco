@@ -18,8 +18,12 @@ export const VALLEY = {
 
 type Seg = [number, number, number, number];
 const ROADS: Seg[][] = [];
+const ROAD_LINES: { x: number; z: number }[][] = [];
 function road(...pts: number[]): Seg[] {
   const out: Seg[] = [];
+  const line: { x: number; z: number }[] = [];
+  for (let i = 0; i + 1 < pts.length; i += 2) line.push({ x: pts[i], z: pts[i + 1] });
+  ROAD_LINES.push(line);
   for (let i = 0; i + 3 < pts.length; i += 2) out.push([pts[i], pts[i + 1], pts[i + 2], pts[i + 3]]);
   return out;
 }
@@ -311,7 +315,7 @@ export function valleyWorld(seed = 1): WorldDef {
   const duelSpawns = [{ pos: v3(C.x, cy + 0.2, C.z - 3.2), yaw: 0 }, { pos: v3(C.x, cy + 0.2, C.z + 3.2), yaw: Math.PI }];
   const zoneEnd = { x: C.x + lrng.range(-14, 14), z: C.z - 46 + lrng.range(-8, 8) };
   return {
-    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights, duelSpawns, loot, enclosures, zoneEnd,
+    name: 'valley', statics: S, terrain, trees, water, roads: ROAD_LINES, areas, spawns, lights, duelSpawns, loot, enclosures, zoneEnd,
     radius: VALLEY.radius, acoustic: 'open', ambience: 'dusk-night',
   };
 }

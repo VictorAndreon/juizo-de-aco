@@ -354,3 +354,12 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Sem dependência nova:** o WebSocket do servidor é feito à mão sobre `node:http` (`src/net/ws.ts`, ~90 linhas:
   handshake, quadros de texto, ping e fechamento). O cliente usa o WebSocket do navegador (o do Node nos testes).
 - Fora do online: clima por URL (`wx`) é ignorado (mexe na sim); câmera lenta e pausa não param a sim.
+
+## Polimento (F8)
+- **IA andando:** sem malha de navegação. Cercados (pátio, igreja, campos) têm portão de fora e de dentro; o bot passa
+  por eles e contorna pelos cantos quando o cercado está no caminho. O resto continua nas sondas à frente e no desvio.
+  Uma malha seria o próximo passo se aparecerem travadas que isso não resolve.
+- **Saque com passo:** durante o saque o cavaleiro anda sozinho até um ponto entre o lugar de alcance e o baú (35% do
+  caminho) e não anda pela entrada; chute ou golpe ainda cancelam. Fica mais exposto, de propósito.
+- **Margem do rio:** a margem desce suave até o chão em volta. Mudou o relevo perto do rio, e com ele árvores e saque
+  que dependem da inclinação.

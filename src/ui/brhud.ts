@@ -145,6 +145,21 @@ export class BrHud {
       wd.points.forEach((p, i) => { const [a, b] = P(p.x, p.z); if (i) g.lineTo(a, b); else g.moveTo(a, b); });
       g.stroke();
     }
+    // estradas de terra e cercas dos campos
+    g.strokeStyle = 'rgba(122,102,74,0.9)';
+    g.lineWidth = Math.max(1.4, 6 * this.mapScale);
+    for (const r of w.roads ?? []) {
+      g.beginPath();
+      r.forEach((p, i) => { const [a, b] = P(p.x, p.z); if (i) g.lineTo(a, b); else g.moveTo(a, b); });
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(130,112,84,0.8)';
+    g.lineWidth = 1;
+    for (const e of w.enclosures ?? []) {
+      if (e.hx < 10 || e.yaw !== 0 || w.statics.some((s) => s.tag === 'wall' && Math.abs(s.pos.x - e.x) < e.hx && Math.abs(s.pos.z - e.z) < e.hz)) continue;
+      const [a, b] = P(e.x - e.hx, e.z - e.hz);
+      g.strokeRect(a, b, e.hx * 2 * this.mapScale, e.hz * 2 * this.mapScale);
+    }
     g.fillStyle = 'rgba(170,160,145,0.85)';
     for (const s of w.statics) {
       if (s.tag !== 'house' && s.tag !== 'wall' && s.tag !== 'keep' && s.tag !== 'church' && s.tag !== 'tower') continue;

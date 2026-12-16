@@ -71,4 +71,6 @@ export interface WorldDef {
   /** Ponto perto do qual a muralha de fogo fecha. */
   zoneEnd?: { x: number; z: number };
   enclosures?: Enclosure[];
+  /** Estradas (linhas centrais), para o mapa. */
+  roads?: { x: number; z: number }[][];
 }

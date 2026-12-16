@@ -68,6 +68,11 @@ export class Sim {
     this.hits = new HitSystem(this);
     this.weather = new SimWeather(this.world, this.rng.fork(77));
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
+    if (this.world.terrain) this.phys.addHeightfield(this.world.terrain);
+    for (const t of this.world.trees ?? []) {
+      const hh = Math.round((t.kind === 2 ? 3 : 2.2) * t.s * 10) / 10, r = Math.round((t.kind === 2 ? 0.22 : 0.18) * t.s * 20) / 20;
+      this.phys.addStaticCylinder({ x: t.x, y: t.y - 0.3, z: t.z }, hh, r);
+    }
     this.phys.system.OptimizeBroadPhase();
     for (let i = 0; i < (cfg.testProps ?? 0); i++) {
       const r = this.rng;

@@ -140,6 +140,38 @@ export class PhysicsWorld {
     return this.addStatic(shape, center, rot, friction);
   }
 
+  /** Terreno: HeightFieldShape do Jolt (amostras [z][x], célula quadrada). */
+  addHeightfield(t: { originX: number; originZ: number; size: number; res: number; heights: Float32Array }): JBody {
+    const Jm = this.J;
+    const ss = new Jm.HeightFieldShapeSettings();
+    const c = t.size / (t.res - 1);
+    ss.mOffset = new Jm.Vec3(t.originX, 0, t.originZ);
+    ss.mScale = new Jm.Vec3(c, 1, c);
+    ss.mSampleCount = t.res;
+    ss.mBlockSize = 4;
+    ss.mHeightSamples.resize(t.res * t.res);
+    const dst = new Float32Array(Jm.HEAPF32.buffer, Jm.getPointer(ss.mHeightSamples.data()), t.res * t.res);
+    dst.set(t.heights);
+    const shape = ss.Create().Get();
+    Jm.destroy(ss);
+    return this.addStatic(shape, { x: 0, y: 0, z: 0 }, undefined, 0.9);
+  }
+
+  private cylCache = new Map<string, JoltNS.Shape>();
+  /** Cilindro vertical estático (troncos). Formas iguais são compartilhadas. */
+  addStaticCylinder(base: V3, halfHeight: number, radius: number): JBody {
+    const key = `${halfHeight.toFixed(1)}|${radius.toFixed(2)}`;
+    let shape = this.cylCache.get(key);
+    if (!shape) {
+      const ss = new this.J.CylinderShapeSettings(halfHeight, radius, 0.05);
+      shape = ss.Create().Get();
+      shape.AddRef();
+      this.J.destroy(ss);
+      this.cylCache.set(key, shape);
+    }
+    return this.addStatic(shape, { x: base.x, y: base.y + halfHeight, z: base.z });
+  }
+
   removeBody(body: JBody) {
     const id = body.GetID();
     this.owners.delete(id.GetIndexAndSequenceNumber());

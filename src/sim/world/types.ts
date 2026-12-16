@@ -24,12 +24,24 @@ export interface Heightfield {
   splat?: Uint8Array;
 }
 
+/** Árvore: posição no chão, escala, variante (0–1 pinheiro, 2 árvore morta) e giro. Colide pelo tronco. */
+export interface TreeDef { x: number; y: number; z: number; s: number; kind: number; yaw: number }
+
+/** Rio raso: linha central, largura e nível da água. */
+export interface WaterDef { points: { x: number; z: number }[]; width: number; level: number }
+
+/** Área nomeada (acústica, IA, minimapa). */
+export interface AreaDef { name: string; x: number; z: number; r: number; acoustic: WorldDef['acoustic'] }
+
 export interface LightDef { pos: V3; color: number; intensity: number; range: number; kind: 'torch' | 'brazier' | 'fire' | 'window' }
 
 export interface WorldDef {
   name: string;
   statics: StaticBox[];
   terrain?: Heightfield;
+  trees?: TreeDef[];
+  water?: WaterDef[];
+  areas?: AreaDef[];
   spawns: { pos: V3; yaw: number }[];
   lights: LightDef[];
   /** Raio jogável a partir da origem (para limitar a câmera e a IA). */

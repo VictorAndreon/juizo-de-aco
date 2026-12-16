@@ -1,0 +1,246 @@
+// O vale (~1 km²) do battle royale: terreno por heightmap com montanhas em volta, castelo em ruínas no centro-norte,
+// vila queimada a leste, floresta escura a oeste, campos cercados ao sul, rio raso e estradas. Tudo pela seed, puro dado.
+import { q4, qFromYaw, v3, clamp, lerp, smoothstep } from '../math.ts';
+import { fbm2, ridged2, hashFloat } from '../noise.ts';
+import { Rng } from '../rng.ts';
+import { heightAt, slopeAt } from './terrain.ts';
+import type { AreaDef, Heightfield, LightDef, StaticBox, TreeDef, WaterDef, WorldDef } from './types.ts';
+
+export const VALLEY = {
+  size: 1020, res: 256,
+  castle: { x: 0, z: 215, h: 13 },
+  village: { x: 205, z: -35 },
+  forest: { x: -235, z: 30, r: 175 },
+  fields: { x: 130, z: -235 },
+  /** raio jogável (as montanhas começam depois) */
+  radius: 430,
+};
+
+type Seg = [number, number, number, number];
+const ROADS: Seg[][] = [];
+function road(...pts: number[]): Seg[] {
+  const out: Seg[] = [];
+  for (let i = 0; i + 3 < pts.length; i += 2) out.push([pts[i], pts[i + 1], pts[i + 2], pts[i + 3]]);
+  return out;
+}
+// castelo ↔ vila, vila ↔ sul, castelo ↔ oeste, ponte do rio
+ROADS.push(road(0, 165, 40, 120, 110, 60, 170, 10, 205, -35));
+ROADS.push(road(205, -35, 190, -120, 150, -190, 120, -300, 90, -400));
+ROADS.push(road(0, 165, -60, 140, -150, 120, -300, 90, -400, 60));
+ROADS.push(road(205, -35, 300, -20, 400, -10));
+
+function segDist(px: number, pz: number, s: Seg): number {
+  const [ax, az, bx, bz] = s;
+  const dx = bx - ax, dz = bz - az;
+  const t = clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+function roadDist(x: number, z: number): number {
+  let d = 1e9;
+  for (const r of ROADS) for (const s of r) d = Math.min(d, segDist(x, z, s));
+  return d;
+}
+/** linha central do rio (oeste → leste, ao sul do centro) */
+export function riverZ(x: number, seed: number): number { return -110 + Math.sin(x / 110) * 35 + fbm2(x / 160, 3.3, 3, seed + 9) * 18; }
+
+const RIVER_LEVEL = -0.55;
+
+function baseHeight(x: number, z: number, seed: number): number {
+  let h = fbm2(x / 260, z / 260, 4, seed) * 10 + fbm2(x / 70, z / 70, 3, seed + 1) * 2.2;
+  const r = Math.hypot(x, z) / 480;
+  const rim = smoothstep(0.84, 1.06, r);
+  h += Math.pow(rim, 1.4) * 75 + ridged2(x / 110, z / 110, 4, seed + 2) * 22 * rim;
+  // morro do castelo: platô com rampa larga ao sul (a estrada sobe por ela)
+  const C = VALLEY.castle;
+  const dc = Math.hypot(x - C.x, (z - C.z) * (z < C.z ? 0.7 : 1));
+  const w = 1 - smoothstep(48, 110, dc);
+  h = lerp(h, C.h + fbm2(x / 30, z / 30, 2, seed + 3) * 0.15 * (dc > 40 ? 1 : 0), w);
+  // vila: chão quase plano
+  const V = VALLEY.village;
+  const dv = Math.hypot(x - V.x, z - V.z);
+  h = lerp(h, 2 + fbm2(x / 40, z / 40, 2, seed + 4) * 0.4, 1 - smoothstep(60, 95, dv));
+  // rio: margens baixas e leito raso
+  const dr = Math.abs(z - riverZ(x, seed));
+  h = Math.min(h, lerp(0.35, h, smoothstep(12, 70, dr)));
+  h = lerp(RIVER_LEVEL - 0.9, h, smoothstep(3.5, 9, dr));
+  // estradas: alisa (puxa para a média larga)
+  const dRoad = roadDist(x, z);
+  if (dRoad < 8) {
+    const smooth = fbm2(x / 260, z / 260, 4, seed) * 10;
+    h = lerp(lerp(h, Math.max(h * 0.6 + smooth * 0.4, h - 0.6), 0.6), h, smoothstep(3, 8, dRoad));
+  }
+  return h;
+}
+
+/** Gera o terreno do vale (heights e splat: lama, grama morta, pedra, cinza). */
+export function valleyTerrain(seed: number): Heightfield {
+  const { size, res } = VALLEY;
+  const t: Heightfield = { originX: -size / 2, originZ: -size / 2, size, res, heights: new Float32Array(res * res), splat: new Uint8Array(res * res * 4) };
+  const c = size / (res - 1);
+  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) t.heights[j * res + i] = baseHeight(t.originX + i * c, t.originZ + j * c, seed);
+  const V = VALLEY.village, C = VALLEY.castle;
+  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
+    const x = t.originX + i * c, z = t.originZ + j * c;
+    const sl = slopeAt(t, x, z);
+    const n = fbm2(x / 25, z / 25, 3, seed + 7);
+    let mud = 0.15 + Math.max(0, n) * 0.6, grass = 0.85 - Math.max(0, n) * 0.4, stone = 0, ash = 0;
+    stone = smoothstep(0.45, 0.8, sl) * 1.5 + smoothstep(0.9, 1.0, Math.hypot(x, z) / 470) * 0.6;
+    const dv = Math.hypot(x - V.x, z - V.z);
+    ash = (1 - smoothstep(45, 90, dv)) * (0.9 + n * 0.3);
+    const dc = Math.hypot(x - C.x, z - C.z);
+    stone += (1 - smoothstep(30, 52, dc)) * 0.8;
+    const dRoad = roadDist(x, z), dr = Math.abs(z - riverZ(x, seed));
+    mud += (1 - smoothstep(2, 5, dRoad)) * 2 + (1 - smoothstep(6, 16, dr)) * 1.5;
+    const sum = mud + grass + stone + ash;
+    const k = j * res + i;
+    t.splat![k * 4] = Math.round((mud / sum) * 255);
+    t.splat![k * 4 + 1] = Math.round((grass / sum) * 255);
+    t.splat![k * 4 + 2] = Math.round((stone / sum) * 255);
+    t.splat![k * 4 + 3] = Math.round((ash / sum) * 255);
+  }
+  return t;
+}
+
+export function valleyWorld(seed = 1): WorldDef {
+  const terrain = valleyTerrain(seed);
+  const rng = new Rng(seed * 31 + 7);
+  const S: StaticBox[] = [];
+  const lights: LightDef[] = [];
+  const H = (x: number, z: number) => heightAt(terrain, x, z);
+  /** caixa apoiada no chão: a base desce até o ponto mais baixo do terreno embaixo dela */
+  const ground = (x: number, z: number, hx: number, hz: number, yaw: number) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    let lo = 1e9;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) lo = Math.min(lo, H(x + a * hx * c + b * hz * s, z - a * hx * s + b * hz * c));
+    return lo;
+  };
+  const put = (x: number, y0: number, z: number, hx: number, hy: number, hz: number, mat: StaticBox['mat'], tag: string, yaw = 0, sink = 0.6) => {
+    S.push({ pos: v3(x, y0 + hy - sink / 2, z), half: v3(hx, hy + sink / 2, hz), rot: yaw ? qFromYaw(q4(), yaw) : q4(), mat, tag });
+  };
+  const onGround = (x: number, z: number, hx: number, hy: number, hz: number, mat: StaticBox['mat'], tag: string, yaw = 0) =>
+    put(x, ground(x, z, hx, hz, yaw), z, hx, hy, hz, mat, tag, yaw);
+  const local = (cx: number, cz: number, yaw: number, lx: number, lz: number) =>
+    [cx + lx * Math.cos(yaw) + lz * Math.sin(yaw), cz - lx * Math.sin(yaw) + lz * Math.cos(yaw)] as const;
+
+  // ---------- castelo em ruínas (pátio com muralhas quebradas e a torre final) ----------
+  const C = VALLEY.castle, cy = H(C.x, C.z);
+  const W = 16, D = 13, WH = 4.2;
+  put(C.x, cy - 0.15, C.z, W - 0.8, 0.15, D - 0.8, 'cobble', 'floor', 0, 0.4);
+  const wall = (x: number, z: number, hx: number, hz: number, h: number, tag = 'wall') => put(C.x + x, H(C.x + x, C.z + z) - 0.3, C.z + z, hx, h, hz, 'stone', tag, 0, 1.2);
+  wall(0, D, W, 0.9, WH + 2.5, 'keep');
+  wall(-W, 4, 0.9, D - 4, WH);
+  wall(W, -2, 0.9, D - 2, WH * 0.55, 'ruin'); // muralha leste desabada pela metade
+  wall(-10.5, -D, 5.5, 0.9, WH);
+  wall(11.5, -D, 4.5, 0.9, WH * 0.4, 'ruin');
+  for (const [x, z, h] of [[-W, D, 7], [W, D, 18], [-W, -D, 5.5], [W, -D, 3]] as const) wall(x, z, 2.6, 2.6, h, h > 10 ? 'tower' : h < 4 ? 'ruin' : 'tower');
+  for (let i = 0; i < 9; i++) {
+    const x = C.x + rng.range(-W + 2, W - 2), z = C.z + rng.range(-D + 2, D - 2);
+    if (Math.hypot(x - C.x, z - C.z) < 5) continue;
+    onGround(x, z, rng.range(0.4, 1.1), rng.range(0.2, 0.6), rng.range(0.3, 0.8), 'stone', 'rubble', rng.range(0, 3));
+  }
+  for (const [x, z] of [[-6, 4], [6, -4]]) {
+    onGround(C.x + x, C.z + z, 0.3, 0.45, 0.3, 'metal', 'brazier');
+    lights.push({ pos: v3(C.x + x, H(C.x + x, C.z + z) + 1.15, C.z + z), color: 0xff7a2a, intensity: 38, range: 13, kind: 'brazier' });
+  }
+  for (const x of [-9, -3, 3, 9]) lights.push({ pos: v3(C.x + x, cy + 2.6, C.z + D - 2.05), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch' });
+  lights.push({ pos: v3(C.x - W + 2.05, cy + 2.6, C.z + 4), color: 0xff8a3a, intensity: 26, range: 11, kind: 'torch' });
+  lights.push({ pos: v3(C.x + W - 2.6, cy + 14, C.z + D - 2.6), color: 0xffa860, intensity: 10, range: 8, kind: 'window' });
+
+  // ---------- vila queimada ----------
+  const V = VALLEY.village;
+  const houses: { x: number; z: number; yaw: number; w: number; d: number; burning: boolean }[] = [];
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + rng.range(-0.2, 0.2), r = rng.range(22, 52);
+    houses.push({ x: V.x + Math.cos(a) * r, z: V.z + Math.sin(a) * r, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) + rng.range(-0.3, 0.3), w: rng.range(3, 4.5), d: rng.range(4, 6), burning: rng.chance(0.55) });
+  }
+  for (const h of houses) {
+    const y0 = ground(h.x, h.z, h.w, h.d, h.yaw);
+    const wh = rng.range(1.2, 1.5), t = 0.2;
+    const seg = (lx: number, lz: number, hx: number, hz: number, hh = wh) => {
+      const [x, z] = local(h.x, h.z, h.yaw, lx, lz);
+      put(x, y0, z, hx, hh, hz, 'plaster', 'house', h.yaw);
+    };
+    seg(0, h.d, h.w, t); seg(-h.w, 0, t, h.d); seg(h.w, 0, t, h.d);
+    // frente com porta (vão de 1,4 m)
+    const half = (h.w - 0.7) / 2;
+    seg(-h.w + half, -h.d, half, t); seg(h.w - half, -h.d, half, t);
+    // telhado caído: viga inclinada (só as casas que não estão em chamas mantêm metade do telhado)
+    const [rx, rz] = local(h.x, h.z, h.yaw, 0, h.d * 0.3);
+    S.push({ pos: v3(rx, y0 + wh * 2 + 0.4, rz), half: v3(h.w + 0.3, 0.12, h.d * 0.55), rot: qFromYaw(q4(), h.yaw), mat: 'wood', tag: h.burning ? 'charred' : 'roof', noCollide: true });
+    if (h.burning) {
+      const [fx, fz] = local(h.x, h.z, h.yaw, rng.range(-1, 1), rng.range(-1, 1.5));
+      lights.push({ pos: v3(fx, H(fx, fz) + 0.6, fz), color: 0xff6a20, intensity: 70, range: 18, kind: 'fire' });
+    }
+  }
+  // igreja com torre e forca na praça
+  {
+    const yaw = 0.3, cx = V.x + 4, cz = V.z + 8, y0 = ground(cx, cz, 5, 9, yaw);
+    const seg = (lx: number, lz: number, hx: number, hy: number, hz: number, tag = 'church') => { const [x, z] = local(cx, cz, yaw, lx, lz); put(x, y0, z, hx, hy, hz, 'stone', tag, yaw); };
+    seg(0, 9, 5, 3.5, 0.35); seg(-5, 0, 0.35, 3.5, 9); seg(5, 0, 0.35, 3.5, 9); seg(-3, -9, 2, 3.5, 0.35); seg(3, -9, 2, 3.5, 0.35);
+    seg(0, 11.5, 2.2, 8, 2.2, 'tower');
+    const [lx, lz] = local(cx, cz, yaw, 0, 3);
+    lights.push({ pos: v3(lx, y0 + 0.8, lz), color: 0xff6a20, intensity: 60, range: 16, kind: 'fire' });
+  }
+  {
+    const gx = V.x - 6, gz = V.z - 10, y0 = H(gx, gz);
+    put(gx - 1.5, y0, gz, 0.12, 1.6, 0.12, 'wood', 'gallows'); put(gx + 1.5, y0, gz, 0.12, 1.6, 0.12, 'wood', 'gallows');
+    S.push({ pos: v3(gx, y0 + 3.1, gz), half: v3(1.75, 0.1, 0.1), rot: q4(), mat: 'wood', tag: 'gallows' });
+    put(gx, y0, gz, 2, 0.3, 1.2, 'wood', 'platform');
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = rng.range(0, Math.PI * 2), r = rng.range(8, 58), x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
+    const k = rng.int(3);
+    if (k === 0) onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', rng.range(0, 3));
+    else if (k === 1) onGround(x, z, 0.4, 0.5, 0.4, 'wood', 'barrel');
+    else onGround(x, z, 0.45, 0.4, 0.45, 'wood', 'crate', rng.range(0, 3));
+  }
+
+  // ---------- campos cercados ----------
+  const F = VALLEY.fields;
+  for (const [ox, oz, hw, hd] of [[-30, 0, 26, 20], [32, 8, 22, 28]] as const) {
+    const cx = F.x + ox, cz = F.z + oz;
+    for (let x = -hw; x < hw; x += 4) for (const z of [-hd, hd]) if (Math.abs(x) > 3 || z > 0) onGround(cx + x + 2, cz + z, 2, 0.45, 0.06, 'wood', 'fence');
+    for (let z = -hd; z < hd; z += 4) for (const x of [-hw, hw]) onGround(cx + x, cz + z + 2, 0.06, 0.45, 2, 'wood', 'fence');
+  }
+
+  // ---------- árvores ----------
+  const trees: TreeDef[] = [];
+  const FO = VALLEY.forest;
+  for (let gz = -500; gz <= 500; gz += 7) for (let gx = -500; gx <= 500; gx += 7) {
+    const x = gx + (hashFloat(gx, gz, seed) - 0.5) * 6, z = gz + (hashFloat(gz, gx, seed + 1) - 0.5) * 6;
+    const r = Math.hypot(x, z);
+    if (r > 485) continue;
+    const df = Math.hypot(x - FO.x, z - FO.z) / FO.r;
+    let dens = 0.85 * (1 - smoothstep(0.55, 1.1, df)) + 0.045 + smoothstep(0.86, 0.95, r / 480) * 0.35;
+    dens *= 0.6 + fbm2(x / 60, z / 60, 2, seed + 11) * 0.8;
+    if (hashFloat(x * 3.1, z * 1.7, seed + 2) > dens) continue;
+    // nada de árvore em estrada, rio, castelo, vila, campos
+    if (roadDist(x, z) < 6 || Math.abs(z - riverZ(x, seed)) < 10) continue;
+    if (Math.hypot(x - C.x, z - C.z) < 60 || Math.hypot(x - V.x, z - V.z) < 70 || Math.hypot(x - F.x, z - F.z) < 70) continue;
+    if (slopeAt(terrain, x, z) > 0.9) continue;
+    const kind = df < 0.9 ? (hashFloat(x, z, seed + 5) < 0.82 ? (hashFloat(z, x, seed) < 0.5 ? 0 : 1) : 2) : (hashFloat(x, z, seed + 6) < 0.5 ? 2 : 0);
+    trees.push({ x, y: H(x, z), z, s: 0.8 + hashFloat(z, x, seed + 3) * 0.6, kind, yaw: hashFloat(x, x, seed) * 6.28 });
+  }
+
+  // ---------- água, áreas, nascimento ----------
+  const pts: { x: number; z: number }[] = [];
+  for (let x = -500; x <= 500; x += 10) pts.push({ x, z: riverZ(x, seed) });
+  const water: WaterDef[] = [{ points: pts, width: 13, level: RIVER_LEVEL }];
+  const areas: AreaDef[] = [
+    { name: 'castelo', x: C.x, z: C.z, r: 40, acoustic: 'courtyard' },
+    { name: 'vila', x: V.x, z: V.z, r: 75, acoustic: 'open' },
+    { name: 'floresta', x: FO.x, z: FO.z, r: FO.r, acoustic: 'forest' },
+    { name: 'campos', x: F.x, z: F.z, r: 60, acoustic: 'open' },
+  ];
+  const spawns: WorldDef['spawns'] = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.1;
+    let x = Math.cos(a) * 385, z = Math.sin(a) * 385;
+    for (let k = 0; k < 8 && slopeAt(terrain, x, z) > 0.5; k++) { x *= 0.96; z *= 0.96; }
+    spawns.push({ pos: v3(x, H(x, z), z), yaw: Math.atan2(-x, -z) });
+  }
+  return {
+    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights,
+    radius: VALLEY.radius, acoustic: 'open', ambience: 'dusk',
+  };
+}

@@ -24,6 +24,7 @@ export type SimEvent =
   | { type: 'execution'; knight: number; victim: number; kind: 'visor' | 'armpit' | 'decap'; pos: V3; duration: number }
   | { type: 'voice'; knight: number; cat: VoiceCat; intensity: number }
   | { type: 'pickup'; knight: number; item: string }
+  | { type: 'loot'; knight: number; kind: string; dur: number }
   | { type: 'bandage'; knight: number; done: boolean }
   | { type: 'zone'; stage: number; radius: number; nextRadius: number; time: number }
   | { type: 'thunder'; delay: number; intensity: number }

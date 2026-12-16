@@ -16,7 +16,8 @@ export interface BrowserSession {
 }
 
 export async function startSession(opts: { headed?: boolean; port?: number } = {}): Promise<BrowserSession> {
-  const server = await createServer({ server: { port: opts.port ?? 5199, strictPort: false, host: '127.0.0.1' }, logLevel: 'silent' });
+  // sem HMR/watch: editar arquivos durante prints/bench não recarrega a página no meio
+  const server = await createServer({ server: { port: opts.port ?? 5199, strictPort: false, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'silent' });
   await server.listen();
   const addr = server.httpServer!.address() as { port: number };
   const url = `http://127.0.0.1:${addr.port}/`;

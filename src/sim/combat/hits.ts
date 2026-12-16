@@ -87,9 +87,9 @@ export class HitSystem {
     for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) this.clash(ks[i], ks[j]);
     // 2) lâmina contra corpo, 3) chute
     for (const a of ks) {
-      if (!a.rag || a.dead) continue;
+      if (a.dead) continue;
       for (const v of ks) {
-        if (v === a || !v.rag || v.dead || v.invulnerable) continue;
+        if (v === a || v.dead || v.invulnerable) continue;
         if (a.distanceTo(v) > 3.4) continue;
         this.bladeHit(a, v);
         this.kickHit(a, v);
@@ -104,7 +104,7 @@ export class HitSystem {
   private updateBlade(k: Knight) {
     const bl = this.blades[k.id];
     const w = k.eq.weapon;
-    if (!w || !k.rag || k.severed[B.HandR]) { bl.ok = false; bl.maxSpd = 0; bl.spd.fill(0); return; }
+    if (!w || k.dead || k.severed[B.HandR]) { bl.ok = false; bl.maxSpd = 0; bl.spd.fill(0); return; }
     const wt = WEAPONS[w.type];
     const rev = k.combat.grip === 'mordschlag';
     const S = wt.bladeLength - 0.13;
@@ -380,10 +380,11 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   v.addMark(bone, pos, normal, res.dent, cutMark, res.bleed > 0 ? Math.min(1, res.bleed / 2 + 0.2) : 0);
   // vida
   v.killer = a.id;
+  v.hurtT = v.host.time;
   v.hp -= res.damage;
   v.wounds[REGIONS.indexOf(region)] += res.damage;
   // golpe que fere interrompe a bandagem
-  if (res.damage > 2 && v.combat.act === 'bandage') v.combat.interrupt();
+  if (res.damage > 2 && (v.combat.act === 'bandage' || v.combat.act === 'loot')) v.combat.interrupt();
   v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);
   // empurrão físico no osso
   if (v.rag && res.impulse > 0) {

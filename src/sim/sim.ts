@@ -14,6 +14,8 @@ import { sandboxWorld } from './world/arenas.ts';
 import { Knight } from './knight/knight.ts';
 import { SimWeather } from './world/weather.ts';
 import type JoltNS from 'jolt-physics/wasm-compat';
+import { BattleRoyale, type BrOpts } from './br/br.ts';
+import { PhysLod } from './knight/lod.ts';
 
 const NEUTRAL = neutralInput();
 
@@ -25,6 +27,10 @@ export interface SimConfig {
   world?: WorldDef;
   /** Quantidade de caixas soltas para teste de física (F0). */
   testProps?: number;
+  /** Battle royale: opções da zona. */
+  br?: BrOpts;
+  /** LOD de física: ragdolls completos além dos obrigatórios (sem isso: todos têm ragdoll). */
+  ragBudget?: number;
 }
 
 /** Objeto físico solto (caixa, destroço). */
@@ -52,6 +58,9 @@ export class Sim {
   readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly hits: HitSystem;
   readonly weather: SimWeather;
+  /** Regras do battle royale (modo 'br'). */
+  readonly br: BattleRoyale | null = null;
+  readonly lod: PhysLod | null = null;
   private nextId = 1;
 
   static async create(cfg: SimConfig): Promise<Sim> {
@@ -74,6 +83,8 @@ export class Sim {
       this.phys.addStaticCylinder({ x: t.x, y: t.y - 0.3, z: t.z }, hh, r);
     }
     this.phys.system.OptimizeBroadPhase();
+    if (cfg.ragBudget !== undefined) this.lod = new PhysLod(cfg.ragBudget);
+    if (cfg.mode === 'br') this.br = new BattleRoyale(this, cfg.br);
     for (let i = 0; i < (cfg.testProps ?? 0); i++) {
       const r = this.rng;
       this.addProp(v3(r.range(-3, 3), 2 + i * 0.7, r.range(-3, 3)), v3(r.range(0.15, 0.4), r.range(0.15, 0.4), r.range(0.15, 0.4)));
@@ -95,6 +106,18 @@ export class Sim {
   }
 
   emit(e: SimEvent) { this.events.push(e); }
+
+  // ganchos do cavaleiro (saque do battle royale)
+  interact(k: Knight): boolean { return this.br?.interact(k) ?? false; }
+  finishLoot(k: Knight) { this.br?.finishLoot(k); }
+  cancelLoot(k: Knight) { this.br?.cancelLoot(k); }
+
+  removeProp(id: number) {
+    const i = this.props.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    this.phys.removeBody(this.props[i].body);
+    this.props.splice(i, 1);
+  }
 
   /** Arma solta no mundo (desarme, morte). */
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number {
@@ -137,6 +160,8 @@ export class Sim {
       p.rot.x = br.GetX(); p.rot.y = br.GetY(); p.rot.z = br.GetZ(); p.rot.w = br.GetW();
     }
     this.weather.step(DT, (e) => this.emit(e));
+    this.br?.step();
+    this.lod?.update(this.knights, this.time);
     this.tick++;
     this.time += DT;
   }

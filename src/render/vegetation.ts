@@ -3,10 +3,10 @@
 import * as THREE from 'three/webgpu';
 import {
   attribute, uniform, vec2, vec3, float, mix, sin, fract, smoothstep, texture, positionLocal, time, instanceIndex,
-  uv, floor, max, vec4, cameraViewMatrix,
+  uv, floor, max, vec4, cameraViewMatrix, positionWorld,
 } from 'three/tsl';
 import type { Heightfield, TreeDef } from '../sim/world/types.ts';
-import { tex, wetness } from './materials.ts';
+import { burntAt, tex, wetness } from './materials.ts';
 
 // ---------------- geometria procedural ----------------
 class GeoBuilder {
@@ -133,7 +133,8 @@ export class Trees {
     const vc = attribute<'vec3'>('color', 'vec3');
     const noise = tex('noise_rgba');
     const grain = texture(noise, uv().mul(vec2(2, 0.7))).g.mul(0.5).add(0.75);
-    mat.colorNode = vc.mul(grain).mul(mix(float(1), float(0.7), wetness));
+    // carbonizada fora da muralha de fogo
+    mat.colorNode = mix(vc.mul(grain).mul(mix(float(1), float(0.7), wetness)), vec3(0.025, 0.022, 0.02), burntAt(positionWorld.xz));
     mat.roughnessNode = mix(float(0.92), float(0.45), wetness);
     mat.metalnessNode = float(0);
     // vento: a copa balança mais que o tronco (fase por instância)
@@ -244,7 +245,7 @@ export class Grass {
     const dens = smoothstep(0.32, 0.55, sp.g.sub(sp.b.mul(0.8)).sub(sp.a.mul(0.6)));
     const d = rel.length();
     const fade = smoothstep(radius * 0.98, radius * 0.6, d);
-    const scale = dens.mul(fade).mul(b.z.mul(0.5).add(0.75));
+    const scale = dens.mul(fade).mul(b.z.mul(0.5).add(0.75)).mul(float(1).sub(burntAt(wp)));
     const sway = sin(time.mul(1.7).add(b.x.mul(60))).mul(0.06).mul(positionLocal.y);
     mat.positionNode = vec3(wp.x.add(positionLocal.x.mul(scale)).add(sway), hy.add(positionLocal.y.mul(scale)).sub(0.03), wp.y.add(positionLocal.z.mul(scale)).add(sway.mul(0.5)));
     const card = texture(tex('grass_card', true, false), uv());

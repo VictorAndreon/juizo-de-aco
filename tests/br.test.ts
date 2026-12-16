@@ -1,0 +1,78 @@
+// F6: battle royale. Partida headless de 16 bots termina com 1 vencedor em < 15 min de jogo; saque veste a armadura;
+// o fogo mata quem fica fora; o LOD de física limita os ragdolls e congela cadáveres.
+import { describe, expect, it } from 'vitest';
+import { Match } from '../src/game/match.ts';
+import { BTN, neutralInput } from '../src/sim/input.ts';
+import { PIECES } from '../src/sim/data.ts';
+import { makeArmor } from '../src/sim/knight/equipment.ts';
+import { ZONE_TOTAL } from '../src/sim/br/zone.ts';
+
+const brCfg = (seed: number, extra: object = {}) => ({ mode: 'br' as const, seed, loadout: 'gambeson', foe: 'gambeson', difficulty: 'cavaleiro' as const, ai: 'idle' as const, ...extra });
+
+describe('battle royale', () => {
+  it('16 bots: termina com 1 vencedor em menos de 15 min de jogo, sem NaN', async () => {
+    const m = await Match.create(brCfg(3, { allBots: true }));
+    const sim = m.sim, br = sim.br!;
+    expect(sim.knights.length).toBe(16);
+    let maxRag = 0, loots = 0, nan = false;
+    while (!br.over && sim.time < 15 * 60) {
+      m.step(null);
+      for (const e of sim.events) if (e.type === 'loot') loots++;
+      if (sim.tick % 60 === 0) {
+        maxRag = Math.max(maxRag, sim.lod!.active);
+        if (sim.knights.some((k) => !Number.isFinite(k.pos.x) || !Number.isFinite(k.body.pos[0].y))) nan = true;
+      }
+    }
+    expect(nan).toBe(false);
+    expect(br.over).toBe(true);
+    expect(sim.time).toBeLessThan(15 * 60);
+    expect(br.winner).toBeGreaterThanOrEqual(0);
+    expect(sim.knights.filter((k) => !k.dead).length).toBe(1);
+    // colocações 1..16 sem repetir, abates somam as mortes por mão de alguém
+    const places = br.placements.map((p) => p!.place).sort((a, b) => a - b);
+    expect(places).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(br.kills.reduce((a, b) => a + b, 0)).toBeGreaterThan(5);
+    expect(loots).toBeGreaterThan(10);
+    // ragdolls completos limitados (4 + obrigatórios); os cadáveres congelam
+    expect(maxRag).toBeLessThanOrEqual(12);
+    expect(sim.knights.filter((k) => k.dead && k.frozen).length).toBeGreaterThan(8);
+    console.log(`BR: vencedor ${sim.knights[br.winner].name} em ${sim.time.toFixed(0)} s, ${loots} saques, ragdolls no máx. ${maxRag}`);
+    m.dispose();
+  }, 240_000);
+
+  it('saquear um baú veste a armadura melhor e larga a velha no baú', async () => {
+    const m = await Match.create(brCfg(5, { count: 2 }));
+    const sim = m.sim, br = sim.br!, p = m.player!;
+    const c = br.containers.find((x) => x.kind === 'chest')!;
+    c.items = [makeArmor('cuirass'), { kind: 'bandage', uid: 0 }];
+    p.eq.armor.chest = makeArmor('hauberk');
+    p.refreshWeight();
+    p.teleport(c.reach.x, c.pos.y + 0.5, c.reach.z);
+    // o outro cavaleiro fica longe
+    sim.knights[1].teleport(c.reach.x + 60, c.pos.y + 5, c.reach.z);
+    for (let i = 0; i < 30; i++) m.step(neutralInput());
+    const w0 = p.weight;
+    const f = neutralInput(); f.buttons = BTN.INTERACT;
+    m.step(f);
+    expect(p.combat.act).toBe('loot');
+    for (let i = 0; i < 240; i++) m.step(neutralInput());
+    expect(p.eq.armor.chest?.piece).toBe('cuirass');
+    expect(p.eq.bandages).toBe(2);
+    expect(p.weight).toBeGreaterThan(w0);
+    expect(c.items.some((it) => it.kind === 'armor' && PIECES[it.piece].slot === 'chest' && it.piece === 'hauberk')).toBe(true);
+    m.dispose();
+  }, 60_000);
+
+  it('o fogo mata quem fica fora do anel', async () => {
+    const m = await Match.create(brCfg(7, { count: 2, zoneScale: 0.05 }));
+    const sim = m.sim, br = sim.br!, p = m.player!;
+    expect(ZONE_TOTAL).toBeLessThan(15 * 60);
+    // fica parado na borda do vale até o anel passar
+    let burned = false;
+    for (let i = 0; i < 60 * 60 && !p.dead; i++) { m.step(neutralInput()); if (p.burning > 0) burned = true; }
+    expect(burned).toBe(true);
+    expect(p.dead).toBe(true);
+    expect(br.placements[p.id]?.cause).toBe('fire');
+    m.dispose();
+  }, 60_000);
+});

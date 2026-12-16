@@ -1,0 +1,298 @@
+// IA de battle royale por utilidade: saquear, ir para a zona, caçar, fugir com pouca vida, enfaixar e entrar na briga
+// dos outros. Perto de um inimigo, quem luta é o DuelBot (mesma IA do duelo). Só produz InputFrames.
+import { DT } from '../constants.ts';
+import { BTN, type InputFrame } from '../input.ts';
+import { clamp, wrapAngle } from '../math.ts';
+import { WEAPONS } from '../data.ts';
+import { Rng } from '../rng.ts';
+import { DuelBot, type Difficulty } from './duelist.ts';
+import { executable } from '../combat/execution.ts';
+import { corpseItems, lootValue, weaponScore } from '../br/loot.ts';
+import { LOOT } from '../data.ts';
+import { Obstacles } from '../world/obstacles.ts';
+import type { Knight } from '../knight/knight.ts';
+import type { Sim } from '../sim.ts';
+import type { Enclosure } from '../world/types.ts';
+
+export type BrGoal = 'wander' | 'loot' | 'zone' | 'hunt' | 'flee' | 'fight' | 'bandage';
+
+const obstacleCache = new WeakMap<object, Obstacles>();
+function obstaclesFor(sim: Sim): Obstacles {
+  let o = obstacleCache.get(sim.world);
+  if (!o) obstacleCache.set(sim.world, (o = new Obstacles(sim.world)));
+  return o;
+}
+
+function inEnclosure(e: Enclosure, x: number, z: number, pad = 0): boolean {
+  const dx = x - e.x, dz = z - e.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.abs(lx) < e.hx + pad && Math.abs(lz) < e.hz + pad;
+}
+
+export class BrBot {
+  readonly k: Knight;
+  readonly duel: DuelBot;
+  private readonly rng: Rng;
+  goal: BrGoal = 'wander';
+  readonly dest = { x: 0, z: 0 };
+  private targetId = -1;
+  private lootTarget: { kind: 'container' | 'prop'; id: number } | null = null;
+  private readonly searched = new Set<string>();
+  private readonly unreachable = new Set<string>();
+  private tick = 0;
+  private nextDecide = 0;
+  private readonly lastPos = { x: 0, z: 0 };
+  private stuck = 0;
+  private detourUntil = 0;
+  private detourYaw = 0;
+  private side: 1 | -1 = 1;
+  private pressed = false;
+  private lootStarted = false;
+  private waitT = 0;
+  private sprinting = true;
+  readonly aggression: number;
+  readonly greed: number;
+
+  constructor(k: Knight, diff: Difficulty, seed: number) {
+    this.k = k;
+    this.duel = new DuelBot(k, diff, seed);
+    this.rng = new Rng((seed * 2654435761 + k.id * 97) >>> 0);
+    this.aggression = this.rng.range(0.3, 1);
+    this.greed = this.rng.range(0.6, 1.25);
+    this.side = this.rng.chance(0.5) ? 1 : -1;
+    this.lastPos.x = k.pos.x; this.lastPos.z = k.pos.z;
+    this.nextDecide = k.id % 7;
+  }
+
+  /** depuração (HUD F3, testes) */
+  get targetKnight() { return this.targetId; }
+
+  think(sim: Sim, out: InputFrame): InputFrame {
+    const k = this.k;
+    this.tick++;
+    out.moveX = 0; out.moveZ = 0; out.buttons = 0; out.slot = -1; out.lockTarget = -1; out.pitch = 0;
+    if (k.dead || !sim.br) return out;
+    const c = k.combat;
+    // saque/bandagem em curso: espera (se apanhar, a ação é interrompida e a luta assume)
+    if (c.act === 'loot' || c.act === 'bandage') { this.lootStarted ||= c.act === 'loot'; out.yaw = k.yaw; return out; }
+    if (this.tick >= this.nextDecide) { this.decide(sim); this.nextDecide = this.tick + 18 + (k.id % 5); }
+    switch (this.goal) {
+      case 'fight': {
+        const t = sim.knights[this.targetId];
+        if (!t || t.dead) { this.nextDecide = 0; break; }
+        this.duel.think(t, out);
+        return out;
+      }
+      case 'bandage':
+        out.yaw = k.yaw;
+        if (k.bleed < 0.05 || k.eq.bandages <= 0) { this.nextDecide = 0; break; }
+        if (!this.pressed && c.act === 'none') { out.buttons |= BTN.BANDAGE; this.pressed = true; } else this.pressed = false;
+        return out;
+      case 'loot': this.doLoot(sim, out); break;
+      case 'flee': case 'zone': case 'hunt': case 'wander':
+        this.steer(sim, out, this.goal !== 'wander' || Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) > 40);
+        if (this.goal === 'wander' && Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) this.nextDecide = 0;
+        break;
+    }
+    // fora da luta: empunha a melhor arma
+    if (c.act === 'none' && this.tick % 30 === 0) {
+      const e = k.eq;
+      const best = weaponScore(e.swords[0]) >= weaponScore(e.swords[1]) ? 0 : 1;
+      const want = e.swords[best] ? best : e.dagger ? 2 : -1;
+      if (want >= 0 && want !== e.active) out.slot = want;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- decisão
+  private decide(sim: Sim) {
+    const k = this.k, br = sim.br!, z = br.zone;
+    const prevGoal = this.goal;
+    // inimigos
+    let foe: Knight | null = null, fd = 1e9;
+    for (const o of sim.knights) {
+      if (o === k || o.dead) continue;
+      const d = k.distanceTo(o);
+      if (d < fd) { fd = d; foe = o; }
+    }
+    const inside = z.inside(k.pos.x, k.pos.z);
+    const insideNext = z.inside(k.pos.x, k.pos.z, z.next);
+    const hpF = k.hp / 100;
+    const gear = k.eq.armorLevel();
+    const tier = Math.max(k.eq.swords[0] ? WEAPONS[k.eq.swords[0].type].tier : 0, k.eq.swords[1] ? WEAPONS[k.eq.swords[1].type].tier : 0);
+    // quem me feriu agora há pouco
+    const attacker = sim.time - k.hurtT < 2.5 && k.killer >= 0 ? sim.knights[k.killer] : null;
+    const set = (g: BrGoal) => { if (g !== prevGoal) { this.stuck = 0; this.detourUntil = 0; this.lootStarted = false; this.pressed = false; } this.goal = g; };
+
+    // fugir: pouca vida e inimigo mais inteiro perto
+    if (foe && hpF < 0.3 && fd < 16 && fd > 2.2 && foe.hp > k.hp * 1.25 && !executable(foe)) {
+      const dx = k.pos.x - foe.pos.x, dz = k.pos.z - foe.pos.z, d = Math.hypot(dx, dz) || 1;
+      // longe do inimigo, mas puxando para dentro do fogo
+      const cx = z.cur.x - k.pos.x, cz = z.cur.z - k.pos.z, cd = Math.hypot(cx, cz) || 1;
+      const pull = inside < 25 ? 1.2 : 0.3;
+      this.dest.x = k.pos.x + (dx / d + (cx / cd) * pull) * 25; this.dest.z = k.pos.z + (dz / d + (cz / cd) * pull) * 25;
+      set('flee'); return;
+    }
+    // lutar: inimigo colado, alguém me atacando, ou alvo executável perto
+    if (foe && (fd < 5.5 || (foe && executable(foe) && fd < 9)) && !(inside < -4 && fd > 2.5)) { this.targetId = foe.id; set('fight'); return; }
+    if (attacker && !attacker.dead && k.distanceTo(attacker) < 9) { this.targetId = attacker.id; set('fight'); return; }
+    // enfaixar longe de todos
+    if (k.bleed > 0.6 && k.eq.bandages > 0 && fd > 13) { set('bandage'); return; }
+    // fogo: fora do anel ou do próximo quando ele está para fechar
+    const travel = Math.max(0, -insideNext) / 2.6;
+    if (inside < 6 || (insideNext < 0 && (z.phase === 'shrink' || z.remaining < travel * 1.6 + 12))) {
+      const tgt = inside < 6 ? z.cur : z.next;
+      const dx = tgt.x - k.pos.x, dz = tgt.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+      const go = Math.max(0, d - tgt.r * 0.55);
+      this.dest.x = k.pos.x + (dx / d) * go; this.dest.z = k.pos.z + (dz / d) * go;
+      set('zone'); return;
+    }
+    // caçar: bem armado e inteiro, ou no fim (poucos vivos, fogo fechando); prefere quem já está brigando
+    const late = br.aliveCount <= 4 || z.stage >= 3;
+    if (foe && ((hpF > 0.55 && (tier >= 2 || gear >= 1.6)) || (late && hpF > 0.3) || (br.aliveCount <= 2))) {
+      let best: Knight | null = null, bs = -1e9;
+      for (const o of sim.knights) {
+        if (o === k || o.dead) continue;
+        const d = k.distanceTo(o);
+        if (d > (late ? 400 : 35 + 45 * this.aggression)) continue;
+        let busy = false;
+        for (const p of sim.knights) if (p !== o && p !== k && !p.dead && o.distanceTo(p) < 4) busy = true;
+        const s = -d + (busy ? 25 : 0) + (o.hp < 50 ? 10 : 0) - o.eq.armorLevel() * 4;
+        if (s > bs) { bs = s; best = o; }
+      }
+      if (best && z.inside(best.pos.x, best.pos.z) > 0) {
+        this.targetId = best.id;
+        this.dest.x = best.pos.x; this.dest.z = best.pos.z;
+        if (k.distanceTo(best) < 7) { set('fight'); return; }
+        set('hunt'); return;
+      }
+    }
+    // saquear: o melhor recipiente/cadáver/arma pelo valor e distância
+    const pick = this.bestLoot(sim, gear, tier);
+    if (pick) {
+      if (!this.lootTarget || this.lootTarget.kind !== pick.kind || this.lootTarget.id !== pick.id) { this.lootStarted = false; this.pressed = false; this.waitT = 0; }
+      this.lootTarget = { kind: pick.kind, id: pick.id };
+      this.dest.x = pick.x; this.dest.z = pick.z;
+      set('loot'); return;
+    }
+    // vagar: um ponto dentro do próximo anel
+    if (prevGoal !== 'wander' || Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) {
+      const a = this.rng.range(0, Math.PI * 2), r = Math.sqrt(this.rng.next()) * z.next.r * 0.5;
+      this.dest.x = z.next.x + Math.cos(a) * r; this.dest.z = z.next.z + Math.sin(a) * r;
+    }
+    set('wander');
+  }
+
+  private bestLoot(sim: Sim, gear: number, tier: number): { kind: 'container' | 'prop'; id: number; x: number; z: number } | null {
+    const k = this.k, br = sim.br!, z = br.zone;
+    const need = clamp((4 - gear) / 4 * 0.7 + (tier < 2 ? 0.45 : tier < 3 ? 0.15 : 0) + (k.eq.bandages < 2 ? 0.2 : 0), 0, 1.4) * this.greed;
+    let best: { kind: 'container' | 'prop'; id: number; x: number; z: number } | null = null, bu = 6;
+    const consider = (kind: 'container' | 'prop', id: number, x: number, zz: number, value: number) => {
+      const key = `${kind}${id}`;
+      if (this.unreachable.has(key) || this.searched.has(key)) return;
+      // dá tempo de saquear e voltar para dentro do próximo anel?
+      const inNext = z.inside(x, zz, z.next);
+      if (inNext < 4 && (z.phase !== 'wait' || -inNext > z.remaining * 1.3)) return;
+      const d = Math.hypot(x - k.pos.x, zz - k.pos.z);
+      if (d > 260) return;
+      const u = value * Math.exp(-d / 85);
+      if (u > bu) { bu = u; best = { kind, id, x, z: zz }; }
+    };
+    for (const c of br.containers) {
+      let v: number;
+      if (c.knight >= 0) {
+        v = lootValue(k, [...corpseItems(sim.knights[c.knight]), ...c.items]);
+        if (v > 0) this.searched.delete(`container${c.id}`);
+      } else if (c.opened) v = lootValue(k, c.items);
+      else v = (LOOT.kinds[c.kind]?.value ?? 1) * 55 * need;
+      if (v <= 0) continue;
+      const [x, zz] = c.knight >= 0 ? [c.pos.x, c.pos.z] : [c.reach.x, c.reach.z];
+      consider('container', c.id, x, zz, v);
+    }
+    for (const p of sim.props) {
+      if (p.kind !== 'weapon' || !p.item) continue;
+      const v = lootValue(k, [p.item]);
+      if (v > 0) consider('prop', p.id, p.pos.x, p.pos.z, v);
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- saque
+  private doLoot(sim: Sim, out: InputFrame) {
+    const k = this.k, t = this.lootTarget;
+    if (!t) { this.nextDecide = 0; return; }
+    const key = `${t.kind}${t.id}`;
+    // terminou (ou tentou e não havia nada): marca e decide de novo
+    if (this.lootStarted && k.combat.act === 'none') { this.searched.add(key); this.lootStarted = false; this.lootTarget = null; this.nextDecide = 0; return; }
+    let px: number, pz: number;
+    if (t.kind === 'prop') {
+      const p = sim.props.find((q) => q.id === t.id);
+      if (!p) { this.lootTarget = null; this.nextDecide = 0; return; }
+      px = p.pos.x; pz = p.pos.z; this.dest.x = px; this.dest.z = pz;
+    } else {
+      const c = sim.br!.containers[t.id];
+      px = c.pos.x; pz = c.pos.z;
+      if (c.knight >= 0) { this.dest.x = px; this.dest.z = pz; }
+    }
+    const dReach = Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z);
+    const dObj = Math.hypot(px - k.pos.x, pz - k.pos.z);
+    if (dReach < 0.7 || dObj < (t.kind === 'prop' ? 1.2 : 1.5)) {
+      out.yaw = Math.atan2(px - k.pos.x, pz - k.pos.z);
+      this.waitT += DT;
+      if (!this.pressed && k.combat.act === 'none') { out.buttons |= BTN.INTERACT; this.pressed = true; }
+      else this.pressed = false;
+      // apertou e nada começou (nada útil ou longe demais): desiste deste
+      if (this.waitT > 0.6 && k.combat.act !== 'loot') { this.searched.add(key); this.lootTarget = null; this.nextDecide = 0; this.waitT = 0; }
+      if (k.combat.act === 'loot') this.lootStarted = true;
+      return;
+    }
+    this.waitT = 0;
+    this.steer(sim, out, dReach > 14);
+    if (this.stuck >= 4) { this.unreachable.add(key); this.lootTarget = null; this.nextDecide = 0; }
+  }
+
+  // ---------------------------------------------------------------- andar
+  private steer(sim: Sim, out: InputFrame, sprint: boolean) {
+    const k = this.k;
+    let tx = this.dest.x, tz = this.dest.z;
+    // cercados (pátio do castelo, igreja): entra e sai pelo portão
+    for (const e of sim.world.enclosures ?? []) {
+      const dIn = inEnclosure(e, tx, tz), meIn = inEnclosure(e, k.pos.x, k.pos.z, -0.5);
+      if (dIn === meIn) continue;
+      const nearOut = Math.hypot(e.gateOut.x - k.pos.x, e.gateOut.z - k.pos.z), nearIn = Math.hypot(e.gateIn.x - k.pos.x, e.gateIn.z - k.pos.z);
+      if (dIn) { if (nearOut > 1.6 && !inEnclosure(e, k.pos.x, k.pos.z, 1.5)) { tx = e.gateOut.x; tz = e.gateOut.z; } else { tx = e.gateIn.x; tz = e.gateIn.z; } }
+      else { if (nearIn > 1.6 && nearOut > nearIn) { tx = e.gateIn.x; tz = e.gateIn.z; } else { tx = e.gateOut.x; tz = e.gateOut.z; } }
+      break;
+    }
+    const want = Math.atan2(tx - k.pos.x, tz - k.pos.z);
+    let yaw = want;
+    if (this.tick < this.detourUntil) yaw = this.detourYaw;
+    else {
+      // sondas à frente: primeiro rumo livre perto do desejado (prefere um lado)
+      const obs = obstaclesFor(sim);
+      const offs = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5];
+      for (const o of offs) {
+        const a = want + o * this.side;
+        const s = Math.sin(a), c = Math.cos(a);
+        if (!obs.blocked(k.pos.x + s * 0.9, k.pos.z + c * 0.9, k.pos.y) && !obs.blocked(k.pos.x + s * 1.9, k.pos.z + c * 1.9, k.pos.y)) { yaw = a; break; }
+      }
+    }
+    out.yaw = wrapAngle(yaw);
+    out.moveZ = 1;
+    // corre em rajadas: até o vigor cair, anda até recuperar
+    if (this.sprinting && k.stamina < 22) this.sprinting = false;
+    else if (!this.sprinting && k.stamina > 68) this.sprinting = true;
+    if (sprint && this.sprinting) out.buttons |= BTN.SPRINT;
+    // preso: anda de lado um pouco, troca o lado preferido
+    if (this.tick % 45 === 0) {
+      const moved = Math.hypot(k.pos.x - this.lastPos.x, k.pos.z - this.lastPos.z);
+      this.lastPos.x = k.pos.x; this.lastPos.z = k.pos.z;
+      if (moved < 0.7 && k.state === 'stand') {
+        this.stuck++;
+        this.side = this.side === 1 ? -1 : 1;
+        this.detourYaw = want + this.side * this.rng.range(1.1, 1.9);
+        this.detourUntil = this.tick + 40 + this.rng.int(40);
+      } else if (moved > 2) this.stuck = Math.max(0, this.stuck - 1);
+    }
+  }
+}

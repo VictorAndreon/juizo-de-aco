@@ -4,7 +4,7 @@ import { q4, qFromYaw, v3, clamp, lerp, smoothstep } from '../math.ts';
 import { fbm2, ridged2, hashFloat } from '../noise.ts';
 import { Rng } from '../rng.ts';
 import { heightAt, slopeAt } from './terrain.ts';
-import type { AreaDef, Heightfield, LightDef, StaticBox, TreeDef, WaterDef, WorldDef } from './types.ts';
+import type { AreaDef, Enclosure, Heightfield, LightDef, LootSpot, StaticBox, TreeDef, WaterDef, WorldDef } from './types.ts';
 
 export const VALLEY = {
   size: 1020, res: 256,
@@ -127,6 +127,18 @@ export function valleyWorld(seed = 1): WorldDef {
     put(x, ground(x, z, hx, hz, yaw), z, hx, hy, hz, mat, tag, yaw);
   const local = (cx: number, cz: number, yaw: number, lx: number, lz: number) =>
     [cx + lx * Math.cos(yaw) + lz * Math.sin(yaw), cz - lx * Math.sin(yaw) + lz * Math.cos(yaw)] as const;
+  // saque: recipiente (baú/armeiro colidem; o render desenha pelo `loot`) e o ponto de onde se alcança
+  const loot: LootSpot[] = [];
+  const enclosures: Enclosure[] = [];
+  const lrng = new Rng(seed * 13 + 5);
+  const lootBox = (x: number, z: number, yaw: number, kind: string, rx: number, rz: number, box = true) => {
+    const y = H(x, z);
+    if (box) {
+      const rack = kind === 'rack';
+      put(x, y, z, rack ? 0.7 : 0.42, rack ? 0.8 : 0.26, rack ? 0.18 : 0.28, 'wood', 'lootbox', yaw, 0.2);
+    }
+    loot.push({ pos: v3(x, y, z), yaw, kind, reach: { x: rx, z: rz } });
+  };
 
   // ---------- castelo em ruínas (pátio com muralhas quebradas e a torre final) ----------
   const C = VALLEY.castle, cy = H(C.x, C.z);
@@ -139,10 +151,19 @@ export function valleyWorld(seed = 1): WorldDef {
   wall(-10.5, -D, 5.5, 0.9, WH);
   wall(11.5, -D, 4.5, 0.9, WH * 0.4, 'ruin');
   for (const [x, z, h] of [[-W, D, 7], [W, D, 18], [-W, -D, 5.5], [W, -D, 3]] as const) wall(x, z, 2.6, 2.6, h, h > 10 ? 'tower' : h < 4 ? 'ruin' : 'tower');
+  // tesouro da torre na porta da menagem, baús no pátio, armeiros na muralha oeste
+  const cl: [number, number, number, string, number, number][] = [
+    [0, D - 1.6, Math.PI, 'keep', 0, D - 3], [-8, D - 1.6, Math.PI, 'chest', -8, D - 3], [8.5, D - 1.6, Math.PI, 'chest', 8.5, D - 3],
+    [-W + 1.25, 2, Math.PI / 2, 'rack', -W + 2.6, 2], [-W + 1.25, -5, Math.PI / 2, 'rack', -W + 2.6, -5], [W - 1.4, -7, -Math.PI / 2, 'chest', W - 2.8, -7],
+  ];
+  for (const [x, z, yaw, kind, rx, rz] of cl) lootBox(C.x + x, C.z + z, yaw, kind, C.x + rx, C.z + rz);
+  enclosures.push({ x: C.x, z: C.z, yaw: 0, hx: W, hz: D, gateOut: { x: C.x + 1, z: C.z - D - 3.5 }, gateIn: { x: C.x + 1, z: C.z - D + 3 } });
   for (let i = 0; i < 9; i++) {
     const x = C.x + rng.range(-W + 2, W - 2), z = C.z + rng.range(-D + 2, D - 2);
     if (Math.hypot(x - C.x, z - C.z) < 5) continue;
-    onGround(x, z, rng.range(0.4, 1.1), rng.range(0.2, 0.6), rng.range(0.3, 0.8), 'stone', 'rubble', rng.range(0, 3));
+    const hx = rng.range(0.4, 1.1), hy = rng.range(0.2, 0.6), hz = rng.range(0.3, 0.8), ry = rng.range(0, 3);
+    if (cl.some(([lx, lz, , , rx, rz]) => Math.hypot(C.x + lx - x, C.z + lz - z) < 3 || Math.hypot(C.x + rx - x, C.z + rz - z) < 2.5)) continue;
+    onGround(x, z, hx, hy, hz, 'stone', 'rubble', ry);
   }
   for (const [x, z] of [[-6, 4], [6, -4]]) {
     onGround(C.x + x, C.z + z, 0.3, 0.45, 0.3, 'metal', 'brazier');
@@ -170,6 +191,10 @@ export function valleyWorld(seed = 1): WorldDef {
     // frente com porta (vão de 1,4 m)
     const half = (h.w - 0.7) / 2;
     seg(-h.w + half, -h.d, half, t); seg(h.w - half, -h.d, half, t);
+    {
+      const [lx, lz] = local(h.x, h.z, h.yaw, 0, -h.d + 0.85), [rx, rz] = local(h.x, h.z, h.yaw, 0, -h.d - 0.7);
+      lootBox(lx, lz, h.yaw + Math.PI, 'house', rx, rz);
+    }
     // telhado (só visual): inteiro nas casas de pé, caibros queimados nas que ardem. Centro no topo das paredes.
     S.push({ pos: v3(h.x, y0 + wh * 2, h.z), half: v3(h.w + 0.35, 0.1, h.d + 0.35), rot: qFromYaw(q4(), h.yaw), mat: 'wood', tag: h.burning ? 'charred' : 'roof', noCollide: true });
     if (h.burning) {
@@ -183,6 +208,10 @@ export function valleyWorld(seed = 1): WorldDef {
     const seg = (lx: number, lz: number, hx: number, hy: number, hz: number, tag = 'church') => { const [x, z] = local(cx, cz, yaw, lx, lz); put(x, y0, z, hx, hy, hz, 'stone', tag, yaw); };
     seg(0, 9, 5, 3.5, 0.35); seg(-5, 0, 0.35, 3.5, 9); seg(5, 0, 0.35, 3.5, 9); seg(-3, -9, 2, 3.5, 0.35); seg(3, -9, 2, 3.5, 0.35);
     seg(0, 11.5, 2.2, 8, 2.2, 'belfry');
+    const [ax, az] = local(cx, cz, yaw, 0, 7.2), [arx, arz] = local(cx, cz, yaw, 0, 5.8);
+    lootBox(ax, az, yaw + Math.PI, 'chest', arx, arz);
+    const [gox, goz] = local(cx, cz, yaw, 0, -11.5), [gix, giz] = local(cx, cz, yaw, 0, -6.5);
+    enclosures.push({ x: cx, z: cz, yaw, hx: 5, hz: 9, gateOut: { x: gox, z: goz }, gateIn: { x: gix, z: giz } });
     const [lx, lz] = local(cx, cz, yaw, 0, 3);
     lights.push({ pos: v3(lx, y0 + 0.8, lz), color: 0xff6a20, intensity: 60, range: 16, kind: 'fire', size: 2.6, above: 0.8 });
   }
@@ -195,9 +224,14 @@ export function valleyWorld(seed = 1): WorldDef {
   for (let i = 0; i < 10; i++) {
     const a = rng.range(0, Math.PI * 2), r = rng.range(8, 58), x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
     const k = rng.int(3);
-    if (k === 0) onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', rng.range(0, 3));
-    else if (k === 1) onGround(x, z, 0.4, 0.5, 0.4, 'wood', 'barrel');
-    else onGround(x, z, 0.45, 0.4, 0.45, 'wood', 'crate', rng.range(0, 3));
+    const tv = Math.atan2(V.x - x, V.z - z);
+    if (k === 0) {
+      const yaw = rng.range(0, 3);
+      onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', yaw);
+      const [rx, rz] = local(x, z, yaw, 0, 1.5);
+      lootBox(x, z, yaw, 'cart', rx, rz, false);
+    } else if (k === 1) { onGround(x, z, 0.4, 0.5, 0.4, 'wood', 'barrel'); lootBox(x, z, 0, 'barrel', x + Math.sin(tv) * 1.1, z + Math.cos(tv) * 1.1, false); }
+    else { const yaw = rng.range(0, 3); onGround(x, z, 0.45, 0.4, 0.45, 'wood', 'crate', yaw); lootBox(x, z, yaw, 'barrel', x + Math.sin(tv) * 1.2, z + Math.cos(tv) * 1.2, false); }
   }
 
   // ---------- campos cercados ----------
@@ -206,6 +240,33 @@ export function valleyWorld(seed = 1): WorldDef {
     const cx = F.x + ox, cz = F.z + oz;
     for (let x = -hw; x < hw; x += 4) for (const z of [-hd, hd]) if (Math.abs(x) > 3 || z > 0) onGround(cx + x + 2, cz + z, 2, 0.45, 0.06, 'wood', 'fence');
     for (let z = -hd; z < hd; z += 4) for (const x of [-hw, hw]) onGround(cx + x, cz + z + 2, 0.06, 0.45, 2, 'wood', 'fence');
+  }
+
+  // carroças abandonadas nos campos e acampamentos espalhados no anel do meio (saque perto de quem nasce na borda)
+  for (const [ox, oz] of [[-4, -26], [36, -24]] as const) {
+    const x = F.x + ox, z = F.z + oz, yaw = lrng.range(0, 3);
+    onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', yaw);
+    const [rx, rz] = local(x, z, yaw, 0, 1.5);
+    lootBox(x, z, yaw, 'cart', rx, rz, false);
+  }
+  const camps: { x: number; z: number }[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.42 + lrng.range(-0.15, 0.15);
+    let x = 0, z = 0, ok = false;
+    for (let tries = 0; tries < 12 && !ok; tries++) {
+      const r = lrng.range(215, 330);
+      x = Math.cos(a + tries * 0.05) * r; z = Math.sin(a + tries * 0.05) * r;
+      ok = slopeAt(terrain, x, z) < 0.3 && Math.abs(z - riverZ(x, seed)) > 14 && roadDist(x, z) > 7 &&
+        Math.hypot(x - C.x, z - C.z) > 70 && Math.hypot(x - V.x, z - V.z) > 80 && Math.hypot(x - F.x, z - F.z) > 75;
+    }
+    if (!ok) continue;
+    camps.push({ x, z });
+    const yaw = lrng.range(0, 6.28);
+    const [bx, bz] = local(x, z, yaw, 0, 1.6), [rx, rz] = local(x, z, yaw, 0, 0.2);
+    lootBox(bx, bz, yaw + Math.PI, 'camp', rx, rz);
+    const [lx, lz] = local(x, z, yaw, 1.6, -0.6);
+    onGround(lx, lz, 0.9, 0.14, 0.14, 'wood', 'log', yaw + 0.4);
+    lights.push({ pos: v3(x, H(x, z) + 0.35, z), color: 0xff7a2a, intensity: 22, range: 10, kind: 'fire', size: 0.45, above: 0.35 });
   }
 
   // ---------- árvores ----------
@@ -222,6 +283,7 @@ export function valleyWorld(seed = 1): WorldDef {
     // nada de árvore em estrada, rio, castelo, vila, campos
     if (roadDist(x, z) < 6 || Math.abs(z - riverZ(x, seed)) < 10) continue;
     if (Math.hypot(x - C.x, z - C.z) < 60 || Math.hypot(x - V.x, z - V.z) < 70 || Math.hypot(x - F.x, z - F.z) < 70) continue;
+    if (camps.some((c) => Math.hypot(x - c.x, z - c.z) < 7)) continue;
     if (slopeAt(terrain, x, z) > 0.9) continue;
     const kind = df < 0.9 ? (hashFloat(x, z, seed + 5) < 0.82 ? (hashFloat(z, x, seed) < 0.5 ? 0 : 1) : 2) : (hashFloat(x, z, seed + 6) < 0.5 ? 2 : 0);
     trees.push({ x, y: H(x, z), z, s: 0.8 + hashFloat(z, x, seed + 3) * 0.6, kind, yaw: hashFloat(x, x, seed) * 6.28 });
@@ -245,8 +307,9 @@ export function valleyWorld(seed = 1): WorldDef {
     spawns.push({ pos: v3(x, H(x, z), z), yaw: Math.atan2(-x, -z) });
   }
   const duelSpawns = [{ pos: v3(C.x, cy + 0.2, C.z - 3.2), yaw: 0 }, { pos: v3(C.x, cy + 0.2, C.z + 3.2), yaw: Math.PI }];
+  const zoneEnd = { x: C.x + lrng.range(-14, 14), z: C.z - 46 + lrng.range(-8, 8) };
   return {
-    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights, duelSpawns,
+    name: 'valley', statics: S, terrain, trees, water, areas, spawns, lights, duelSpawns, loot, enclosures, zoneEnd,
     radius: VALLEY.radius, acoustic: 'open', ambience: 'dusk-night',
   };
 }

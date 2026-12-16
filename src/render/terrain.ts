@@ -4,11 +4,11 @@
 // A triangulação é a mesma do heightfield do Jolt: o chão desenhado é o chão em que os pés pisam (LOD 0).
 import * as THREE from 'three/webgpu';
 import {
-  texture, uniform, vec2, vec3, vec4, float, mix, max, min, smoothstep, positionWorld, normalMap, clamp, dot, pow,
+  texture, uniform, vec2, vec3, vec4, float, mix, max, min, smoothstep, positionWorld, normalMap, clamp, dot, pow, time,
 } from 'three/tsl';
 import type { Heightfield } from '../sim/world/types.ts';
 import { cellSize, heightAt } from '../sim/world/terrain.ts';
-import { matSet, tex, wetness } from './materials.ts';
+import { burntAt, emberBand, matSet, tex, wetness } from './materials.ts';
 
 const CHUNK = 32; // células por bloco
 const STEPS = [1, 2, 4, 8];
@@ -185,6 +185,12 @@ function terrainMaterial(t: Heightfield, splat: THREE.Texture, normals: boolean)
   const puddle = smoothstep(0.52, 0.6, puddleN.add(W[0].mul(0.22)).sub(W[2].mul(0.5))).mul(smoothstep(0.35, 0.8, wetness));
   const wet = clamp(wetness.mul(float(0.75).add(W[0].mul(0.25))), 0, 1);
   albedo = albedo.mul(mix(float(1), float(0.58), wet)).mul(mix(float(1), float(0.42), puddle));
+  // fora da muralha de fogo: cinza e carvão; brasas pulsando na faixa logo depois da borda
+  const burnt = burntAt(p);
+  const ash = vec3(0.045, 0.042, 0.04).mul(texture(noise, p.div(6)).r.mul(0.8).add(0.5));
+  albedo = mix(albedo, ash, burnt.mul(0.92));
+  const flick = texture(noise, p.div(3.1).add(vec2(time.mul(0.05), time.mul(-0.03)))).g;
+  m.emissiveNode = vec3(1.0, 0.32, 0.05).mul(emberBand(p)).mul(smoothstep(0.55, 0.85, flick)).mul(2.2);
   m.colorNode = albedo;
   m.roughnessNode = min(mix(ormB.g, float(0.18), wet.mul(0.85)), mix(float(1), float(0.03), puddle));
   m.metalnessNode = float(0);

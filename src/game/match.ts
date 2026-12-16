@@ -6,13 +6,16 @@ import { courtyardWorld, sandboxWorld } from '../sim/world/arenas.ts';
 import { valleyWorld } from '../sim/world/valley.ts';
 import { LOADOUTS } from '../sim/data.ts';
 import { DuelBot, type Difficulty } from '../sim/ai/duelist.ts';
+import { BrBot } from '../sim/ai/brbot.ts';
+import { Rng } from '../sim/rng.ts';
+import { LOOT } from '../sim/data.ts';
 import { dummyInput, type DummyMode } from '../sim/ai/dummy.ts';
 import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
 import type { WorldDef } from '../sim/world/types.ts';
 import { heightAt } from '../sim/world/terrain.ts';
 
-export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore';
+export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br';
 
 export interface MatchCfg {
   mode: MatchMode;
@@ -30,6 +33,14 @@ export interface MatchCfg {
   map?: 'courtyard' | 'sandbox' | 'valley';
   /** nome do adversário (a revanche mantém o mesmo) */
   foeName?: string;
+  /** BR: todos são bots (teste headless, demonstração) */
+  allBots?: boolean;
+  /** BR: quantos cavaleiros (padrão 16) */
+  count?: number;
+  /** LOD de física: ragdolls completos além dos obrigatórios (BR: 4) */
+  ragBudget?: number;
+  /** BR: escala do tempo da zona (testes) */
+  zoneScale?: number;
 }
 
 export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; blocks: number; severs: number; taken: number }
@@ -47,6 +58,8 @@ export const LOADOUT_INFO: Record<string, { name: string; desc: string }> = {
 export const DIFFICULTY_ORDER: Difficulty[] = ['escudeiro', 'cavaleiro', 'campeao', 'carrasco'];
 
 const BOT_NAMES = ['Sir Aldric', 'Dom Ermengol', 'Sir Godric', 'Dom Vasco', 'Sir Ulfric', 'Dom Rodrigo', 'Sir Bertrand', 'Dom Fernão'];
+/** Nomes do battle royale (15 bots + você). */
+const BR_NAMES = [...BOT_NAMES, 'Sir Osric', 'Dom Gonçalo', 'Sir Hugo', 'Dom Afonso', 'Sir Wulfstan', 'Dom Mendo', 'Sir Tancredo', 'Dom Sancho', 'Sir Roland'];
 
 export class Match {
   readonly cfg: MatchCfg;
@@ -54,6 +67,10 @@ export class Match {
   player: Knight | null = null;
   /** IA por cavaleiro (null = jogador ou boneco) */
   readonly bots: (DuelBot | null)[] = [];
+  /** IA de battle royale por cavaleiro */
+  readonly brBots: (BrBot | null)[] = [];
+  /** BR: quem a câmera segue depois que o jogador morre */
+  spectate = -1;
   readonly inputs: InputFrame[] = [];
   lockTarget = -1;
   simT = 0;
@@ -69,14 +86,18 @@ export class Match {
 
   static worldFor(mode: MatchMode, map?: MatchCfg['map'], seed = 1): WorldDef {
     if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : sandboxWorld();
-    if (mode === 'explore') return valleyWorld(seed);
+    if (mode === 'explore' || mode === 'br') return valleyWorld(seed);
     return mode === 'duel' || mode === 'menu' ? courtyardWorld() : sandboxWorld();
   }
 
   static async create(cfg: MatchCfg): Promise<Match> {
     const world = Match.worldFor(cfg.mode, cfg.map, cfg.seed);
     const testProps = cfg.testProps ?? (cfg.mode === 'bench' ? 30 : cfg.mode === 'sandbox' && !cfg.near ? 8 : 0);
-    const sim = await Sim.create({ seed: cfg.seed, mode: cfg.mode === 'duel' || cfg.mode === 'menu' ? 'duel' : 'sandbox', world, testProps });
+    const br = cfg.mode === 'br';
+    const sim = await Sim.create({
+      seed: cfg.seed, mode: br ? 'br' : cfg.mode === 'duel' || cfg.mode === 'menu' ? 'duel' : 'sandbox', world, testProps: br ? 0 : testProps,
+      br: br ? { zoneScale: cfg.zoneScale } : undefined, ragBudget: cfg.ragBudget ?? (br ? 4 : undefined),
+    });
     const m = new Match(cfg, sim);
     m.spawn();
     return m;
@@ -87,7 +108,28 @@ export class Match {
     const sp = sim.world.duelSpawns ?? sim.world.spawns;
     const lo = (n: string) => (n in LOADOUTS ? n : 'duelist');
     const botName = cfg.foeName ?? BOT_NAMES[(cfg.seed * 7 + 3) % BOT_NAMES.length];
-    if (cfg.mode === 'lineup') {
+    if (cfg.mode === 'br') {
+      // 16 na borda do vale, cada um num lugar sorteado; o jogador é um deles
+      const r = new Rng(cfg.seed * 977 + 3);
+      const n = Math.min(cfg.count ?? 16, sim.world.spawns.length);
+      const order = sim.world.spawns.map((_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) { const j = r.int(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+      const names = [...BR_NAMES];
+      for (let i = names.length - 1; i > 0; i--) { const j = r.int(i + 1); [names[i], names[j]] = [names[j], names[i]]; }
+      const di = Math.max(0, DIFFICULTY_ORDER.indexOf(cfg.difficulty));
+      for (let i = 0; i < n; i++) {
+        const s0 = sim.world.spawns[order[i]];
+        const isPlayer = i === 0 && !cfg.allBots;
+        const k = sim.addKnight(s0.pos, s0.yaw, LOOT.start.loadout, isPlayer ? 'Você' : names[i % names.length]);
+        if (isPlayer) this.player = k;
+        else {
+          const d = DIFFICULTY_ORDER[Math.max(0, Math.min(3, di + r.int(3) - 1))];
+          this.brBots[k.id] = new BrBot(k, d, cfg.seed * 31 + i);
+        }
+      }
+      sim.br!.setup();
+      if (this.player) sim.lod!.focus = [this.player.id];
+    } else if (cfg.mode === 'lineup') {
       const names = Object.keys(LOADOUTS);
       names.forEach((n, i) => sim.addKnight({ x: (i - (names.length - 1) / 2) * 1.25, y: 0, z: 0 }, 0, n, n));
       this.player = sim.knights[0];
@@ -121,6 +163,7 @@ export class Match {
       if (cfg.foe2) sim.addKnight({ x: 2.2, y: 0, z: 1.2 }, -2.2, lo(cfg.foe2), 'Boneco 2');
     }
     for (const k of sim.knights) {
+      this.brBots[k.id] ??= null;
       this.inputs[k.id] = neutralInput(k.yaw);
       this.stats[k.id] = { hits: 0, damage: 0, gaps: 0, parries: 0, blocks: 0, severs: 0, taken: 0 };
       this.bots[k.id] ??= null;
@@ -145,6 +188,8 @@ export class Match {
     const { sim } = this;
     if (this.player && playerFrame) this.inputs[this.player.id] = playerFrame;
     for (const k of sim.knights) {
+      const brb = this.brBots[k.id];
+      if (brb) { brb.think(sim, this.inputs[k.id]); continue; }
       const bot = this.bots[k.id];
       if (bot) {
         const target = this.targetFor(k);
@@ -157,6 +202,7 @@ export class Match {
     sim.step(this.inputs);
     this.simT += 1 / 60;
     for (const e of sim.events) { this.pending.push(e); this.tally(e); }
+    if (this.cfg.mode === 'br') this.brUpdate();
     if (!this.result && (this.cfg.mode === 'duel' || this.cfg.mode === 'menu')) {
       const alive = sim.knights.filter((k) => !k.dead);
       if (alive.length <= 1 && sim.knights.length >= 2) {
@@ -164,6 +210,40 @@ export class Match {
         const winner = alive[0]?.id ?? -1;
         this.result = { winner, loser: loser.id, cause: this.deathCause, region: this.deathRegion, at: this.simT };
       }
+    }
+  }
+
+  /** BR: espectar (quem te matou, senão o líder) e foco do LOD de física. */
+  private brUpdate() {
+    const sim = this.sim, br = sim.br!;
+    const p = this.player;
+    if (p && p.dead && (this.spectate < 0 || sim.knights[this.spectate].dead) && !br.over) {
+      const killer = this.spectate < 0 && p.killer >= 0 && !sim.knights[p.killer].dead ? p.killer : -1;
+      this.spectate = killer >= 0 ? killer : this.leader();
+    }
+    if (br.over && br.winner >= 0 && p?.dead) this.spectate = br.winner;
+    const f = p && !p.dead ? p.id : this.spectate;
+    if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
+  }
+
+  /** Vivo com mais abates (desempate: mais vida). */
+  leader(): number {
+    const sim = this.sim, br = sim.br;
+    let best = -1, bs = -1e9;
+    for (const k of sim.knights) {
+      if (k.dead) continue;
+      const s = (br?.kills[k.id] ?? 0) * 1000 + k.hp;
+      if (s > bs) { bs = s; best = k.id; }
+    }
+    return best;
+  }
+
+  /** Próximo vivo para espectar (Espaço). */
+  nextSpectate() {
+    const ks = this.sim.knights;
+    for (let i = 1; i <= ks.length; i++) {
+      const k = ks[(Math.max(0, this.spectate) + i) % ks.length];
+      if (!k.dead && k !== this.player) { this.spectate = k.id; return; }
     }
   }
 

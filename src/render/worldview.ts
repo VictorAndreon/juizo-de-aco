@@ -74,6 +74,15 @@ export class WorldView {
     const top = hy;
     const W = 0xffffff;
     switch (s.tag) {
+      // baús e armeiros: desenhados pelo LootView (tampa abre, armas aparecem)
+      case 'lootbox': return;
+      case 'log': {
+        const alongX = hx >= hz, L = alongX ? hx : hz;
+        const g = new THREE.CylinderGeometry(hy, hy * 1.1, L * 2, 8, 1);
+        this.place(g, s, 0, 0, 0, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(alongX ? 0 : 1, 0, alongX ? 1 : 0), Math.PI / 2));
+        this.add(g, 'wood', TINT.timber, true, s.pos.x, s.pos.z);
+        return;
+      }
       case 'fence': {
         const alongX = hx >= hz, L = alongX ? hx : hz;
         for (const e of [-1, 1]) this.box(s, 'wood', TINT.timber, alongX ? e * (L - 0.06) : 0, 0, alongX ? 0 : e * (L - 0.06), 0.06, hy, 0.06);
@@ -344,6 +353,11 @@ export class WorldView {
       const qa = new THREE.Quaternion(p.prevRot.x, p.prevRot.y, p.prevRot.z, p.prevRot.w);
       const qb = new THREE.Quaternion(p.rot.x, p.rot.y, p.rot.z, p.rot.w);
       m.quaternion.copy(qa.slerp(qb, alpha));
+    }
+    // arma recolhida do chão (saque): some
+    if (this.propMeshes.size > sim.props.length) {
+      const live = new Set(sim.props.map((p) => p.id));
+      for (const [id, m] of this.propMeshes) if (!live.has(id)) { m.removeFromParent(); this.propMeshes.delete(id); }
     }
   }
 }

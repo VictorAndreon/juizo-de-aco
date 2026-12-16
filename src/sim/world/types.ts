@@ -30,6 +30,12 @@ export interface TreeDef { x: number; y: number; z: number; s: number; kind: num
 /** Rio raso: linha central, largura e nível da água. */
 export interface WaterDef { points: { x: number; z: number }[]; width: number; level: number }
 
+/** Recipiente de saque: onde fica (pos), de onde se alcança (reach) e o tipo (tabela em data/loot.json). */
+export interface LootSpot { pos: V3; yaw: number; kind: string; reach: { x: number; z: number } }
+
+/** Cercado com uma passagem (pátio do castelo, igreja): a IA entra pelo portão. */
+export interface Enclosure { x: number; z: number; yaw: number; hx: number; hz: number; gateOut: { x: number; z: number }; gateIn: { x: number; z: number } }
+
 /** Área nomeada (acústica, IA, minimapa). */
 export interface AreaDef { name: string; x: number; z: number; r: number; acoustic: WorldDef['acoustic'] }
 
@@ -60,4 +66,9 @@ export interface WorldDef {
   ambience: 'dusk' | 'night-rain' | 'dusk-night';
   /** Onde nascem os dois do duelo/treino quando o mapa é grande (vale: no pátio do castelo). */
   duelSpawns?: { pos: V3; yaw: number }[];
+  /** Saque do battle royale. */
+  loot?: LootSpot[];
+  /** Ponto perto do qual a muralha de fogo fecha. */
+  zoneEnd?: { x: number; z: number };
+  enclosures?: Enclosure[];
 }

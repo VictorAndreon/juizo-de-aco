@@ -2,6 +2,7 @@
 import weaponsJson from '../../data/weapons.json' with { type: 'json' };
 import armorJson from '../../data/armor.json' with { type: 'json' };
 import loadoutsJson from '../../data/loadouts.json' with { type: 'json' };
+import lootJson from '../../data/loot.json' with { type: 'json' };
 import type { Region } from './skeleton.ts';
 
 export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante';
@@ -32,3 +33,8 @@ export const GAPS = armorJson.gaps as unknown as Record<GapId, GapDef>;
 export const SLOTS = armorJson.slots as Slot[];
 export const SLOT_NAMES = armorJson.slotNames as Record<Slot, string>;
 export const LOADOUTS = loadoutsJson as Record<string, Loadout>;
+
+/** Saque: tabela por tipo de recipiente. Item: 'bandage', 'armor:<peça>', 'weapon:<tipo>' ou 'nothing'. */
+export interface LootKindDef { name: string; value: number; rolls: [number, number]; quality: Partial<Record<QualityId, number>>; items: [string, number][] }
+export interface LootDef { maxBandages: number; start: { loadout: string; bandages: number }; kinds: Record<string, LootKindDef> }
+export const LOOT = lootJson as unknown as LootDef;

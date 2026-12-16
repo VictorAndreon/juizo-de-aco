@@ -31,6 +31,11 @@ export interface KnightHost {
   world: WorldDef;
   /** Solta uma arma no mundo (desarme). Devolve o id do objeto solto. */
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number;
+  /** E sem execução: saquear/pegar (battle royale). true se começou. */
+  interact?(k: Knight): boolean;
+  /** Fim da ação de saque (aplica o que pegou) e saque interrompido. */
+  finishLoot?(k: Knight): void;
+  cancelLoot?(k: Knight): void;
 }
 
 /** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
@@ -107,6 +112,12 @@ export class Knight {
   speedMul = 1;
   lockTarget = -1;
   killer = -1;
+  /** tempo (sim) do último golpe que feriu */
+  hurtT = -1e9;
+  /** cadáver assentado: sem física, a pose fica parada (LOD de física) */
+  frozen = false;
+  /** segundos seguidos no fogo da zona (render: chamas no corpo) */
+  burning = 0;
   /** sendo executado por (id) ou -1 */
   execBy = -1;
   /** tempo até o próximo gemido/respiração */
@@ -180,13 +191,15 @@ export class Knight {
     return wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null;
   }
 
-  createRagdoll() {
-    if (this.rag) return;
+  /** Cria o ragdoll na pose atual (LOD de física: sem pulo, com a velocidade da cápsula). */
+  createRagdoll(withVel = false) {
+    if (this.rag || this.frozen) return;
     this.rag = new Ragdoll(this.host.phys, {
       groupId: this.id + 1,
       extraMass: this.eq.massPerBone(),
       sword: this.swordDef(),
-    }, this.ghost);
+    }, this.body);
+    if (withVel) this.rag.teleport(this.body, this.vel);
     if (this.combat.grip === 'mordschlag') this.rag.setSword(this.swordDef(), true);
     for (let i = 0; i < BONE_COUNT; i++) if (this.severed[i] && (i === 0 || !this.severed[BONES[i].parent])) this.rag.detach(i, 1000 + this.id * 32 + i);
   }
@@ -203,6 +216,51 @@ export class Knight {
     this.rag = null;
   }
 
+  /** Cadáver assentado: some a física, a pose fica como caiu. */
+  freeze() {
+    if (this.frozen) return;
+    this.destroyRagdoll();
+    this.frozen = true;
+  }
+
+  /** Armadura mudou (saque): peso, massas do ragdoll e malhas. */
+  onArmorChanged() {
+    this.refreshWeight();
+    if (this.rag) { this.destroyRagdoll(); this.createRagdoll(true); }
+    this.gearVersion++;
+  }
+
+  /** Arma da mão mudou (troca de slot, saque). */
+  onWeaponChanged() {
+    this.combat.grip = 'normal';
+    if (!this.severed[B.HandR]) this.rag?.setSword(this.swordDef(), false);
+    this.gearVersion++;
+  }
+
+  /** Troca para o slot 0/1 (espadas) ou 2 (adaga). */
+  selectWeapon(slot: number): boolean {
+    const e = this.eq;
+    if (slot === e.active || this.severed[B.HandR]) return false;
+    const w = slot === 2 ? e.dagger : e.swords[slot] ?? null;
+    if (!w) return false;
+    e.active = slot;
+    this.onWeaponChanged();
+    return true;
+  }
+
+  /** Larga a arma da mão no chão (G). */
+  dropActive() {
+    const e = this.eq;
+    const w = e.weapon;
+    if (!w || this.severed[B.HandR]) return;
+    const hp = this.body.pos[B.HandR], hr = this.body.rot[B.HandR];
+    this.host.dropItem(w, hp, hr, { x: Math.sin(this.yaw) * 1.2, y: 0.5, z: Math.cos(this.yaw) * 1.2 });
+    if (e.active === 2) e.dagger = null; else e.swords[e.active] = null;
+    e.active = e.swords[0] ? 0 : e.swords[1] ? 1 : e.dagger ? 2 : -1;
+    this.combat.interrupt();
+    this.onWeaponChanged();
+  }
+
   /** Arma atual tem duas mãos na empunhadura? */
   twoHanded(): boolean {
     const w = this.eq.weapon;
@@ -216,6 +274,7 @@ export class Knight {
   /** Antes do passo físico. */
   preStep(input: InputFrame) {
     this.input = input;
+    if (this.frozen) return;
     this.pressed = input.buttons & ~this.prevButtons;
     this.prevButtons = input.buttons;
     this.stateT += DT;
@@ -373,6 +432,15 @@ export class Knight {
     }
     vSet(_v, b.pos[B.Pelvis].x - this.pos.x, b.pos[B.Pelvis].y - this.pos.y, b.pos[B.Pelvis].z - this.pos.z);
     qRot(out.pelvis, qConj(_q, this.yawQ), _v);
+  }
+
+  /** Leva o cavaleiro inteiro (cápsula, pose e ragdoll) para (x,y,z). */
+  teleport(x: number, y: number, z: number) {
+    this.teleportCapsule(x, y, z);
+    this.buildGhost();
+    this.body.copy(this.ghost);
+    this.prevBody.copy(this.ghost);
+    this.rag?.teleport(this.ghost);
   }
 
   teleportCapsule(x: number, y: number, z: number) {
@@ -562,6 +630,7 @@ export class Knight {
   /** Depois do passo físico. */
   postStep() {
     this.prevBody.copy(this.body);
+    if (this.frozen) return;
     if (this.rag) this.rag.read(this.body);
     else this.body.copy(this.ghost);
     const pel = this.body.pos[B.Pelvis];

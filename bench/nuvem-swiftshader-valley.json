@@ -1,0 +1,32 @@
+{
+  "label": "nuvem-swiftshader-valley",
+  "date": "2026-12-16T10:30:45.121Z",
+  "size": {
+    "width": 1280,
+    "height": 720
+  },
+  "seconds": 12,
+  "results": {
+    "baixo": {
+      "done": true,
+      "frames": 122,
+      "backend": "webgl2",
+      "preset": "baixo",
+      "avg": 292.74754098360654,
+      "p50": 283.40000000000146,
+      "p95": 383.2999999999993,
+      "errors": 0
+    },
+    "ultra": {
+      "done": true,
+      "frames": 122,
+      "backend": "webgl2",
+      "preset": "ultra",
+      "avg": 1380.8180327868852,
+      "p50": 1383.199999999997,
+      "p95": 1583.300000000003,
+      "errors": 0
+    }
+  },
+  "previous": null
+}

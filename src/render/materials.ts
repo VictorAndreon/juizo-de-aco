@@ -1,6 +1,6 @@
 // Materiais PBR a partir das texturas procedurais geradas (public/assets/gen).
 import * as THREE from 'three/webgpu';
-import { texture, uv, uniform, mix, float, vec3, positionWorld, normalWorld, abs, pow, max, normalMap, color } from 'three/tsl';
+import { texture, uv, uniform, mix, float, vec3, positionWorld, normalWorld, abs, pow, max, normalMap, color, smoothstep } from 'three/tsl';
 import type { SurfaceMat } from '../sim/world/types.ts';
 
 const loader = new THREE.TextureLoader();
@@ -22,6 +22,17 @@ export function tex(name: string, srgb = false, repeat = true): THREE.Texture {
 
 /** Molhado global (chuva): 0 seco, 1 encharcado. Abaixa a rugosidade e escurece o albedo. */
 export const wetness = uniform(0);
+
+/** Muralha de fogo (BR): centro e raio do anel. Fora dele o chão vira cinza, árvores carbonizam, a grama some. */
+export const zoneCenter = uniform(new THREE.Vector2(0, 0));
+export const zoneRadius = uniform(1e7);
+/** 0..1: quanto o ponto (xz do mundo) está queimado (fora do anel). */
+export function burntAt(pxz: any): any { return smoothstep(-1.5, 7, pxz.sub(zoneCenter).length().sub(zoneRadius)); }
+/** Faixa de brasas logo fora da borda (emissivo). */
+export function emberBand(pxz: any): any {
+  const d = pxz.sub(zoneCenter).length().sub(zoneRadius);
+  return smoothstep(-0.5, 1.5, d).mul(smoothstep(22, 2, d));
+}
 
 export interface MatSet { map: THREE.Texture; normalMap: THREE.Texture; orm: THREE.Texture }
 export function matSet(name: string): MatSet {

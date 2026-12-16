@@ -171,7 +171,7 @@
   estocada); resposta sai 10 passos depois do aparo e entra com o atacante ainda aberto. 47 testes verdes.
 - Prints novos: `aviso-*` (anel na janela do parry contra uma estocada alta), `aparo-*` (o instante de um perfeito).
 
-## Agarrão (em andamento)
+## Agarrão
 - `src/sim/combat/grapple.ts` (novo): `grabTarget` (mão esquerda: 1,3 m, cone de ~56°, em pé, livre), `grappleChance`
   (base da técnica + vigor, peso, equilíbrio, aberto ao ser pego, − luta), `breakAt` (apertos que soltam),
   `resolveHoldMove` (derrubar = `Knight.thrown`, desarmar = `dropWeapon`, pomo = golpe contundente na cabeça via
@@ -192,5 +192,13 @@
 - `npm run duelos` mostra agarrões por duelo e o resultado de cada técnica.
 - Duelos (100, Cavaleiro): 30,5 s em média (31,9 sem agarrão), 50 × 49, NaN 0, 0,84 agarrões por duelo (60%
   pegam), execuções 26% das mortes (13% sem agarrão). Escudeiro 28,9 s; Carrasco 35,2 s (recua mais: 63% pegam).
-- Testes: `tests/agarrar.test.ts` (5, verdes). **Pendente:** `tests/ia.test.ts` "o carrasco faz parry de cortes
-  repetidos" falha (1 aparo, esperado > 2): ver `docs/PROXIMA-SESSAO.md`. Sem prints nem conferência no browser ainda.
+- Testes: `tests/agarrar.test.ts` (5). O teste da IA "o carrasco faz parry de cortes repetidos" ficou vermelho: com 3
+  seeds a contagem era sorte (a técnica nova consome um número a mais do `Rng` do bot e muda as lutas). Em 24 seeds o
+  aparo do Carrasco é o mesmo de antes do agarrão (24/152 = 16% contra 31/184 = 17%; Escudeiro ~2%). O teste agora mede
+  a taxa de aparo sobre os cortes soltos em 8 seeds (> 4 aparos, > 8% e mais que o dobro do Escudeiro). 52 testes verdes.
+- Duelos depois do fechamento (100, Cavaleiro): 30,1 s em média, 50 × 49, NaN 0, 0,65 agarrões por duelo (54% pegam),
+  execuções 24% das mortes.
+- Prints `agarrao` (segurando pelo colarinho, painel de técnicas) e `derrubada` (0,3 s depois de derrubar): o jogador
+  vai no `src/game/grabpilot.ts` (anda até o outro, C, espera, esquerdo). Conferido em Node que as seeds 5 e 2 chegam lá
+  (3,3 s segurando; derrubada aos 5,3 s). Esta sessão na nuvem não tinha Chromium (download de navegador bloqueado),
+  então os prints e a conferência no browser ficam para `npm run shots -- agarrao` / `derrubada` no PC.

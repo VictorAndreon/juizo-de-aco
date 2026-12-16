@@ -242,7 +242,7 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   Escudeiro aperta cedo ou tarde. 100 duelos (Cavaleiro): média 37 s (era 34), vitórias 50 × 49; aparos por duelo
   0,7 no Escudeiro e 3,2 no Carrasco.
 
-## Agarrão (depois da F6; em andamento)
+## Agarrão (depois da F6)
 - **C estende a mão esquerda** (0,28 s, 10 de vigor). Pega quem estiver a até 1,3 m à frente, em pé e livre; errou,
   fica 0,45 s de braço estendido. **Agarrar vence a guarda; golpe que encosta no armado vence o agarrão** (mesmo
   resvalando na placa). Quem chega primeiro ganha: a estocada que entra no passo 17 corta um agarrão do passo 3–15.

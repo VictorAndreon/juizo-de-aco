@@ -25,6 +25,9 @@ export const SCENES: Record<string, string> = {
   // defesa: aviso do golpe (anel do tempo do parry) e o instante de um aparo perfeito
   aviso: 'scene=duel&shot=aviso&loadout=duelist&foe=mail&diff=campeao&seed=5',
   aparo: 'scene=duel&shot=aparo&loadout=duelist&foe=fullplate&diff=campeao&seed=5',
+  // agarrão: segurando pelo colarinho (painel de técnicas) e um instante depois da derrubada
+  agarrao: 'scene=duel&shot=agarrao&loadout=duelist&foe=fullplate&diff=campeao&seed=5',
+  derrubada: 'scene=duel&shot=derrubada&loadout=duelist&foe=fullplate&diff=campeao&seed=2',
   // F5: o vale
   vale: 'scene=vale&shot=vale&ox=150&oz=-20&oh=0&oy=-0.6&op=0.16&od=235&wx=0.25',
   'vila-chamas': 'scene=vale&shot=vale&ox=205&oz=-35&oh=1&oy=2.2&op=0.16&od=30&wx=0.55',

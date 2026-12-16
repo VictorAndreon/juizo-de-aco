@@ -39,10 +39,12 @@ describe('IA de duelo', () => {
   }, 60_000);
 
   it('o carrasco faz parry de cortes repetidos; o escudeiro bem menos', async () => {
-    const parries: Record<string, number> = {};
+    // Taxa de aparo sobre os cortes que o atacante soltou, em 8 seeds: com 3 seeds a contagem era sorte (o bot mata o
+    // atacante cedo e cada técnica nova da IA muda a sequência aleatória). 24 seeds: Carrasco ~16%, Escudeiro ~2%.
+    const parries: Record<string, number> = {}, rate: Record<string, number> = {};
     for (const d of ['carrasco', 'escudeiro'] as const) {
-      let n = 0;
-      for (const seed of [1, 2, 3]) {
+      let n = 0, swings = 0;
+      for (let seed = 1; seed <= 8; seed++) {
         const sim = await Sim.create({ seed, mode: 'duel', world: courtyardWorld() });
         const a = sim.addKnight({ x: 0, y: 0, z: -0.8 }, 0, 'duelist', 'A');
         const v = sim.addKnight({ x: 0, y: 0, z: 0.85 }, Math.PI, 'duelist', 'V');
@@ -56,14 +58,19 @@ describe('IA de duelo', () => {
           ia.lockTarget = v.id;
           bot.think(a, iv);
           sim.step([ia, iv]);
-          for (const e of sim.events) if (e.type === 'parry' && e.knight === v.id) n++;
+          for (const e of sim.events) {
+            if (e.type === 'parry' && e.knight === v.id) n++;
+            if (e.type === 'swing' && e.knight === a.id) swings++;
+          }
           if (v.dead || a.dead) break;
         }
         sim.dispose();
       }
       parries[d] = n;
+      rate[d] = n / Math.max(1, swings);
     }
-    expect(parries.carrasco).toBeGreaterThan(2);
-    expect(parries.carrasco).toBeGreaterThan(parries.escudeiro);
-  }, 60_000);
+    expect(parries.carrasco).toBeGreaterThan(4);
+    expect(rate.carrasco).toBeGreaterThan(0.08);
+    expect(rate.carrasco).toBeGreaterThan(rate.escudeiro * 2);
+  }, 90_000);
 });

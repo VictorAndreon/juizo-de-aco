@@ -37,6 +37,7 @@ import { EXEC } from './sim/combat/execution.ts';
 import { attackLine } from './sim/combat/combat.ts';
 import { AudioEngine } from './audio/engine.ts';
 import { Match, LOADOUT_INFO, type MatchCfg } from './game/match.ts';
+import { grabPilot } from './game/grabpilot.ts';
 
 declare global {
   interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match } }
@@ -169,7 +170,7 @@ async function boot() {
   const demo = params.get('demo');
   const auto = params.has('auto');
   let seed = Number(params.get('seed') ?? (shot || demo ? 1 : (Date.now() % 9973)));
-  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' ? 'duel' : 'sandbox');
+  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' ? 'duel' : 'sandbox');
   if (shot === 'castelo') scene = 'menu';
   if (shot === 'br') scene = 'br';
 
@@ -835,6 +836,25 @@ async function boot() {
     }
     fxFrozen = true;
   }
+  if ((shot === 'agarrao' || shot === 'derrubada') && player) {
+    // agarrão: o "jogador" anda até o outro e agarra com C; congela segurando ou um instante depois da derrubada
+    match.autopilot('carrasco');
+    const gp = grabPilot(shot === 'derrubada' ? 'throw' : null);
+    const maxT = Number(params.get('at') ?? 40);
+    let after = -1;
+    for (let i = 0; i < maxT * 60 && !match.result; i++) {
+      match.step(null, gp.drive);
+      const ev = match.pending;
+      gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
+      fx.onEvents(ev);
+      gore.update(1 / 60, sim, camQ); fx.update(1 / 60);
+      if (after < 0 && ev.some((e) => e.type === 'grapple' && e.knight === player.id && e.move === 'throw' && e.ok)) after = Number(params.get('after') ?? 0.3) * 60;
+      ev.length = 0;
+      if (shot === 'agarrao' && gp.holding > Number(params.get('after') ?? 0.4)) break;
+      if (after >= 0 && after-- <= 0) break;
+    }
+    fxFrozen = true;
+  }
   if (shot === 'br') {
     // BR com você no piloto automático até `at` s; print do ombro (HUD) ou da muralha de fogo (view=wall)
     match.autopilot('campeao');
@@ -859,7 +879,7 @@ async function boot() {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada';
   loop.start();
 }
 

@@ -1,0 +1,13 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  server: { port: 5173, host: true },
+  preview: { port: 4173, host: true },
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 4000,
+    sourcemap: false,
+  },
+  optimizeDeps: { exclude: ['jolt-physics'] },
+  worker: { format: 'es' },
+});

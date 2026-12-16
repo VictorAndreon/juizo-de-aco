@@ -1,0 +1,30 @@
+# Juízo de Aço
+
+Battle royale de cavaleiros em armadura de placa no browser: combate de espada físico (ragdoll ativo), gore, vale sombrio.
+Jogo original, uso pessoal do dono. Especificação completa: `docs/DESIGN.md`. Decisões de gosto: `docs/DECISOES.md`.
+Diário por fase: `docs/DIARIO.md`. Assets: `docs/ASSETS.md`. Créditos: `docs/CREDITOS.md`.
+
+## Ambiente
+- Sessão Claude na nuvem: container Linux sem GPU, rede com allowlist (npm/GitHub ok; Poly Haven/OpenGameArt não).
+- Branch de trabalho: `claude/clever-davinci-nlvxls`. Cada fase: commit, tag, push. Nada sobrevive sem push.
+- O dono joga e mede no PC dele (Ubuntu, GPU integrada modesta). Fale em português, respostas curtas.
+
+## Comandos
+- `npm run dev` (gera texturas e abre http://localhost:5173) · `npm test` (vitest) · `npm run typecheck`
+- `npm run shots` (prints em `shots/`, Baixo e Ultra) · `npm run bench` (ms/quadro em `bench/`; `-- --headed` no PC com GPU)
+- `node scripts/video.ts <nome> "<query>" [s]` (clipe + quadros em `videos/`) · `npm run assets` · `npm run assets:fetch`
+- Parâmetros de URL: `scene=sandbox|duel|br|bench|menu`, `preset=baixo|medio|alto|ultra`, `backend=webgl2|webgpu`,
+  `seed=N`, `stats` (abre o F3), `shot=<cena>`, `off=bloom,lut,...` (desliga nós de pós para depurar).
+
+## Arquitetura (regras)
+- `src/sim/`: simulação pura a 60 Hz, sem three.js/DOM/`Math.random` (teste garante). Roda em Node e no browser.
+- Todo cavaleiro é dirigido por `InputFrame` (jogador, bot e rede). Bordas de botão são detectadas na sim.
+- `src/render/`, `src/audio/`, `src/ui/` só leem o estado da sim e os `SimEvent`s; nunca a alteram.
+- Conteúdo em `data/*.json` (espadas, armadura, dano, loot, vozes). Tabela de dano tem teste.
+- Seed por partida; `sim.recordInputs` + seed reproduzem um bug.
+- Jolt via `jolt-physics/wasm-compat` (mesmo binário em Node e browser). Libere objetos WASM criados com `new` (`J.destroy`).
+- Sem frameworks de ECS/estado/UI. UI é DOM + CSS. Dependência nova só se poupar semanas.
+
+## Validação
+- `npm test` verde antes de cada commit de fase. Console do browser sem erros em todas as cenas (`npm run shots` falha se houver).
+- Na nuvem os prints/bench rodam em WebGL2/SwiftShader (WebGPU perde o device sem GPU real). WebGPU é conferido no PC.

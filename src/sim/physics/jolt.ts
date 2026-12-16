@@ -1,0 +1,169 @@
+// Carregamento do Jolt (WASM embutido: funciona igual no browser e no Node) e o mundo físico da sim.
+import initJolt from 'jolt-physics/wasm-compat';
+import type JoltNS from 'jolt-physics/wasm-compat';
+import { DT, GRAVITY, PHYSICS_SUBSTEPS } from '../constants';
+import type { Q4, V3 } from '../math';
+
+export type Jolt = typeof JoltNS;
+export type JBody = JoltNS.Body;
+
+let J: Jolt | null = null;
+let loading: Promise<Jolt> | null = null;
+
+export async function loadJolt(): Promise<Jolt> {
+  if (J) return J;
+  if (!loading) loading = initJolt().then((m) => { J = m as Jolt; return J; });
+  return loading;
+}
+export function jolt(): Jolt {
+  if (!J) throw new Error('Jolt não carregado: chame loadJolt() antes');
+  return J;
+}
+
+// Camadas de objeto
+export const L_STATIC = 0; // mundo estático
+export const L_BODY = 1; // partes dos ragdolls
+export const L_DEBRIS = 2; // membros decepados, armas e peças soltas
+export const L_CHAR = 3; // cápsulas CharacterVirtual (só colidem com o estático)
+export const L_PROBE = 4; // consultas de sweep contra corpos
+const NUM_LAYERS = 5;
+
+export interface RayHit { fraction: number; bodyId: number; point: V3 }
+
+/** Mundo físico. Um por partida. Envolve o JoltInterface e oferece utilitários sem alocar no heap WASM a cada chamada. */
+export class PhysicsWorld {
+  readonly J: Jolt;
+  readonly iface: JoltNS.JoltInterface;
+  readonly system: JoltNS.PhysicsSystem;
+  readonly bi: JoltNS.BodyInterface;
+  readonly groupFilter: JoltNS.GroupFilterTable;
+  // temporários reutilizáveis
+  readonly tv: JoltNS.Vec3; readonly tv2: JoltNS.Vec3; readonly tr: JoltNS.RVec3; readonly tq: JoltNS.Quat;
+  private ray: JoltNS.RRayCast; private raySettings: JoltNS.RayCastSettings;
+  private rayCollector: JoltNS.CastRayClosestHitCollisionCollector;
+  readonly bpFilterStatic: JoltNS.DefaultBroadPhaseLayerFilter;
+  readonly objFilterStatic: JoltNS.DefaultObjectLayerFilter;
+  readonly bpFilterChar: JoltNS.DefaultBroadPhaseLayerFilter;
+  readonly objFilterChar: JoltNS.DefaultObjectLayerFilter;
+  readonly bodyFilter: JoltNS.BodyFilter;
+  readonly shapeFilter: JoltNS.ShapeFilter;
+  /** Mapa id do corpo -> dono (para identificar acertos de raycast). */
+  readonly owners = new Map<number, { kind: string; id: number; part: number }>();
+
+  constructor() {
+    const Jm = jolt();
+    this.J = Jm;
+    const settings = new Jm.JoltSettings();
+    settings.mMaxBodies = 4096;
+    settings.mMaxBodyPairs = 16384;
+    settings.mMaxContactConstraints = 8192;
+    settings.mMaxWorkerThreads = 0;
+    const objFilter = new Jm.ObjectLayerPairFilterTable(NUM_LAYERS);
+    objFilter.EnableCollision(L_STATIC, L_BODY);
+    objFilter.EnableCollision(L_STATIC, L_DEBRIS);
+    objFilter.EnableCollision(L_BODY, L_BODY);
+    objFilter.EnableCollision(L_BODY, L_DEBRIS);
+    objFilter.EnableCollision(L_DEBRIS, L_DEBRIS);
+    objFilter.EnableCollision(L_CHAR, L_STATIC);
+    objFilter.EnableCollision(L_PROBE, L_BODY);
+    const BP_STATIC = new Jm.BroadPhaseLayer(0);
+    const BP_MOVING = new Jm.BroadPhaseLayer(1);
+    const bpIface = new Jm.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
+    bpIface.MapObjectToBroadPhaseLayer(L_STATIC, BP_STATIC);
+    bpIface.MapObjectToBroadPhaseLayer(L_BODY, BP_MOVING);
+    bpIface.MapObjectToBroadPhaseLayer(L_DEBRIS, BP_MOVING);
+    bpIface.MapObjectToBroadPhaseLayer(L_CHAR, BP_MOVING);
+    bpIface.MapObjectToBroadPhaseLayer(L_PROBE, BP_MOVING);
+    settings.mObjectLayerPairFilter = objFilter;
+    settings.mBroadPhaseLayerInterface = bpIface;
+    settings.mObjectVsBroadPhaseLayerFilter = new Jm.ObjectVsBroadPhaseLayerFilterTable(bpIface, 2, objFilter, NUM_LAYERS);
+    this.iface = new Jm.JoltInterface(settings);
+    Jm.destroy(settings);
+    this.system = this.iface.GetPhysicsSystem();
+    this.bi = this.system.GetBodyInterface();
+    this.system.SetGravity(new Jm.Vec3(0, GRAVITY, 0));
+    const ps = this.system.GetPhysicsSettings();
+    ps.mNumVelocitySteps = 12;
+    ps.mNumPositionSteps = 3;
+    ps.mPointVelocitySleepThreshold = 0.08;
+    this.system.SetPhysicsSettings(ps);
+
+    // Filtro de grupo: cada cavaleiro tem um GroupID; subgrupos (ossos) do mesmo cavaleiro não colidem entre si.
+    this.groupFilter = new Jm.GroupFilterTable(32);
+    for (let a = 0; a < 32; a++) for (let b = a; b < 32; b++) this.groupFilter.DisableCollision(a, b);
+    this.groupFilter.AddRef();
+
+    this.tv = new Jm.Vec3(); this.tv2 = new Jm.Vec3(); this.tr = new Jm.RVec3(); this.tq = new Jm.Quat();
+    this.ray = new Jm.RRayCast();
+    this.raySettings = new Jm.RayCastSettings();
+    this.rayCollector = new Jm.CastRayClosestHitCollisionCollector();
+    const ovb = this.iface.GetObjectVsBroadPhaseLayerFilter();
+    const olp = this.iface.GetObjectLayerPairFilter();
+    this.bpFilterStatic = new Jm.DefaultBroadPhaseLayerFilter(ovb, L_CHAR);
+    this.objFilterStatic = new Jm.DefaultObjectLayerFilter(olp, L_CHAR);
+    this.bpFilterChar = new Jm.DefaultBroadPhaseLayerFilter(ovb, L_CHAR);
+    this.objFilterChar = new Jm.DefaultObjectLayerFilter(olp, L_CHAR);
+    this.bodyFilter = new Jm.BodyFilter();
+    this.shapeFilter = new Jm.ShapeFilter();
+  }
+
+  step(dt = DT) {
+    this.iface.Step(dt, PHYSICS_SUBSTEPS);
+  }
+
+  vec(x: number, y: number, z: number): JoltNS.Vec3 { this.tv.Set(x, y, z); return this.tv; }
+  vec2(x: number, y: number, z: number): JoltNS.Vec3 { this.tv2.Set(x, y, z); return this.tv2; }
+  rvec(x: number, y: number, z: number): JoltNS.RVec3 { this.tr.Set(x, y, z); return this.tr; }
+  quat(q: Q4): JoltNS.Quat { this.tq.Set(q.x, q.y, q.z, q.w); return this.tq; }
+
+  /** Cria um corpo estático com uma forma já criada. */
+  addStatic(shape: JoltNS.Shape, pos: V3, rot: Q4 = { x: 0, y: 0, z: 0, w: 1 }, friction = 0.8): JBody {
+    const Jm = this.J;
+    const cs = new Jm.BodyCreationSettings(shape, new Jm.RVec3(pos.x, pos.y, pos.z), new Jm.Quat(rot.x, rot.y, rot.z, rot.w), Jm.EMotionType_Static, L_STATIC);
+    cs.mFriction = friction;
+    const body = this.bi.CreateBody(cs);
+    Jm.destroy(cs);
+    this.bi.AddBody(body.GetID(), Jm.EActivation_DontActivate);
+    return body;
+  }
+
+  addStaticBox(center: V3, half: V3, rot?: Q4, friction = 0.8): JBody {
+    const Jm = this.J;
+    const ss = new Jm.BoxShapeSettings(new Jm.Vec3(half.x, half.y, half.z), 0.02);
+    const shape = ss.Create().Get();
+    return this.addStatic(shape, center, rot, friction);
+  }
+
+  removeBody(body: JBody) {
+    const id = body.GetID();
+    this.owners.delete(id.GetIndexAndSequenceNumber());
+    this.bi.RemoveBody(id);
+    this.bi.DestroyBody(id);
+  }
+
+  /** Raycast contra o mundo estático (chão, paredes). Retorna a fração [0,1] ou -1. */
+  rayStatic(from: V3, dir: V3, out?: RayHit): number {
+    this.ray.mOrigin.Set(from.x, from.y, from.z);
+    this.ray.mDirection.Set(dir.x, dir.y, dir.z);
+    this.rayCollector.Reset();
+    this.system.GetNarrowPhaseQuery().CastRay(this.ray, this.raySettings, this.rayCollector, this.bpFilterStatic, this.objFilterStatic, this.bodyFilter, this.shapeFilter);
+    if (!this.rayCollector.HadHit()) return -1;
+    const f = this.rayCollector.mHit.mFraction;
+    if (out) {
+      out.fraction = f;
+      out.bodyId = this.rayCollector.mHit.mBodyID.GetIndexAndSequenceNumber();
+      out.point = { x: from.x + dir.x * f, y: from.y + dir.y * f, z: from.z + dir.z * f };
+    }
+    return f;
+  }
+
+  /** Altura do chão sob (x,z), procurando de cima para baixo. */
+  groundHeight(x: number, z: number, fromY = 200, fallback = 0): number {
+    const f = this.rayStatic({ x, y: fromY, z }, { x: 0, y: -(fromY + 50), z: 0 });
+    return f < 0 ? fallback : fromY - (fromY + 50) * f;
+  }
+
+  dispose() {
+    this.J.destroy(this.iface);
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "juizo-de-aco",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "predev": "node scripts/gen-textures.ts",
+    "build": "tsc --noEmit && vite build",
+    "prebuild": "node scripts/gen-textures.ts",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "assets": "node scripts/assets.ts",
+    "assets:fetch": "node scripts/assets-fetch.ts",
+    "shots": "node scripts/gen-textures.ts && node scripts/shots.ts",
+    "bench": "node scripts/gen-textures.ts && node scripts/bench.ts",
+    "video": "node scripts/video.ts"
+  },
+  "dependencies": {
+    "jolt-physics": "^1.1.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

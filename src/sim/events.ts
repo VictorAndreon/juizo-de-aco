@@ -1,0 +1,32 @@
+// Eventos que a sim emite a cada passo. Render, áudio e UI só reagem a eles (nunca mudam a sim).
+import type { V3 } from './math';
+import type { Region } from './skeleton';
+
+export type StrikeKind = 'cut' | 'thrust' | 'blunt' | 'kick';
+
+export type SimEvent =
+  | { type: 'impact'; pos: V3; normal: V3; speed: number; mat: string }
+  | { type: 'footstep'; knight: number; pos: V3; surface: string; heavy: number }
+  | { type: 'swing'; knight: number; pos: V3; speed: number; weapon: string; charged: boolean }
+  | { type: 'hit'; attacker: number; victim: number; pos: V3; dir: V3; region: Region; kind: StrikeKind; speed: number;
+      damage: number; deflected: boolean; gap: boolean; spark: boolean; dent: number; armorLayer: string; bleed: number; heavy: boolean; pieceBroken: boolean }
+  | { type: 'clash'; a: number; b: number; pos: V3; speed: number; parry: boolean; blocker: number }
+  | { type: 'sever'; knight: number; bone: number; region: Region; pos: V3; dir: V3; attacker: number; debris: number }
+  | { type: 'stagger'; knight: number; strength: number }
+  | { type: 'fall'; knight: number; pos: V3 }
+  | { type: 'getup'; knight: number }
+  | { type: 'roll'; knight: number; pos: V3 }
+  | { type: 'kick'; knight: number; victim: number; pos: V3 }
+  | { type: 'parry'; knight: number; victim: number; pos: V3 }
+  | { type: 'stun'; knight: number; seconds: number }
+  | { type: 'disarm'; knight: number; debris: number }
+  | { type: 'death'; knight: number; killer: number; cause: string; region: Region | 'bleed' | 'fire' | 'none'; pos: V3 }
+  | { type: 'execution'; knight: number; victim: number; kind: 'visor' | 'armpit' | 'decap'; pos: V3; duration: number }
+  | { type: 'voice'; knight: number; cat: VoiceCat; intensity: number }
+  | { type: 'pickup'; knight: number; item: string }
+  | { type: 'bandage'; knight: number; done: boolean }
+  | { type: 'zone'; stage: number; radius: number; nextRadius: number; time: number }
+  | { type: 'thunder'; delay: number; intensity: number }
+  | { type: 'announce'; text: string };
+
+export type VoiceCat = 'effort' | 'painLight' | 'painHeavy' | 'agony' | 'choke' | 'death' | 'breath' | 'moan' | 'burn';

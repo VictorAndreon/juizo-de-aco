@@ -1,0 +1,46 @@
+// InputFrame: a única forma de dirigir um cavaleiro. Jogador, bot e rede só produzem isto.
+export const BTN = {
+  ATTACK: 1 << 0, // botão esquerdo: corte (segurar carrega)
+  THRUST: 1 << 1, // R: estocada
+  GUARD: 1 << 2, // botão direito: guarda; apertar no tempo = parry
+  ROLL: 1 << 3, // espaço: cambalhota
+  SPRINT: 1 << 4, // shift
+  KICK: 1 << 5, // Q
+  GRIP: 1 << 6, // F: troca empunhadura
+  INTERACT: 1 << 7, // E: interagir, saquear, executar
+  BANDAGE: 1 << 8, // B: bandagem
+  SWAP: 1 << 9, // troca de arma (roda / 1-2-3)
+  DROP: 1 << 10, // larga a arma atual
+} as const;
+
+export interface InputFrame {
+  /** Movimento no referencial da câmera: x = direita(+)/esquerda(-), z = frente(+)/trás(-). */
+  moveX: number;
+  moveZ: number;
+  /** Yaw da câmera/olhar em radianos (0 = +Z do mundo). */
+  yaw: number;
+  /** Pitch da câmera em radianos (+ = olhando para cima). Define a altura do golpe. */
+  pitch: number;
+  /** Botões segurados (bitmask de BTN). Bordas são detectadas pela sim. */
+  buttons: number;
+  /** Alvo travado (id do cavaleiro) ou -1. */
+  lockTarget: number;
+  /** Slot de arma desejado (0..2) ou -1 para manter. */
+  slot: number;
+}
+
+export function neutralInput(yaw = 0): InputFrame {
+  return { moveX: 0, moveZ: 0, yaw, pitch: 0, buttons: 0, lockTarget: -1, slot: -1 };
+}
+
+export function cloneInput(i: InputFrame): InputFrame { return { ...i }; }
+
+/** Quantiza para rede/replay (determinismo entre máquinas). */
+export function quantizeInput(i: InputFrame): InputFrame {
+  const q = (v: number, s: number) => Math.round(v * s) / s;
+  return {
+    moveX: q(i.moveX, 127), moveZ: q(i.moveZ, 127),
+    yaw: q(i.yaw, 10000), pitch: q(i.pitch, 10000),
+    buttons: i.buttons | 0, lockTarget: i.lockTarget | 0, slot: i.slot | 0,
+  };
+}

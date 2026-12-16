@@ -1,0 +1,428 @@
+// Gera texturas procedurais tileáveis (albedo sRGB, normal, ORM) em public/assets/gen/.
+// Substitui os CC0 do Poly Haven enquanto o host não estiver liberado na nuvem.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { encodePNG } from './lib/png.ts';
+import { fbm2, hashFloat, noise2, ridged2, worley2 } from '../src/sim/noise.ts';
+
+const OUT = 'public/assets/gen';
+const force = process.argv.includes('--force');
+const VERSION = 'tex-v3';
+
+type Field = Float32Array;
+const clamp = (v: number, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const toSRGB = (c: number) => { c = clamp(c); return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; };
+
+interface Mat {
+  N: number;
+  h: Field; // altura 0..1
+  r: Field; g: Field; b: Field; // albedo linear
+  rough: Field; metal?: Field; ao?: Field;
+  normalStrength: number;
+}
+
+function newField(N: number, fn?: (x: number, y: number) => number): Field {
+  const f = new Float32Array(N * N);
+  if (fn) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) f[y * N + x] = fn(x, y);
+  return f;
+}
+
+function writeMat(name: string, m: Mat) {
+  const { N } = m;
+  const alb = new Uint8Array(N * N * 3), nor = new Uint8Array(N * N * 3), orm = new Uint8Array(N * N * 3);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x;
+    alb[i * 3] = toSRGB(m.r[i]) * 255; alb[i * 3 + 1] = toSRGB(m.g[i]) * 255; alb[i * 3 + 2] = toSRGB(m.b[i]) * 255;
+    const hx = m.h[y * N + ((x + 1) % N)] - m.h[y * N + ((x - 1 + N) % N)];
+    const hy = m.h[((y + 1) % N) * N + x] - m.h[((y - 1 + N) % N) * N + x];
+    let nx = -hx * m.normalStrength, ny = hy * m.normalStrength, nz = 1;
+    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    nor[i * 3] = (nx * 0.5 + 0.5) * 255; nor[i * 3 + 1] = (ny * 0.5 + 0.5) * 255; nor[i * 3 + 2] = (nz * 0.5 + 0.5) * 255;
+    orm[i * 3] = clamp(m.ao ? m.ao[i] : 1) * 255; orm[i * 3 + 1] = clamp(m.rough[i]) * 255; orm[i * 3 + 2] = clamp(m.metal ? m.metal[i] : 0) * 255;
+  }
+  writeFileSync(join(OUT, `${name}_albedo.png`), encodePNG(N, N, alb, 3));
+  writeFileSync(join(OUT, `${name}_normal.png`), encodePNG(N, N, nor, 3));
+  writeFileSync(join(OUT, `${name}_orm.png`), encodePNG(N, N, orm, 3));
+}
+
+/** AO de cavidade a partir da altura (média local). */
+function cavityAO(h: Field, N: number, radius: number, strength: number): Field {
+  const ao = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let s = 0, c = 0;
+    for (let j = -radius; j <= radius; j += Math.max(1, radius >> 1)) for (let i = -radius; i <= radius; i += Math.max(1, radius >> 1)) {
+      s += h[((y + j + N) % N) * N + ((x + i + N) % N)]; c++;
+    }
+    ao[y * N + x] = clamp(1 - Math.max(0, s / c - h[y * N + x]) * strength);
+  }
+  return ao;
+}
+
+// ---------------- materiais ----------------
+function stoneWall(N: number): Mat {
+  const rows = 4, rowH = N / rows;
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  // limites dos blocos por fileira (periódico)
+  const rowsCuts: number[][] = [];
+  for (let row = 0; row < rows; row++) {
+    const cuts: number[] = []; let x = hashFloat(row, 7) * rowH;
+    while (x < N + rowH * 3) { cuts.push(x); x += rowH * (1.1 + hashFloat(row, cuts.length) * 1.3); }
+    rowsCuts.push(cuts);
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const row = Math.floor(y / rowH), ly = y - row * rowH;
+    const cuts = rowsCuts[row];
+    let k = 0; let px = x; if (px < cuts[0]) px += N;
+    while (k < cuts.length - 1 && cuts[k + 1] <= px) k++;
+    const x0 = cuts[k], x1 = cuts[k + 1] ?? cuts[k] + rowH;
+    const dx = Math.min(px - x0, x1 - px), dy = Math.min(ly, rowH - ly);
+    const jag = fbm2(x / 24, y / 24, 3, 11, N / 24) * 4;
+    const edge = Math.min(dx, dy) + jag;
+    const id = row * 131 + k;
+    const blockTint = hashFloat(id, 3);
+    const surf = fbm2(x / 40, y / 40, 5, 5, N / 40) * 0.5 + fbm2(x / 6, y / 6, 3, 9, N / 6) * 0.15;
+    const crack = smooth(0.92, 0.985, ridged2(x / 90 + id, y / 90, 4, 21, 0)) * 0.6;
+    const bevel = smooth(2, 13, edge);
+    const isMortar = edge < 3.5 ? 1 : 0;
+    const height = isMortar ? 0.05 + fbm2(x / 8, y / 8, 2, 4, N / 8) * 0.04 : 0.35 + bevel * 0.45 + surf * 0.25 - crack * 0.3;
+    const i = y * N + x;
+    h[i] = clamp(height);
+    const stain = clamp(fbm2(x / 30, y / 140, 4, 33, 0) * 0.8 + 0.15);
+    const base = mix(0.16, 0.3, blockTint) * (0.85 + surf * 0.35) * (1 - stain * 0.35) * (1 - crack * 0.5);
+    const warm = (hashFloat(id, 9) - 0.5) * 0.03;
+    r[i] = isMortar ? 0.09 : base * (1.0 + warm); g[i] = isMortar ? 0.085 : base * 0.97; b[i] = isMortar ? 0.08 : base * (0.93 - warm);
+    rough[i] = isMortar ? 0.97 : 0.82 + surf * 0.1;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 6, 2.2), normalStrength: 7 };
+}
+
+function cobble(N: number): Mat {
+  const cells = 9;
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x / N) * cells, v = (y / N) * cells;
+    const w = worley2(u + fbm2(u, v, 2, 3, cells) * 0.15, v, 13, cells, 0.85);
+    const e = w.f2 - w.f1;
+    const dome = smooth(0.02, 0.35, e);
+    const t = hashFloat(w.id, 1);
+    const surf = fbm2(x / 18, y / 18, 4, 2, N / 18);
+    const i = y * N + x;
+    const gap = e < 0.06;
+    h[i] = gap ? 0.05 + surf * 0.03 : 0.25 + Math.sqrt(dome) * 0.7 + surf * 0.05;
+    const base = gap ? 0.05 : mix(0.13, 0.27, t) * (0.9 + surf * 0.25);
+    r[i] = gap ? 0.055 : base * 1.02; g[i] = gap ? 0.045 : base; b[i] = gap ? 0.035 : base * 0.95;
+    rough[i] = gap ? 0.75 : 0.7 - dome * 0.15 + surf * 0.08;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 5, 2.5), normalStrength: 6 };
+}
+
+function mud(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const big = fbm2(x / 128, y / 128, 4, 41, N / 128);
+    const mid = fbm2(x / 24, y / 24, 4, 42, N / 24);
+    const fine = fbm2(x / 4, y / 4, 2, 43, N / 4);
+    const peb = worley2((x / N) * 40, (y / N) * 40, 44, 40, 1);
+    const pebble = peb.f1 < 0.18 && hashFloat(peb.id, 2) > 0.7 ? smooth(0.18, 0.05, peb.f1) : 0;
+    const height = 0.45 + big * 0.25 + mid * 0.12 + fine * 0.03 + pebble * 0.2;
+    const wet = smooth(0.42, 0.3, height);
+    const i = y * N + x;
+    h[i] = clamp(height);
+    const base = 0.075 + mid * 0.025 + big * 0.02;
+    r[i] = mix(base * 1.25, 0.03, wet) + pebble * 0.1; g[i] = mix(base * 1.02, 0.025, wet) + pebble * 0.1; b[i] = mix(base * 0.78, 0.02, wet) + pebble * 0.1;
+    rough[i] = mix(0.92, 0.18, wet);
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 4, 1.5), normalStrength: 4 };
+}
+
+function grassDead(N: number): Mat {
+  const h = newField(N, (x, y) => 0.3 + fbm2(x / 30, y / 30, 3, 51, N / 30) * 0.1);
+  const r = newField(N), g = newField(N), b = newField(N), rough = newField(N, () => 0.9);
+  for (let i = 0; i < N * N; i++) { r[i] = 0.06; g[i] = 0.05; b[i] = 0.035; }
+  const strokes = N * 22;
+  for (let s = 0; s < strokes; s++) {
+    const x0 = hashFloat(s, 1, 52) * N, y0 = hashFloat(s, 2, 52) * N;
+    const ang = (hashFloat(s, 3, 52) - 0.5) * 1.4 + Math.PI / 2 + fbm2(x0 / 80, y0 / 80, 2, 53, N / 80) * 1.5;
+    const len = 6 + hashFloat(s, 4, 52) * 18;
+    const t = hashFloat(s, 5, 52);
+    const cr = mix(0.2, 0.34, t), cg = mix(0.15, 0.26, t) * (0.85 + hashFloat(s, 6, 52) * 0.3), cb = mix(0.05, 0.1, t);
+    const dark = 0.55 + hashFloat(s, 7, 52) * 0.6;
+    for (let k = 0; k < len; k++) {
+      const px = Math.floor(x0 + Math.cos(ang) * k + N) % N, py = Math.floor(y0 + Math.sin(ang) * k + N) % N;
+      const i = py * N + px;
+      const tip = k / len;
+      h[i] = Math.max(h[i], 0.45 + tip * 0.4 * dark);
+      r[i] = cr * dark * (0.7 + tip * 0.4); g[i] = cg * dark * (0.7 + tip * 0.4); b[i] = cb * dark;
+      rough[i] = 0.75;
+    }
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 3, 1.8), normalStrength: 5 };
+}
+
+function ash(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const big = fbm2(x / 90, y / 90, 4, 61, N / 90);
+    const fine = fbm2(x / 6, y / 6, 3, 62, N / 6);
+    const crack = smooth(0.88, 0.97, ridged2(x / 70, y / 70, 3, 63, N / 70));
+    const flake = smooth(0.55, 0.75, fbm2(x / 10, y / 10, 3, 64, N / 10) + 0.4);
+    const i = y * N + x;
+    h[i] = clamp(0.5 + big * 0.2 + fine * 0.08 - crack * 0.25 + flake * 0.05);
+    const v = 0.035 + big * 0.015 + flake * 0.09 - crack * 0.03;
+    r[i] = Math.max(0.01, v * 1.02); g[i] = Math.max(0.01, v); b[i] = Math.max(0.01, v * 0.98);
+    rough[i] = 0.95;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 3, 2), normalStrength: 4 };
+}
+
+function rock(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const rid = ridged2(x / 110, y / 70, 6, 71, 0) ;
+    const lay = fbm2(x / 200, y / 30, 4, 72, 0);
+    const fine = fbm2(x / 5, y / 5, 3, 73, N / 5);
+    const i = y * N + x;
+    // periódico aproximado: blend nas bordas
+    h[i] = clamp(rid * 0.7 + lay * 0.2 + fine * 0.05);
+    const v = 0.12 + rid * 0.12 + lay * 0.04;
+    r[i] = v * 0.98; g[i] = v * 0.97; b[i] = v * 0.95;
+    rough[i] = 0.85;
+  }
+  // torna tileável com cross-fade
+  tileBlend(h, N); tileBlend(r, N); tileBlend(g, N); tileBlend(b, N);
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 5, 2), normalStrength: 8 };
+}
+
+function tileBlend(f: Field, N: number) {
+  const band = N / 8;
+  const src = f.slice();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = src[y * N + x];
+    if (x > N - band) { const t = (x - (N - band)) / band; v = mix(v, src[y * N + (x - (N - band))], t * 0.5); }
+    if (y > N - band) { const t = (y - (N - band)) / band; v = mix(v, src[(y - (N - band)) * N + x], t * 0.5); }
+    f[y * N + x] = v;
+  }
+}
+
+function wood(N: number): Mat {
+  const planks = 6, pw = N / planks;
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const p = Math.floor(x / pw), lx = x - p * pw;
+    const off = hashFloat(p, 1, 81) * N;
+    const yy = (y + off) % N;
+    const warp = fbm2(lx / 30, yy / 120, 3, 82 + p, 0) * 6;
+    const grain = Math.sin((lx + warp * 3) * 0.55 + fbm2(lx / 8, yy / 60, 2, 83, 0) * 2) * 0.5 + 0.5;
+    const edge = Math.min(lx, pw - lx);
+    const gap = edge < 2 ? 1 : 0;
+    const end = (yy % (N / 2)) < 2 ? 1 : 0;
+    const t = hashFloat(p, 2, 81);
+    const i = y * N + x;
+    const weather = fbm2(x / 50, y / 50, 3, 84, N / 50) * 0.5 + 0.5;
+    h[i] = gap || end ? 0.05 : 0.5 + grain * 0.12 + smooth(1, 6, edge) * 0.2;
+    const base = mix(0.07, 0.14, t) * (0.75 + grain * 0.35) * (0.8 + weather * 0.3);
+    r[i] = gap || end ? 0.015 : base * 1.15; g[i] = gap || end ? 0.012 : base * 0.95; b[i] = gap || end ? 0.01 : base * 0.75;
+    rough[i] = 0.8 + grain * 0.1;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 3, 2), normalStrength: 5 };
+}
+
+function plaster(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const big = fbm2(x / 100, y / 100, 4, 91, N / 100);
+    const fine = fbm2(x / 5, y / 5, 3, 92, N / 5);
+    const crack = smooth(0.9, 0.98, ridged2(x / 120, y / 120, 4, 93, N / 120));
+    const soot = clamp(fbm2(x / 60, y / 60, 4, 94, N / 60) * 1.4 + 0.1);
+    const chip = smooth(0.6, 0.7, fbm2(x / 35, y / 35, 4, 95, N / 35) + 0.35);
+    const i = y * N + x;
+    h[i] = clamp(0.6 + fine * 0.05 + big * 0.08 - crack * 0.3 - chip * 0.25);
+    const v = mix(0.42, 0.3, big * 0.5 + 0.5) * (1 - soot * 0.75) * (1 - crack * 0.6);
+    const ch = chip > 0.5;
+    r[i] = ch ? 0.12 : v; g[i] = ch ? 0.1 : v * 0.96; b[i] = ch ? 0.08 : v * 0.88;
+    rough[i] = 0.93;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 4, 2), normalStrength: 5 };
+}
+
+function metal(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N), metalF = newField(N);
+  // riscos
+  const scratch = newField(N);
+  for (let s = 0; s < 260; s++) {
+    const x0 = hashFloat(s, 1, 101) * N, y0 = hashFloat(s, 2, 101) * N;
+    const ang = hashFloat(s, 3, 101) * Math.PI;
+    const len = 20 + hashFloat(s, 4, 101) * 120;
+    const depth = 0.3 + hashFloat(s, 5, 101) * 0.7;
+    for (let k = 0; k < len; k++) {
+      const px = Math.floor(x0 + Math.cos(ang) * k + N * 4) % N, py = Math.floor(y0 + Math.sin(ang) * k + N * 4) % N;
+      scratch[py * N + px] = Math.max(scratch[py * N + px], depth);
+    }
+  }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x;
+    const brush = fbm2(x / 160, y / 3, 3, 102, 0) ;
+    const dimple = worley2((x / N) * 14, (y / N) * 14, 103, 14, 1);
+    const ham = smooth(0, 0.6, dimple.f1) * 0.5;
+    const grime = clamp(fbm2(x / 50, y / 50, 5, 104, N / 50) * 1.5 - 0.1);
+    const rust = smooth(0.55, 0.75, fbm2(x / 25, y / 25, 4, 105, N / 25) + 0.45) * 0.8;
+    h[i] = 0.5 + ham * 0.08 - scratch[i] * 0.04;
+    const base = 0.62 - grime * 0.25;
+    r[i] = mix(base, 0.18, rust); g[i] = mix(base * 0.995, 0.08, rust); b[i] = mix(base * 1.01, 0.04, rust);
+    rough[i] = clamp(0.3 + brush * 0.08 + grime * 0.2 + rust * 0.5 - scratch[i] * 0.12);
+    metalF[i] = 1 - rust * 0.7 - grime * 0.15;
+  }
+  tileBlend(r, N); tileBlend(g, N); tileBlend(b, N); tileBlend(rough, N);
+  return { N, h, r, g, b, rough, metal: metalF, ao: cavityAO(h, N, 2, 1), normalStrength: 2 };
+}
+
+function cloth(N: number): Mat {
+  // gibão acolchoado: losangos costurados
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  const cell = N / 6;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = (x + y) / cell, v = (x - y + N) / cell;
+    const du = Math.abs(u - Math.round(u)), dv = Math.abs(v - Math.round(v));
+    const d = Math.min(du, dv);
+    const puff = Math.sqrt(smooth(0, 0.5, d));
+    const weave = (Math.sin(x * 1.6) * Math.sin(y * 1.6)) * 0.5 + 0.5;
+    const dirt = fbm2(x / 60, y / 60, 4, 111, N / 60) * 0.5 + 0.5;
+    const i = y * N + x;
+    h[i] = 0.2 + puff * 0.7 + weave * 0.04;
+    const stitch = d < 0.03 ? 0.6 : 1;
+    const v0 = (0.55 + weave * 0.08) * (0.7 + dirt * 0.3) * stitch * (0.75 + puff * 0.25);
+    r[i] = v0; g[i] = v0; b[i] = v0;
+    rough[i] = 0.95;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 6, 1.6), normalStrength: 6 };
+}
+
+function mail(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N), metalF = newField(N);
+  const ring = N / 32;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let best = 0;
+    // anéis em fileiras deslocadas; cada anel sobrepõe os vizinhos
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const row = Math.floor(y / (ring * 0.8)) + dy;
+      const cx = (Math.floor(x / ring) + dx) * ring + (row % 2 ? ring * 0.5 : 0) + ring * 0.5;
+      const cy = row * ring * 0.8 + ring * 0.5;
+      const d = Math.hypot(((x - cx + N * 1.5) % N) - N * 0.5, ((y - cy + N * 1.5) % N) - N * 0.5) / ring;
+      const t = 1 - Math.abs(d - 0.42) / 0.13;
+      if (t > best) best = t;
+    }
+    const i = y * N + x;
+    const v = clamp(best);
+    h[i] = Math.sqrt(v);
+    const dirt = fbm2(x / 40, y / 40, 3, 121, N / 40) * 0.5 + 0.5;
+    const c = v > 0 ? 0.5 * (0.7 + dirt * 0.3) : 0.02;
+    r[i] = c; g[i] = c * 0.98; b[i] = c * 0.96;
+    rough[i] = v > 0 ? 0.38 + dirt * 0.2 : 0.9;
+    metalF[i] = v > 0 ? 1 : 0;
+  }
+  return { N, h, r, g, b, rough, metal: metalF, ao: newField(N, (x, y) => clamp(0.4 + h[y * N + x] * 0.6)), normalStrength: 10 };
+}
+
+function leather(N: number): Mat {
+  const h = newField(N), r = newField(N), g = newField(N), b = newField(N), rough = newField(N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const w = worley2((x / N) * 30, (y / N) * 30, 131, 30, 1);
+    const wr = smooth(0, 0.25, w.f2 - w.f1);
+    const big = fbm2(x / 70, y / 70, 4, 132, N / 70) * 0.5 + 0.5;
+    const i = y * N + x;
+    h[i] = 0.4 + wr * 0.3 + big * 0.1;
+    const v = 0.06 + big * 0.05;
+    r[i] = v * 1.5; g[i] = v * 0.95; b[i] = v * 0.6;
+    rough[i] = 0.6 + (1 - wr) * 0.2;
+  }
+  return { N, h, r, g, b, rough, ao: cavityAO(h, N, 2, 1.5), normalStrength: 4 };
+}
+
+// ---------------- RGBA avulsos ----------------
+function writeRGBA(name: string, N: number, fn: (x: number, y: number) => [number, number, number, number]) {
+  const d = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const [r, g, b, a] = fn(x, y);
+    const i = (y * N + x) * 4;
+    d[i] = clamp(r) * 255; d[i + 1] = clamp(g) * 255; d[i + 2] = clamp(b) * 255; d[i + 3] = clamp(a) * 255;
+  }
+  writeFileSync(join(OUT, `${name}.png`), encodePNG(N, N, d, 4));
+}
+
+function bloodAtlas(N: number) {
+  // 2x2 respingos. RGB = cor sRGB, A = cobertura.
+  const half = N / 2;
+  const drops: { x: number; y: number; r: number }[][] = [];
+  for (let k = 0; k < 4; k++) {
+    const list: { x: number; y: number; r: number }[] = [];
+    const dirA = hashFloat(k, 9, 141) * Math.PI * 2;
+    const n = 30 + k * 12;
+    for (let i = 0; i < n; i++) {
+      const along = Math.pow(hashFloat(i, k, 142), 0.7);
+      const a = dirA + (hashFloat(i, k, 143) - 0.5) * (k === 3 ? 0.6 : 2.6);
+      const dist = along * half * 0.46;
+      list.push({ x: Math.cos(a) * dist, y: Math.sin(a) * dist, r: (1 - along) * half * 0.05 + 1.5 });
+    }
+    drops.push(list);
+  }
+  writeRGBA('blood_atlas', N, (x, y) => {
+    const k = (x >= half ? 1 : 0) + (y >= half ? 2 : 0);
+    const lx = (x % half) - half / 2, ly = (y % half) - half / 2;
+    const rr = Math.hypot(lx, ly) / (half / 2);
+    const blob = noise2(lx / 12, ly / 12, 144 + k) * 0.22;
+    let a = smooth(0.42 + blob, 0.36 + blob, rr * (k === 3 ? 1.6 : 1));
+    for (const d of drops[k]) {
+      const dd = Math.hypot(lx - d.x, ly - d.y);
+      a = Math.max(a, smooth(d.r, d.r * 0.6, dd));
+    }
+    const thick = clamp(a * (0.6 + noise2(lx / 6, ly / 6, 145) * 0.3));
+    const r = mix(0.36, 0.22, thick), g = mix(0.03, 0.005, thick), b = mix(0.03, 0.01, thick);
+    return [r, g, b, a];
+  });
+}
+
+function sprites() {
+  writeRGBA('spark', 64, (x, y) => {
+    const dx = (x - 31.5) / 32, dy = (y - 31.5) / 32;
+    const d = Math.hypot(dx, dy);
+    const a = Math.pow(clamp(1 - d), 3);
+    return [1, 0.85 + a * 0.15, 0.6 + a * 0.4, a];
+  });
+  writeRGBA('smoke_atlas', 256, (x, y) => {
+    const k = (x >= 128 ? 1 : 0) + (y >= 128 ? 2 : 0);
+    const lx = ((x % 128) - 64) / 64, ly = ((y % 128) - 64) / 64;
+    const d = Math.hypot(lx, ly);
+    const n = fbm2(lx * 2.5 + k * 10, ly * 2.5, 5, 151) * 0.5 + 0.5;
+    const a = clamp((1 - d * 1.15) * 1.4) * n;
+    const v = 0.55 + n * 0.45;
+    return [v, v, v, a];
+  });
+  // ruído RGBA tileável para shaders (fogo, névoa, chuva)
+  writeRGBA('noise_rgba', 256, (x, y) => [
+    fbm2(x / 32, y / 32, 4, 161, 8) * 0.5 + 0.5,
+    1 - clamp(worley2((x / 256) * 8, (y / 256) * 8, 162, 8).f1),
+    ridged2(x / 32, y / 32, 4, 163, 8),
+    fbm2(x / 8, y / 8, 3, 164, 32) * 0.5 + 0.5,
+  ]);
+}
+
+// ---------------- main ----------------
+const stamp = join(OUT, `.${VERSION}`);
+if (!force && existsSync(stamp)) {
+  console.log(`[texturas] já geradas (${VERSION}); use --force para refazer`);
+} else {
+  mkdirSync(OUT, { recursive: true });
+  const t0 = Date.now();
+  const mats: [string, () => Mat][] = [
+    ['stone_wall', () => stoneWall(512)], ['cobble', () => cobble(512)], ['mud', () => mud(512)],
+    ['grass_dead', () => grassDead(512)], ['ash', () => ash(512)], ['rock', () => rock(512)],
+    ['wood', () => wood(512)], ['plaster', () => plaster(512)], ['metal', () => metal(512)],
+    ['cloth', () => cloth(256)], ['mail', () => mail(256)], ['leather', () => leather(256)],
+  ];
+  for (const [n, f] of mats) { writeMat(n, f()); process.stdout.write(`${n} `); }
+  bloodAtlas(512); sprites();
+  writeFileSync(stamp, new Date().toISOString());
+  console.log(`\n[texturas] ok em ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}

@@ -1,0 +1,52 @@
+{
+  "label": "nuvem-swiftshader",
+  "date": "2026-12-16T00:38:02.090Z",
+  "size": {
+    "width": 1280,
+    "height": 720
+  },
+  "seconds": 6,
+  "results": {
+    "baixo": {
+      "done": true,
+      "frames": 71,
+      "backend": "webgl2",
+      "preset": "baixo",
+      "avg": 84.9718309859155,
+      "p50": 83.39999999999964,
+      "p95": 100,
+      "errors": 0
+    },
+    "medio": {
+      "done": true,
+      "frames": 61,
+      "backend": "webgl2",
+      "preset": "medio",
+      "avg": 100,
+      "p50": 100,
+      "p95": 100,
+      "errors": 0
+    },
+    "alto": {
+      "done": true,
+      "frames": 61,
+      "backend": "webgl2",
+      "preset": "alto",
+      "avg": 100,
+      "p50": 100,
+      "p95": 100,
+      "errors": 0
+    },
+    "ultra": {
+      "done": true,
+      "frames": 361,
+      "backend": "webgl2",
+      "preset": "ultra",
+      "avg": 16.665927977839342,
+      "p50": 16.699999999999818,
+      "p95": 16.700000000000728,
+      "errors": 1
+    }
+  },
+  "previous": null
+}

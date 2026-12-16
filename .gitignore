@@ -1,0 +1,13 @@
+node_modules/
+dist/
+assets/raw/
+assets/cache/
+test-results/
+playwright-report/
+*.log
+.vite/
+bench/tmp/
+shots/tmp/
+videos/
+*.tmp.*
+public/assets/gen/

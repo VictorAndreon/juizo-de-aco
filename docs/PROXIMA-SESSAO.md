@@ -23,6 +23,9 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 - **F8 Polimento:** o que ficou do diário está feito (bots presos, saque animado, estradas no mapa, muralha de perto;
   DIARIO "Polimento (F8)"). Falta o que precisa dos olhos do dono no PC: conferir a muralha de perto e o saque nos
   prints, e dizer o que mais incomoda na sensação, variedade (animações, gritos, VFX) e desempenho.
+  Pedido do dono (feito, ver DIARIO "Painel de teclas e comandos simples"): painel de teclas do momento na direita,
+  comandos simples para fluir (fila de golpes, investida, golpe do rolamento) e guarda direcional opcional. Ajustar o
+  que ele disser depois de jogar (limiar do puxão do mouse, combos novos).
   Se o atraso do online incomodar: predição com rollback (salvar/restaurar a sim inteira).
 - Para cada item: testes verdes, prints, DECISOES/DIARIO/README, commit e push nos dois branches.
 

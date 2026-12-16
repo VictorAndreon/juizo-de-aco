@@ -4,7 +4,7 @@
 // durante o armado); carga segurando o botão. Agarrão (mão esquerda): trava os dois; quem segura escolhe a técnica,
 // quem é seguro luta para se soltar (grapple.ts decide o desfecho).
 import { DT } from '../constants.ts';
-import { BTN, type InputFrame } from '../input.ts';
+import { BTN, stanceOf, type InputFrame } from '../input.ts';
 import { clamp, lerp, smoothstep, v3, vCopy, vSet, type V3 } from '../math.ts';
 import { lerpSword, swordPose, type GripMode, type SwordPose } from '../anim/animator.ts';
 import { QUALITIES, WEAPONS } from '../data.ts';
@@ -33,6 +33,13 @@ const POMMEL_WIND: SwordPose = swordPose(v3(-0.3, 0.12, -0.02), v3(-0.25, 0.55, 
 const POMMEL_HIT: SwordPose = swordPose(v3(-0.04, 0.26, 0.5), v3(-0.35, 0.45, -1), v3(-1, 0, 0));
 /** Botões que quem está preso aperta para se soltar. */
 const STRUGGLE = BTN.ATTACK | BTN.THRUST | BTN.GUARD | BTN.KICK | BTN.GRAB | BTN.ROLL;
+/** golpes que esperam na fila se apertados antes da hora (sai assim que der) */
+const BUFFERED = BTN.ATTACK | BTN.THRUST | BTN.KICK;
+export const BUFFER_SEC = 0.35;
+/** depois da cambalhota: corte com armado curto */
+export const ROLL_CUT_SEC = 0.4;
+/** investida (golpe correndo): força e vigor a mais */
+export const DASH = { power: 1.25, stamina: 6, speed: 1.6 };
 
 const _tmp = newSwordPose();
 const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9, grab: 10, hold: 11, held: 12 };
@@ -106,6 +113,15 @@ export class Combat {
   /** mão esquerda no agarrão: alvo no referencial de yaw e quanto vale (0..1) */
   readonly grabL = v3();
   grabAmt = 0;
+  /** fila de comando (golpe/chute apertado cedo) e quanto falta para expirar */
+  buf = 0;
+  bufT = 0;
+  /** tempo desde a cambalhota (corte saindo dela) */
+  rollT = 0;
+  /** golpe atual é uma investida (começou correndo) */
+  dash = false;
+  /** guarda direcional: a postura (0 automática, 1 esquerda, 2 alto, 3 direita) do último quadro */
+  stance = 0;
   /** onde a mão esquerda remexe durante o saque (mundo) */
   lootAt: V3 | null = null;
   /** um passo para perto do que revista (entre o ponto de alcance e o objeto) */
@@ -130,7 +146,7 @@ export class Combat {
     lerpSword(this.from, this.out, this.out, 0);
     this.phase = phase; this.t = 0; this.dur = dur;
   }
-  private end() { lerpSword(this.from, this.out, this.out, 0); this.act = 'none'; this.t = 0; this.dur = 0; this.holding = false; this.rip = false; }
+  private end() { lerpSword(this.from, this.out, this.out, 0); this.act = 'none'; this.t = 0; this.dur = 0; this.holding = false; this.rip = false; this.dash = false; }
 
   /** Interrompe a ação (golpe recebido, queda). */
   interrupt() {
@@ -206,6 +222,11 @@ export class Combat {
     this.guardBreak = Math.max(0, this.guardBreak - DT);
     for (const [id, c] of this.pairCooldown) { if (c <= DT) this.pairCooldown.delete(id); else this.pairCooldown.set(id, c - DT); }
     const can = k.state === 'stand' && k.stun <= 0 && !k.dead;
+    this.stance = stanceOf(input.buttons);
+    // fila de comando: golpe ou chute apertado antes da hora sai assim que der (não no agarrão nem na execução)
+    if (pressed & BUFFERED && this.act !== 'hold' && this.act !== 'held' && this.act !== 'grab' && this.act !== 'exec') { this.buf = pressed & BUFFERED; this.bufT = BUFFER_SEC; }
+    else if (this.bufT > 0) { this.bufT -= DT; if (this.bufT <= 0) this.buf = 0; }
+    this.rollT = k.state === 'roll' ? ROLL_CUT_SEC : Math.max(0, this.rollT - DT);
     // preso: só luta para se soltar (atordoado, nem isso)
     if (this.act === 'held') {
       if (!this.holdPartner() || k.state !== 'stand' || k.dead) this.freeFromHold();
@@ -257,14 +278,17 @@ export class Combat {
       k.onGripChange();
     }
     const comboOk = this.act === 'none' || (this.phase === 'recover' && this.t > this.dur * 0.25 && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord'));
-    if (wt && comboOk) {
-      if (pressed & BTN.ATTACK) {
+    const want = this.buf;
+    if (wt && comboOk && want & (BTN.ATTACK | BTN.THRUST)) {
+      this.buf = 0; this.bufT = 0;
+      if (want & BTN.ATTACK) {
         if (this.grip === 'mordschlag') this.startMord();
         else if (this.grip === 'half') this.startThrust(input.pitch);
         else this.startCut(input);
-      } else if (pressed & BTN.THRUST && this.grip !== 'mordschlag') this.startThrust(input.pitch);
+      } else if (want & BTN.THRUST && this.grip !== 'mordschlag') this.startThrust(input.pitch);
     }
-    if (pressed & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord' || this.act === 'kick' || this.act === 'bandage' || this.act === 'loot')))) {
+    if (this.buf & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord' || this.act === 'kick' || this.act === 'bandage' || this.act === 'loot')))) {
+      this.buf = 0; this.bufT = 0;
       if (this.cost(16)) { this.start('kick', 'strike', 0.66 + k.weight * 0.08); this.kickHit = false; this.kick = 0; }
     }
     this.guard = guardHeld && this.act === 'none';
@@ -309,6 +333,7 @@ export class Combat {
     if (this.act === 'loot') k.host.cancelLoot?.(k);
     if (this.act === 'grab') this.grabAmt = 0;
     this.start('held', 'wind', 0);
+    this.buf = 0; this.bufT = 0;
     this.holdId = h.id;
     this.struggle = 0;
     this.kick = 0; this.charge = 0; this.crouch = 0;
@@ -412,14 +437,18 @@ export class Combat {
   private startCut(input: InputFrame) {
     const k = this.k;
     const wt = WEAPONS[k.eq.weapon!.type];
-    if (!this.cost(10 * wt.stamina)) return;
-    const side: -1 | 1 = input.moveX > 0.3 ? -1 : input.moveX < -0.3 ? 1 : (this.side === 1 ? -1 : 1);
+    const dash = k.anim.sprint && this.act === 'none';
+    if (!this.cost(10 * wt.stamina + (dash ? DASH.stamina : 0))) return;
+    const st = this.stance;
+    // guarda direcional: o corte sai do lado da postura (alto = vertical); senão A/D escolhe o lado, ou alterna
+    const side: -1 | 1 = st === 1 ? 1 : st === 3 ? -1 : input.moveX > 0.3 ? -1 : input.moveX < -0.3 ? 1 : (this.side === 1 ? -1 : 1);
     this.side = side;
-    this.cut = pickCut(input.pitch, side);
-    // combo: armado mais curto; contra-golpe logo depois do parry: mais curto ainda
-    const combo = this.act !== 'none';
-    const rip = this.riposte > 0 && !combo;
-    this.start('cut', 'wind', (rip ? DMG.parry.riposteWind : combo ? 0.22 : 0.34) / this.speed);
+    this.cut = st === 2 ? 'v' : pickCut(st ? Math.min(input.pitch, 0.5) : input.pitch, side);
+    // combo (ou saindo da cambalhota): armado mais curto; contra-golpe logo depois do parry: mais curto ainda
+    const combo = this.act !== 'none' || this.rollT > 0;
+    const rip = this.riposte > 0 && this.act === 'none';
+    this.start('cut', 'wind', (rip ? DMG.parry.riposteWind : combo ? 0.22 : dash ? 0.28 : 0.34) / this.speed);
+    this.dash = dash;
     this.charge = 0; this.power = 1;
     if (rip) this.beginRiposte();
     this.k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: rip ? 0.7 : 0.35 });
@@ -434,10 +463,12 @@ export class Combat {
   private startThrust(pitch: number) {
     const k = this.k;
     const wt = WEAPONS[k.eq.weapon!.type];
-    if (!this.cost(9 * wt.stamina)) return;
+    const dash = k.anim.sprint && this.act === 'none';
+    if (!this.cost(9 * wt.stamina + (dash ? DASH.stamina : 0))) return;
     this.thrustH = clamp(pitch * 2.2, -1, 1);
     const rip = this.riposte > 0 && this.act === 'none';
-    this.start('thrust', 'wind', (rip ? DMG.parry.riposteWind : 0.28) / this.speed);
+    this.start('thrust', 'wind', (rip ? DMG.parry.riposteWind : this.rollT > 0 ? 0.2 : 0.28) / this.speed);
+    this.dash = dash;
     this.charge = 0; this.power = 1;
     if (rip) this.beginRiposte();
   }
@@ -454,7 +485,7 @@ export class Combat {
   }
 
   private beginStrike(dur: number) {
-    this.power = this.rip ? this.ripPower : 1 + (DMG.charge.maxMul - 1) * clamp(this.charge / DMG.charge.maxSec, 0, 1);
+    this.power = (this.rip ? this.ripPower : 1 + (DMG.charge.maxMul - 1) * clamp(this.charge / DMG.charge.maxSec, 0, 1)) * (this.dash ? DASH.power : 1);
     this.swingId++;
     this.hitVictims.clear();
     this.next('strike', dur);
@@ -489,7 +520,7 @@ export class Combat {
           const s = 0.5 - 0.5 * Math.cos(Math.PI * u);
           cutPose(tgt, this.cut, s);
           const tw = cutTwist(this.cut, s);
-          yaw = tw.yaw; pitch = tw.pitch; lunge = 0.12 * Math.sin(Math.PI * u);
+          yaw = tw.yaw; pitch = tw.pitch; lunge = (this.dash ? 0.3 : 0.12) * Math.sin(Math.PI * u);
           assist = 0.32; chase = 60;
           if (u >= 1) this.next('recover', 0.34 / this.speed);
         } else {
@@ -707,9 +738,13 @@ export class Combat {
     let h: 'high' | 'mid' | 'low' = input.pitch > 0.3 ? 'high' : input.pitch < -0.3 ? 'low' : 'mid';
     let side = h === 'high' ? 0 : -1;
     let thrust = false;
-    // golpe lido (depois do tempo de reação): a guarda vai para a linha dele
     const best = this.threatId >= 0 && this.threatT > DMG.parry.read ? k.host.knights[this.threatId] : null;
-    if (best) {
+    if (this.stance) {
+      // guarda direcional: fica onde o jogador pôs (alto = por cima; esquerda/direita na altura da câmera)
+      if (this.stance === 2) { h = 'high'; side = 0; } else side = this.stance === 1 ? 1 : -1;
+      if (best) { const L = attackLine(best.combat); thrust = L.thrust && L.h === h; }
+    } else if (best) {
+      // golpe lido (depois do tempo de reação): a guarda vai para a linha dele
       const L = attackLine(best.combat);
       h = L.h; side = L.side; thrust = L.thrust;
     }

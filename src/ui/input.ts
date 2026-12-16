@@ -1,5 +1,5 @@
 // Teclado + mouse (pointer lock) -> InputFrame do jogador. A câmera escreve yaw/pitch aqui.
-import { BTN, neutralInput, type InputFrame } from '../sim/input.ts';
+import { BTN, STANCE, neutralInput, withStance, type InputFrame } from '../sim/input.ts';
 
 const KEYMAP: Record<string, number> = {
   Space: BTN.ROLL, ShiftLeft: BTN.SPRINT, ShiftRight: BTN.SPRINT, KeyR: BTN.THRUST, KeyQ: BTN.KICK, KeyF: BTN.GRIP,
@@ -25,6 +25,14 @@ export class PlayerInput {
   zoom = 0;
   locked = false;
   enabled = true;
+  /** Guarda direcional ligada nas opções. */
+  guardDir = false;
+  /** O main avisa quando há alvo travado (aí o mouse escolhe o lado da guarda). */
+  targetLocked = false;
+  /** Lado escolhido (STANCE.*); começa em cima. */
+  stance: number = STANCE.top;
+  private flickX = 0;
+  private flickY = 0;
   private readonly el: HTMLElement;
 
   constructor(el: HTMLElement) {
@@ -51,10 +59,26 @@ export class PlayerInput {
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; });
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !this.locked) return;
+      if (this.picking()) { this.flick(e.movementX, e.movementY); return; }
       this.yaw -= e.movementX * this.sensitivity;
       this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch - e.movementY * this.sensitivity * (this.invertY ? -1 : 1)));
     });
     el.addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY); }, { passive: true });
+  }
+
+  /** No modo direcional e travado no alvo, o mouse escolhe a guarda (a câmera já segue o alvo). Sem alvo, a guarda é automática. */
+  picking(): boolean { return this.guardDir && this.targetLocked; }
+
+  /** Um puxão do mouse acima do limiar troca o lado; o resto do movimento é descartado. */
+  private flick(dx: number, dy: number) {
+    this.flickX = this.flickX * 0.9 + dx;
+    this.flickY = this.flickY * 0.9 + dy;
+    const T = 28;
+    const ax = Math.abs(this.flickX), ay = Math.abs(this.flickY);
+    if (Math.max(ax, ay) < T) return;
+    if (ay > ax) { if (this.flickY < 0) this.stance = STANCE.top; }
+    else this.stance = this.flickX < 0 ? STANCE.left : STANCE.right;
+    this.flickX = this.flickY = 0;
   }
 
   /** Monta o InputFrame do passo atual. */
@@ -70,6 +94,7 @@ export class PlayerInput {
     if (this.mouse & 1) b |= BTN.ATTACK;
     if (this.mouse & 4) b |= BTN.GUARD;
     if (!this.enabled) b = 0;
+    else if (this.picking()) b = withStance(b, this.stance);
     f.buttons = b;
     f.yaw = this.yaw;
     f.pitch = this.pitch;
@@ -80,7 +105,7 @@ export class PlayerInput {
   }
 
   /** Solta tudo (ao pausar/voltar: o clique que trava o mouse não vira golpe). */
-  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; }
+  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; }
 
   isDown(code: string) { return this.keys.has(code); }
   get element() { return this.el; }

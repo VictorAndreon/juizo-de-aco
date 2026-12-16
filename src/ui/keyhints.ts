@@ -1,0 +1,107 @@
+// Painel de teclas à direita: mostra só o que dá para fazer agora (agarrado, segurando, contra-golpe, caído para
+// executar, saque, combate perto, andando). Só lê o estado da sim.
+import type { Knight } from '../sim/knight/knight.ts';
+import { findExecVictim } from '../sim/combat/execution.ts';
+import type { InteractHint } from '../sim/br/br.ts';
+import type { ThreatView } from './hud.ts';
+
+interface Row { k: string; t: string; hot?: boolean }
+const MAX_ROWS = 6;
+
+export interface HintCtx {
+  me: Knight | null;
+  /** alvo travado (ou o inimigo mais perto), se houver */
+  foe: Knight | null;
+  threat: ThreatView | null;
+  loot: InteractHint | null;
+  guardDir: boolean;
+  locked: boolean;
+}
+
+/** Lista de linhas pela prioridade da situação (exportada para teste). */
+export function keyRows(c: HintCtx): Row[] {
+  const me = c.me;
+  if (!me || me.dead) return [];
+  const cb = me.combat;
+  const rows: Row[] = [];
+  const add = (k: string, t: string, hot = false) => { if (!rows.some((r) => r.k === k)) rows.push({ k, t, hot }); };
+  const armed = !!me.eq.weapon;
+
+  if (cb.act === 'held') { add('Tudo', 'aperte para se soltar', true); return rows; }
+  if (cb.act === 'hold') {
+    add('Esq', 'derrubar'); add('Dir', 'desarmar'); add('R', 'pomo no rosto'); add('Q', 'empurrar');
+    if (findExecVictim(me)) add('E', 'executar', true);
+    return rows;
+  }
+  if (cb.act === 'exec') return rows;
+  if (cb.act === 'loot' || cb.act === 'bandage') { add('Q', cb.act === 'loot' ? 'parar de revistar' : 'parar de enfaixar'); return rows; }
+  if (me.state !== 'stand' && me.state !== 'roll') return rows; // caído: nada a apertar
+
+  // o momento: contra-golpe, execução, golpe vindo
+  if (cb.riposte > 0 && armed) add('Esq / R', 'contra-golpe', true);
+  if (findExecVictim(me)) add('E', 'executar', true);
+  if (c.threat) {
+    if (c.threat.grab) add('Esq', 'golpe vence o agarrão', true);
+    else add('Dir', 'aparar no tempo', true);
+  }
+  if (me.state === 'roll' || cb.rollT > 0) { if (armed) add('Esq / R', 'golpe saindo do rolamento', true); }
+  const combo = (cb.act === 'cut' || cb.act === 'thrust' || cb.act === 'mord') && cb.phase === 'recover';
+  if (combo && armed) { add('Esq', 'encadear'); add('Q', 'chute'); }
+
+  const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
+  if (fd < 5) {
+    if (armed) {
+      add('Esq', c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)');
+      if (me.anim.sprint || fd > 2.4) add('Shift+Esq', 'investida');
+      add('R', 'estocada');
+    }
+    if (c.guardDir && c.locked) add('Mouse', 'puxe ↑ ← → para pôr a guarda');
+    else add('Dir', 'guarda');
+    if (c.foe!.combat.guard && fd < 2.6) add('Q', 'chute quebra a guarda');
+    if (fd < 1.8) add('C', 'agarrar');
+    if (!c.locked) add('Tab', 'travar no alvo');
+  } else {
+    if (c.loot) add('E', c.loot.label, c.loot.useful);
+    if (me.bleed > 0.05 && me.eq.bandages > 0) add('B', 'enfaixar', me.bleed > 1);
+    if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
+    add('Shift', 'correr');
+    add('Espaço', 'rolar');
+    if (armed) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');
+  }
+  if (c.loot && fd < 5) add('E', c.loot.label);
+  // as quentes primeiro
+  rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
+  return rows.slice(0, MAX_ROWS);
+}
+
+export class KeyHints {
+  readonly root: HTMLDivElement;
+  private key = '';
+  private t = 0;
+  enabled = true;
+
+  constructor() {
+    const r = document.createElement('div');
+    r.id = 'keyhints';
+    r.className = 'hidden';
+    document.getElementById('ui')!.appendChild(r);
+    this.root = r;
+  }
+
+  hide() { this.key = ''; this.t = 0; this.root.classList.add('hidden'); this.root.innerHTML = ''; }
+
+  /** Chame todo quadro; o DOM só muda quando a lista muda (e no máximo 10 vezes por segundo). */
+  update(dt: number, ctx: HintCtx | null) {
+    this.t -= dt;
+    if (this.t > 0) return;
+    this.t = 0.1;
+    const rows = this.enabled && ctx ? keyRows(ctx) : [];
+    const key = rows.map((r) => `${r.k}|${r.t}|${r.hot ? 1 : 0}`).join(';');
+    if (key === this.key) return;
+    this.key = key;
+    this.root.classList.toggle('hidden', !rows.length);
+    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : ''}"><span>${esc(r.t)}</span><kbd>${esc(r.k)}</kbd></div>`).join('');
+  }
+}
+
+function esc(s: string) { return s.replace(/[&<>]/g, (c) => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;')); }

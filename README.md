@@ -21,6 +21,10 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | R | estocada — a altura da câmera mira rosto, garganta, peito ou virilha |
 | Botão direito | guarda (vai sozinha para a linha do golpe); apertar logo antes do golpe chegar = aparar (em cima da hora = perfeito) |
 | Botão esquerdo / R depois de aparar | resposta: contra-golpe rápido e mais forte enquanto o outro está aberto |
+| Botão esquerdo / R durante um golpe | fica na fila e sai no encaixe do combo (não precisa acertar o tempo exato) |
+| Shift + botão esquerdo / R | investida: correndo, o golpe sai com passo longo e 25% mais força (gasta mais fôlego) |
+| Espaço e logo esquerdo / R | golpe saindo do rolamento: armado mais curto |
+| Mouse (guarda direcional, alvo travado) | puxe para cima, esquerda ou direita: a guarda fica desse lado e o corte sai de lá (Opções → Guarda) |
 | Q | chute (quebra a guarda) |
 | C | agarrar (vence a guarda). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar |
 | F | empunhadura: normal → meia-espada → mordschlag |
@@ -31,6 +35,8 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | 1 / 2 / 3 · G | trocar entre as duas espadas e a adaga · largar a arma |
 | Espaço (morto) | assistir outro cavaleiro |
 | Esc | pausa · F3 desempenho |
+
+Na direita da tela fica o painel com as teclas do momento (contra-golpe, executar, saquear, agarrão, combo); desliga em Opções → Painel de teclas.
 
 ## Online com amigos
 ```bash

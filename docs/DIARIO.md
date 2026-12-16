@@ -284,3 +284,14 @@
   mais estreita e fraca, e a luz pontual perde força nos últimos 15 m. Não vi no browser: conferir no PC com o print
   `br-muralha-*`.
 - Teste novo no `mundo.test.ts`: sem degrau acima de 0,8 m por metro no chão andável e todo cercado com portão livre.
+
+## Painel de teclas e comandos simples (pedido do dono)
+- Pedido: teclas do momento na direita (como os jogos de tiro mostram), comandos simples para o combate fluir e
+  guarda inspirada em jogos de duelo com direção. Mecânica e visual próprios, nada copiado.
+- Painel `src/ui/keyhints.ts` (`keyRows` testável sem DOM) + CSS; ligado no laço do `main.ts` depois do HUD.
+- Sim (`combat.ts`): fila de golpes (`buf`/`bufT`), investida (`DASH`), golpe saindo do rolamento (`rollT`) e postura
+  (`stanceOf(buttons)`) na guarda e no corte. Bots e IA continuam iguais (testes de IA verdes).
+- Opções: Guarda (Automática / Direcional) e Painel de teclas (Ligado / Desligado). Tabela de controles atualizada.
+- Testes novos em `comandos.test.ts`: fila sai no encaixe e toque velho não vira golpe fantasma, investida com 25% de
+  força, postura escolhe guarda e corte, postura passa por rede/replay, painel mostra as teclas certas. 79 testes.
+- Não vi no browser (sem Chromium na nuvem): conferir no PC o painel, as cunhas e o limiar do puxão do mouse.

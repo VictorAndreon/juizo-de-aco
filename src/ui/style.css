@@ -298,3 +298,21 @@ label.row input[type=text]:focus, .panel .n-code:focus { outline: none; border-c
 #net { position: absolute; top: 12px; right: 16px; font: 13px var(--font); letter-spacing: 0.08em; color: var(--faint); pointer-events: none; text-align: right; }
 #net.warn { color: #d9a441; }
 #net b { color: var(--dim); font-weight: 600; }
+
+/* painel de teclas: o que dá para fazer agora, à direita */
+#keyhints { position: absolute; right: 22px; top: 46%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 5px;
+  pointer-events: none; font-size: 14.5px; color: var(--ink); text-shadow: 0 1px 2px #000; }
+#keyhints .kh { display: flex; align-items: center; gap: 9px; padding: 3px 4px 3px 12px; background: linear-gradient(to left, rgba(0,0,0,0.5), rgba(0,0,0,0)); }
+#keyhints .kh kbd { min-width: 22px; text-align: center; }
+#keyhints .kh.hot { color: #f0d49a; }
+#keyhints .kh.hot kbd { border-color: rgba(240,212,154,0.75); background: rgba(216,183,122,0.18); color: #f0d49a; }
+/* guarda direcional: três cunhas (esquerda, cima, direita); acesa a minha, vermelha a do golpe que vem */
+#hud .stance { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#hud .stance i { position: absolute; width: 0; height: 0; border: 11px solid transparent; opacity: 0.32; transition: opacity 0.08s; }
+#hud .stance .s-top { left: -11px; top: -62px; border-bottom: 16px solid #e8dcc4; border-top-width: 0; }
+#hud .stance .s-left { left: -62px; top: -11px; border-right: 16px solid #e8dcc4; border-left-width: 0; }
+#hud .stance .s-right { left: 46px; top: -11px; border-left: 16px solid #e8dcc4; border-right-width: 0; }
+#hud .stance i.on { opacity: 0.95; }
+#hud .stance .s-top.foe { border-bottom-color: #e0503c; opacity: 0.95; }
+#hud .stance .s-left.foe { border-right-color: #e0503c; opacity: 0.95; }
+#hud .stance .s-right.foe { border-left-color: #e0503c; opacity: 0.95; }

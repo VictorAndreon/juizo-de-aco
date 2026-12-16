@@ -29,6 +29,7 @@ import { StatsOverlay } from './ui/stats.ts';
 import { PlayerInput, lockPointer } from './ui/input.ts';
 import { Menu, type Settings } from './ui/menu.ts';
 import { Hud } from './ui/hud.ts';
+import { KeyHints } from './ui/keyhints.ts';
 import { FixedLoop } from './core/loop.ts';
 import { BTN, neutralInput, type InputFrame } from './sim/input.ts';
 import { B, BONE_COUNT } from './sim/skeleton.ts';
@@ -189,6 +190,7 @@ async function boot() {
   const input = new PlayerInput(canvas);
   const menu = new Menu(gfx.preset.name);
   const hud = new Hud();
+  const keyhints = new KeyHints();
   const brhud = new BrHud();
   const lessonHud = new LessonHud();
   const banner = new TourneyBanner();
@@ -248,6 +250,8 @@ async function boot() {
   const applySettings = (s: Settings) => {
     input.sensitivity = 0.0022 * s.sensitivity;
     input.invertY = s.invertY;
+    input.guardDir = s.guardMode === 'dir';
+    keyhints.enabled = s.keys !== 'off';
     audio?.setVolume(s.volume);
   };
 
@@ -358,7 +362,7 @@ async function boot() {
     netEl.classList.add('hidden');
     inTourney = false; banner.hide(); teamHud.show(false);
     brhud.show(false);
-    paused = false; loop.paused = false; hud.setPaused(false); hud.show(false);
+    paused = false; loop.paused = false; hud.setPaused(false); hud.show(false); keyhints.hide();
     input.enabled = false; input.clear();
     if (document.pointerLockElement) document.exitPointerLock();
     seed++;
@@ -603,6 +607,7 @@ async function boot() {
         }
       }
       if (m.lockTarget >= 0 && m.sim.knights[m.lockTarget].dead) m.lockTarget = -1;
+      input.targetLocked = m.lockTarget >= 0;
       frame = input.sample(m.lockTarget);
       if (demo) demoInput(demo, m.simT, p, frame);
     }
@@ -759,6 +764,14 @@ async function boot() {
     }
     return { x, y, eta, grab, ...attackLine(a.combat) };
   };
+  /** Inimigo para o painel de teclas: o travado, senão o mais perto (até 25 m). */
+  const hintFoe = (p: Knight, lock: number): Knight | null => {
+    if (lock >= 0 && !match.sim.knights[lock].dead) return match.sim.knights[lock];
+    let best: Knight | null = null, bd = 25;
+    for (const o of match.sim.knights) if (o !== p && !o.dead && !p.isAlly(o)) { const d = o.distanceTo(p); if (d < bd) { bd = d; best = o; } }
+    return best;
+  };
+  let tv: ReturnType<typeof threatView> = null;
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
@@ -875,27 +888,34 @@ async function boot() {
     if (wasCine && !cine.active) cineEndT = t;
 
     // HUD
+    tv = null;
     if (hud.visible) {
       const ch = m.cfg.champion ? championById(m.cfg.champion) : undefined;
       const diff = m.cfg.mode !== 'duel' ? null : ch ? (ch.boss ? null : championDiff(ch).name) : DIFFICULTIES[m.cfg.difficulty].name;
       hud.update(dt, camK, scene === 'br' || scene === 'team' ? brFoe(camK) : m.foe, diff);
-      let shown = false;
+      let shown = false, lx = 0, ly = 0;
       if (m.lockTarget >= 0 && !cine.active) {
         const c = views.kv.bonePos(m.lockTarget, B.Chest);
         if (c) {
           proj.copy(c).project(gfx.camera);
-          if (proj.z < 1) { hud.lockAt((proj.x * 0.5 + 0.5) * window.innerWidth, (-proj.y * 0.5 + 0.5) * window.innerHeight); shown = true; }
+          if (proj.z < 1) { lx = (proj.x * 0.5 + 0.5) * window.innerWidth; ly = (-proj.y * 0.5 + 0.5) * window.innerHeight; hud.lockAt(lx, ly); shown = true; }
         }
       }
       if (!shown) hud.lockAt(null);
       hud.aim(p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible ? m.inputs[p.id].pitch : null);
-      hud.threat(threatView(p), menu.settings.warn);
+      tv = threatView(p);
+      hud.threat(tv, menu.settings.warn);
+      const dirOn = input.picking() && !!p && !p.dead && p.state === 'stand' && !cine.active && !hud.endVisible && !brhud.resultVisible;
+      hud.stance(dirOn ? input.stance : null, tv, shown ? lx : undefined, shown ? ly : undefined);
     }
     if (brhud.visible && sim.br) {
       brHintT -= dt;
       if (brHintT <= 0) { brHintT = 0.1; brHint = p && !p.dead ? sim.br.hint(p) : null; }
       brhud.update(dt, sim, p, camK, tp.yaw, brHint);
     }
+    // painel de teclas: o que o jogador pode fazer agora
+    const khOn = hud.visible && !!p && !cine.active && !hud.endVisible && !brhud.resultVisible && !paused && !replay && input.enabled;
+    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0 } : null);
 
     // fim da partida
     if (m.result && endAt < 0) {

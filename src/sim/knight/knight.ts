@@ -12,7 +12,7 @@ import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type 
 import { Ragdoll } from './ragdoll.ts';
 import { Equipment, type WeaponItem } from './equipment.ts';
 import { WEAPONS } from '../data.ts';
-import { Combat } from '../combat/combat.ts';
+import { Combat, DASH } from '../combat/combat.ts';
 import { GRAP } from '../combat/grapple.ts';
 import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
@@ -293,7 +293,7 @@ export class Knight {
     // combate limita giro e passo
     const c = this.combat;
     this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : c.act === 'grab' || c.act === 'hold' ? 0.5 : 1;
-    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6
+    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? (c.dash ? DASH.speed : 0.5) : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6
       : c.act === 'grab' ? 0.6 : c.act === 'hold' ? 0.3 : c.guard ? 0.7 : 1;
     this.moveCapsule(input);
     this.buildGhost();

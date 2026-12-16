@@ -14,6 +14,12 @@ export const BTN = {
   GRAB: 1 << 11, // C: agarrar (luta de armadura: derrubar, desarmar, pomo no rosto, empurrar)
 } as const;
 
+/** Guarda direcional (opção do jogador): a postura vai em 2 bits dos botões. 0 = guarda automática. */
+export const STANCE_SHIFT = 12;
+export const STANCE = { auto: 0, left: 1, top: 2, right: 3 } as const;
+export function stanceOf(buttons: number): number { return (buttons >> STANCE_SHIFT) & 3; }
+export function withStance(buttons: number, stance: number): number { return (buttons & ~(3 << STANCE_SHIFT)) | ((stance & 3) << STANCE_SHIFT); }
+
 export interface InputFrame {
   /** Movimento no referencial da câmera: x = direita(+)/esquerda(-), z = frente(+)/trás(-). */
   moveX: number;

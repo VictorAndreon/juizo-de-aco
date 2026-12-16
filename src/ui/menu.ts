@@ -10,9 +10,10 @@ import { ladderHtml } from './tourneyui.ts';
 import type { LobbyState } from '../net/client.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string;
+  /** guarda: 'auto' segue o golpe sozinha; 'dir' o jogador escolhe o lado com o mouse. keys: painel de teclas à direita ('on'/'off') */ guardMode: string; keys: string;
   /** online: nome, servidor (vazio = o desta página) e modo da sala */ netName: string; server: string; netMode: string }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -21,7 +22,10 @@ function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.string
 
 const CONTROLS: [string, string][] = [
   ['W A S D', 'andar'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
-  ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar)'],
+  ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar). Apertado durante um golpe fica guardado e sai no encaixe do combo'],
+  ['Shift + esquerdo / R', 'investida: correndo, o golpe sai com passo longo e mais força (gasta mais fôlego)'],
+  ['Espaço e logo esquerdo / R', 'golpe saindo do rolamento: mais rápido que o normal'],
+  ['Guarda direcional (opção)', 'com o alvo travado, puxe o mouse para cima, esquerda ou direita: a guarda fica desse lado e o corte sai de lá (sem alvo, a guarda volta a ser automática)'],
   ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda (vai sozinha para a linha do golpe que vem); apertar logo antes do golpe chegar apara — em cima da hora é perfeito'],
   ['Botão esquerdo / R depois do aparo', 'contra-golpe: sai rápido e mais forte enquanto o outro está aberto'],
   ['Q', 'chute (quebra a guarda)'],
@@ -158,6 +162,10 @@ export class Menu {
           <label class="row"><input type="checkbox" data-s="invertY"> Inverter o eixo vertical</label>
           <h3>Aviso de golpe</h3>
           <div class="cards">${card('warn', 'full', 'Completo', 'de onde vem e o anel do tempo do aparo')}${card('warn', 'dir', 'Só a direção', 'a seta, sem o anel')}${card('warn', 'off', 'Desligado', 'só os olhos')}</div>
+          <h3>Guarda</h3>
+          <div class="cards">${card('guardMode', 'auto', 'Automática', 'vai sozinha para a linha do golpe que vem')}${card('guardMode', 'dir', 'Direcional', 'travado no alvo, o mouse escolhe cima, esquerda ou direita')}</div>
+          <h3>Painel de teclas</h3>
+          <div class="cards">${card('keys', 'on', 'Ligado', 'à direita, o que dá para fazer agora')}${card('keys', 'off', 'Desligado', 'tela limpa')}</div>
         </section>
         <section class="panel" data-panel="controls">
           <h3>Controles</h3>
@@ -188,7 +196,7 @@ export class Menu {
     if (b.dataset.p) { this.open(b.dataset.p); return; }
     const g = b.dataset.g;
     if (g === 'preset') { this.presetName = b.dataset.v as PresetName; this.onPreset(this.presetName); this.refresh(); return; }
-    if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); return; }
+    if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); this.onSettings(this.settings); return; }
     if (b.dataset.a === 'fight') this.onDuel(this.settings);
     if (b.dataset.a === 'train') this.onTraining(this.settings);
     if (b.dataset.a === 'lesson') this.onLesson(b.dataset.l!);

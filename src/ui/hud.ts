@@ -118,6 +118,7 @@ export class Hud {
         <div class="foe-sil"></div>
       </div>
       <div class="lock hidden"></div>
+      <div class="stance hidden"><i class="s-left"></i><i class="s-top"></i><i class="s-right"></i></div>
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
       <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
       <div class="parry-flash"></div>
@@ -135,7 +136,7 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
     this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
@@ -189,6 +190,26 @@ export class Hud {
     if (x === null) { l.classList.add('hidden'); return; }
     l.classList.remove('hidden');
     l.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+  }
+
+  private lastStance = '';
+  /** Guarda direcional: cunha acesa no lado escolhido (1 esquerda, 2 cima, 3 direita) e vermelha no lado do golpe que vem.
+   * mine null esconde; x/y põem as cunhas em volta do alvo travado (senão no centro). */
+  stance(mine: number | null, t: ThreatView | null, x?: number, y?: number) {
+    const el = this.els.stance;
+    if (mine === null) { if (this.lastStance) { el.classList.add('hidden'); this.lastStance = ''; } return; }
+    // lado do golpe na tela: alto = cima; senão o lado +1 do defensor (esquerda dele) é a esquerda da tela
+    const foe = !t || t.grab ? 0 : t.h === 'high' && t.side === 0 ? 2 : t.side > 0 ? 1 : t.side < 0 ? 3 : 2;
+    const px = x ?? window.innerWidth / 2, py = y ?? window.innerHeight / 2;
+    const key = `${mine},${foe},${px.toFixed(0)},${py.toFixed(0)}`;
+    if (key === this.lastStance) return;
+    this.lastStance = key;
+    el.classList.remove('hidden');
+    el.style.left = `${px.toFixed(0)}px`; el.style.top = `${py.toFixed(0)}px`;
+    for (const [n, c] of [[1, 's-left'], [2, 's-top'], [3, 's-right']] as const) {
+      this.els[c].classList.toggle('on', mine === n);
+      this.els[c].classList.toggle('foe', foe === n);
+    }
   }
 
   private lastAim = '';

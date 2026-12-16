@@ -363,3 +363,19 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   caminho) e não anda pela entrada; chute ou golpe ainda cancelam. Fica mais exposto, de propósito.
 - **Margem do rio:** a margem desce suave até o chão em volta. Mudou o relevo perto do rio, e com ele árvores e saque
   que dependem da inclinação.
+
+## Painel de teclas e comandos simples
+- **Painel de teclas (à direita):** lista curta (até 6 linhas) do que dá para fazer agora, por prioridade: agarrado,
+  segurando, saque/bandagem (Q cancela), contra-golpe, executar, golpe vindo (aparar ou golpear o agarrão), rolamento,
+  encaixe do combo, luta perto (cortar, investida, estocada, guarda, chute se o outro guarda, agarrar a menos de
+  1,8 m, travar), fora de luta (saquear, enfaixar, travar, correr, rolar, empunhadura). As urgentes acendem em dourado.
+  Só lê o estado da sim; muda o DOM no máximo 10 vezes por segundo. Desliga nas Opções.
+- **Comandos simples (sem sequência longa para decorar):** cada um é uma tecla só no momento certo.
+  - Fila de golpes: esquerdo, R ou Q apertados durante um golpe ficam guardados 0,35 s e saem no encaixe do combo.
+  - Investida: golpe correndo (Shift) sai com 25% mais força, passo longo e o cavaleiro não freia; +6 de fôlego.
+  - Golpe do rolamento: até 0,4 s depois da cambalhota o golpe arma mais rápido (0,22 s no corte, 0,2 s na estocada).
+- **Guarda direcional (opção, desligada por padrão):** com o alvo travado o mouse escolhe a postura (puxão de ~28 px:
+  cima, esquerda ou direita; começa em cima). A guarda fica nela e não segue mais o golpe sozinha; o corte sai do lado
+  da postura (cima = vertical). Três cunhas em volta do alvo: a minha acesa, a do golpe que vem em vermelho. Sem alvo
+  travado volta à guarda automática. A postura vai em 2 bits livres de `buttons` (`STANCE_SHIFT = 12`), então passa
+  pela rede e pelo replay sem mudar o formato. Os bots não usam (postura 0 = automática).

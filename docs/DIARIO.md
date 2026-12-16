@@ -298,3 +298,7 @@
 - Depois: painel com símbolos maiores (17 px, teclas 15 px) e ícone de mouse no lugar de "Esq"/"Dir" (botão aceso),
   também nas opções do agarrão. Branch `main` criado igual à versão atual. O Pages passa a publicar a versão clássica
   na raiz e a de câmera livre (branch `claude/versao-livre`) em `/livre/`; o menu no Pages tem o link entre as duas.
+
+## Trava pelo centro da tela
+- Tab trava no alvo do centro da tela e recentra a câmera sem inimigo; puxão do mouse troca de alvo travado; pausa de
+  impacto pelo dano. Trazido da versão de câmera livre. `tests/alvo.test.ts`. 82 testes. Não vi no browser.

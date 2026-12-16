@@ -32,6 +32,8 @@ import { Hud } from './ui/hud.ts';
 import { KeyHints } from './ui/keyhints.ts';
 import { FixedLoop } from './core/loop.ts';
 import { BTN, neutralInput, type InputFrame } from './sim/input.ts';
+import { lockPick, lockSwitch } from './ui/target.ts';
+import { wrapAngle } from './sim/math.ts';
 import { B, BONE_COUNT } from './sim/skeleton.ts';
 import { ReplayBuffer, BONE_F } from './render/replay.ts';
 import type { Knight } from './sim/knight/knight.ts';
@@ -601,10 +603,21 @@ async function boot() {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
         else {
-          let best = -1, bd = 14;
-          for (const k of m.sim.knights) if (k !== p && !k.dead && !p.isAlly(k)) { const d = k.distanceTo(p); if (d < bd) { bd = d; best = k.id; } }
-          m.lockTarget = best;
+          // quem está no centro da tela primeiro; sem ninguém, a câmera volta para as costas do cavaleiro
+          const foes = lockCands(m.sim, p);
+          const i = lockPick(p.pos.x, p.pos.z, input.yaw, foes);
+          m.lockTarget = i >= 0 ? foes[i].id : -1;
+          if (i < 0) recenterT = 0.3;
         }
+      }
+      if (input.lockSwitch) {
+        if (m.lockTarget >= 0) {
+          const foes = lockCands(m.sim, p);
+          const cur = foes.findIndex((k) => k.id === m.lockTarget);
+          const i = lockSwitch(p.pos.x, p.pos.z, input.yaw, foes, cur, input.lockSwitch);
+          if (i >= 0) m.lockTarget = foes[i].id;
+        }
+        input.lockSwitch = 0;
       }
       if (m.lockTarget >= 0 && m.sim.knights[m.lockTarget].dead) m.lockTarget = -1;
       input.targetLocked = m.lockTarget >= 0;
@@ -628,6 +641,13 @@ async function boot() {
     });
   };
 
+  /** Inimigos vivos a até 14 m (candidatos a trava), com x/z para a escolha pelo centro da tela. */
+  const lockCands = (sim: { knights: Knight[] }, p: Knight) => {
+    const out: { id: number; x: number; z: number }[] = [];
+    for (const k of sim.knights) if (k !== p && !k.dead && !p.isAlly(k) && k.distanceTo(p) < 14) out.push({ id: k.id, x: k.pos.x, z: k.pos.z });
+    return out;
+  };
+  let recenterT = 0;
   const slow = (sec: number, scale: number) => { if (online()) return; if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
   const camV = new THREE.Vector3();
   /** Reação aos eventos: tremor, câmera lenta curta, execução em câmera de cinema, raios, sangue, sons. */
@@ -650,9 +670,13 @@ async function boot() {
       }
       if (watch < -1) continue;
       if (e.type === 'hit' && (e.attacker === pid || e.victim === pid)) {
-        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.5) + (e.riposte && !e.deflected ? 0.3 : 0));
+        // tremor e pausa do impacto crescem com o dano (golpe fraco quase não para, o forte "pesa")
+        const dmg = e.deflected ? 0 : Math.max(0, e.damage);
+        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.32 + Math.min(0.45, dmg / 30)) + (e.riposte && !e.deflected ? 0.3 : 0));
         if (e.riposte && !e.deflected && e.damage > 4) { slow(0.2, 0.14); if (e.attacker === pid) punch = Math.max(punch, 0.8); }
-        else if (e.heavy) slow(0.13, 0.12); else slow(0.05, 0.3);
+        else if (e.heavy) slow(0.13, 0.12);
+        else if (e.deflected) slow(0.05, 0.3);
+        else slow(0.045 + Math.min(0.06, dmg * 0.003), Math.max(0.17, 0.3 - dmg * 0.005));
       } else if (e.type === 'parry' && (e.knight === pid || e.victim === pid)) {
         // aparo: câmera lenta, zoom curto e clarão; o perfeito segura mais
         tp.shake = Math.min(1.2, tp.shake + (e.perfect ? 0.55 : 0.35));
@@ -881,6 +905,13 @@ async function boot() {
       if (pel) focus.set(pel.x, downed ? pel.y + 0.5 : camK.pos.y + 1.45, pel.z);
       let lp: THREE.Vector3 | null = null;
       if (m.lockTarget >= 0) { const c = views.kv.bonePos(m.lockTarget, B.Chest); if (c) lp = lockPos.copy(c); }
+      if (recenterT > 0 && !lp) {
+        // Tab sem inimigo: a câmera volta para as costas do cavaleiro
+        recenterT -= dt;
+        const kk = 1 - Math.exp(-dt * 14);
+        input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
+        input.pitch += (0.05 - input.pitch) * kk;
+      }
       if (!lp) { tp.yaw = input.yaw; tp.pitch = input.pitch * 0.8 + 0.1; }
       tp.update(focus, lp, dt, downed);
       if (lp) { input.yaw = tp.yaw; input.pitch = (tp.pitch - 0.1) / 0.8; }

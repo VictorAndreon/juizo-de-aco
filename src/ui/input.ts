@@ -32,6 +32,10 @@ export class PlayerInput {
   /** Lado escolhido (STANCE.*); começa em cima. */
   stance: number = STANCE.top;
   private flickX = 0;
+  /** Travado sem guarda direcional: puxão lateral do mouse pede troca de alvo (-1 esquerda, +1 direita; o main consome). */
+  lockSwitch = 0;
+  private swX = 0;
+  private swT = 0;
   private flickY = 0;
   private readonly el: HTMLElement;
 
@@ -60,6 +64,7 @@ export class PlayerInput {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !this.locked) return;
       if (this.picking()) { this.flick(e.movementX, e.movementY); return; }
+      if (this.targetLocked) { this.switchFlick(e.movementX); return; }
       this.yaw -= e.movementX * this.sensitivity;
       this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch - e.movementY * this.sensitivity * (this.invertY ? -1 : 1)));
     });
@@ -79,6 +84,17 @@ export class PlayerInput {
     if (ay > ax) { if (this.flickY < 0) this.stance = STANCE.top; }
     else this.stance = this.flickX < 0 ? STANCE.left : STANCE.right;
     this.flickX = this.flickY = 0;
+  }
+
+  /** Puxão rápido (≈180 px em pouco tempo) troca de alvo; movimento lento é ignorado. Pausa curta entre trocas. */
+  private switchFlick(dx: number) {
+    const now = performance.now();
+    if (now - this.swT < 280) return;
+    this.swX = this.swX * 0.85 + dx;
+    if (Math.abs(this.swX) < 180) return;
+    this.lockSwitch = this.swX > 0 ? 1 : -1;
+    this.swX = 0;
+    this.swT = now;
   }
 
   /** Monta o InputFrame do passo atual. */
@@ -105,7 +121,7 @@ export class PlayerInput {
   }
 
   /** Solta tudo (ao pausar/voltar: o clique que trava o mouse não vira golpe). */
-  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; }
+  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; this.lockSwitch = 0; this.swX = 0; }
 
   isDown(code: string) { return this.keys.has(code); }
   get element() { return this.el; }

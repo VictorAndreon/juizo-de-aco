@@ -379,3 +379,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   da postura (cima = vertical). Três cunhas em volta do alvo: a minha acesa, a do golpe que vem em vermelho. Sem alvo
   travado volta à guarda automática. A postura vai em 2 bits livres de `buttons` (`STANCE_SHIFT = 12`), então passa
   pela rede e pelo replay sem mudar o formato. Os bots não usam (postura 0 = automática).
+
+## Trava pelo centro da tela e pausa de impacto pelo dano (vindo da pesquisa da câmera livre)
+- Tab trava em quem está no centro da tela (não mais no mais perto), como sugerem os estudos de lock-on (texto sobre o
+  Elden Ring na UX Collective, critpoints). Sem ninguém, Tab põe a câmera atrás do cavaleiro.
+- Travado sem guarda direcional, um puxão lateral do mouse troca para o vizinho daquele lado (`src/ui/target.ts`).
+- Tremor e pausa de impacto crescem com o dano do golpe (Avowed: hitstop por arma; golpe fraco quase não para).

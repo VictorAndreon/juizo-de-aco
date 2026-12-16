@@ -43,7 +43,7 @@ export interface MatchCfg {
   zoneScale?: number;
 }
 
-export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; blocks: number; severs: number; taken: number }
+export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; blocks: number; severs: number; taken: number }
 export interface MatchResult { winner: number; loser: number; cause: string; region: string; at: number }
 
 /** Nome legível de cada conjunto (menu, HUD). */
@@ -165,7 +165,7 @@ export class Match {
     for (const k of sim.knights) {
       this.brBots[k.id] ??= null;
       this.inputs[k.id] = neutralInput(k.yaw);
-      this.stats[k.id] = { hits: 0, damage: 0, gaps: 0, parries: 0, blocks: 0, severs: 0, taken: 0 };
+      this.stats[k.id] = { hits: 0, damage: 0, gaps: 0, parries: 0, perfect: 0, ripostes: 0, blocks: 0, severs: 0, taken: 0 };
       this.bots[k.id] ??= null;
     }
   }
@@ -265,8 +265,12 @@ export class Match {
 
   private tally(e: SimEvent) {
     const s = this.stats;
-    if (e.type === 'hit' && e.damage > 1) { s[e.attacker].hits++; s[e.attacker].damage += e.damage; s[e.victim].taken += e.damage; if (e.gap) s[e.attacker].gaps++; }
-    else if (e.type === 'parry') s[e.knight].parries++;
+    if (e.type === 'hit' && e.damage > 1) {
+      s[e.attacker].hits++; s[e.attacker].damage += e.damage; s[e.victim].taken += e.damage;
+      if (e.gap) s[e.attacker].gaps++;
+      if (e.riposte) s[e.attacker].ripostes++;
+    }
+    else if (e.type === 'parry') { s[e.knight].parries++; if (e.perfect) s[e.knight].perfect++; }
     else if (e.type === 'clash' && !e.parry && e.blocker >= 0) s[e.blocker].blocks++;
     else if (e.type === 'sever' && e.attacker >= 0 && s[e.attacker]) s[e.attacker].severs++;
     else if (e.type === 'death' && !this.deathCause) { this.deathCause = e.cause; this.deathRegion = e.region; }

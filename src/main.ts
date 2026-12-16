@@ -34,6 +34,7 @@ import type { Knight } from './sim/knight/knight.ts';
 import { dummyInput, type DummyMode } from './sim/ai/dummy.ts';
 import { DIFFICULTIES, type Difficulty } from './sim/ai/duelist.ts';
 import { EXEC } from './sim/combat/execution.ts';
+import { attackLine } from './sim/combat/combat.ts';
 import { AudioEngine } from './audio/engine.ts';
 import { Match, LOADOUT_INFO, type MatchCfg } from './game/match.ts';
 
@@ -168,7 +169,7 @@ async function boot() {
   const demo = params.get('demo');
   const auto = params.has('auto');
   let seed = Number(params.get('seed') ?? (shot || demo ? 1 : (Date.now() % 9973)));
-  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' ? 'duel' : 'sandbox');
+  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' ? 'duel' : 'sandbox');
   if (shot === 'castelo') scene = 'menu';
   if (shot === 'br') scene = 'br';
 
@@ -200,6 +201,9 @@ async function boot() {
   let paused = false, pausedAt = 0, everLocked = false;
   let t = 0;
   let slowT = 0, slowScale = 1, climaxSlowDone = false, redFlash = 0;
+  /** aparo/contra-golpe do jogador: zoom curto da câmera e clarão claro na tela (decaem) */
+  let punch = 0, glow = 0;
+  const baseFov = gfx.camera.fov;
   const bolts: { t: number; i: number }[] = [];
   let lastDuel: MatchCfg | null = null;
   let lastBr: MatchCfg | null = null;
@@ -236,7 +240,7 @@ async function boot() {
         if (navigator.webdriver || params.has('audio')) audio.start();
       } else audio.setWorld(w);
       if (match.sim.br) { brhud.setWorld(w); brDeadAt = -1; brOverAt = -1; brWatching = false; brFinal = false; }
-      cine.active = false; slowT = 0; slowScale = 1; redFlash = 0; endAt = -1; cineEndT = -1; restartAt = -1;
+      cine.active = false; slowT = 0; slowScale = 1; redFlash = 0; punch = 0; glow = 0; endAt = -1; cineEndT = -1; restartAt = -1;
       fxFrozen = false; bolts.length = 0;
       window.__juizo.sim = match.sim;
       window.__juizo.match = match;
@@ -430,11 +434,18 @@ async function boot() {
       }
       if (watch < -1) continue;
       if (e.type === 'hit' && (e.attacker === pid || e.victim === pid)) {
-        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.5));
-        if (e.heavy) slow(0.13, 0.12); else slow(0.05, 0.3);
-      } else if ((e.type === 'clash' && (e.a === pid || e.b === pid)) || (e.type === 'parry' && (e.knight === pid || e.victim === pid))) {
+        tp.shake = Math.min(1.2, tp.shake + (e.heavy ? 0.9 : e.deflected ? 0.35 : 0.5) + (e.riposte && !e.deflected ? 0.3 : 0));
+        if (e.riposte && !e.deflected && e.damage > 4) { slow(0.2, 0.14); if (e.attacker === pid) punch = Math.max(punch, 0.8); }
+        else if (e.heavy) slow(0.13, 0.12); else slow(0.05, 0.3);
+      } else if (e.type === 'parry' && (e.knight === pid || e.victim === pid)) {
+        // aparo: câmera lenta, zoom curto e clarão; o perfeito segura mais
+        tp.shake = Math.min(1.2, tp.shake + (e.perfect ? 0.55 : 0.35));
+        slow(e.perfect ? 0.3 : 0.16, e.perfect ? 0.1 : 0.2);
+        if (e.knight === pid) { punch = Math.max(punch, e.perfect ? 1 : 0.55); glow = Math.max(glow, e.perfect ? 1 : 0.5); }
+        else redFlash = Math.min(1, redFlash + 0.15);
+      } else if (e.type === 'clash' && (e.a === pid || e.b === pid) && !e.parry) {
         tp.shake = Math.min(1.2, tp.shake + 0.3);
-        slow(e.type === 'parry' ? 0.12 : 0.05, e.type === 'parry' ? 0.18 : 0.35);
+        slow(0.05, 0.35);
       } else if (e.type === 'kick' && (e.knight === pid || e.victim === pid)) tp.shake = Math.min(1.2, tp.shake + 0.5);
       if (e.type === 'hit' && e.victim === pid && !e.deflected && e.damage > 3) redFlash = Math.min(1, redFlash + e.damage / 40);
     }
@@ -457,6 +468,10 @@ async function boot() {
     gfx.fx.vignette = Math.min(1, ring * 0.6 + low * 0.7);
     gfx.fx.desat = Math.min(0.8, low * 0.55 + ring * 0.3);
     gfx.fx.redFlash = Math.min(1, redFlash + low * 0.25);
+    punch = Math.max(0, punch - dt * 3.2);
+    glow = Math.max(0, glow - dt * 2.6);
+    const fov = baseFov * (1 - 0.075 * Math.sin(Math.min(1, punch) * Math.PI * 0.5));
+    if (Math.abs(gfx.camera.fov - fov) > 1e-3) { gfx.camera.fov = fov; gfx.camera.updateProjectionMatrix(); }
     gfx.fx.dofFocus = cine.active ? cine.focus : 0;
     const b = ring > 0.02 ? `blur(${(ring * 3.2).toFixed(1)}px)` : '';
     if (b !== lastBlur) { canvas.style.filter = b; lastBlur = b; }
@@ -501,6 +516,23 @@ async function boot() {
     gfx.camera.lookAt(i === 0 && k < 0.5 ? 200 : x2 + (x2 - x) * 3, views.ground(x, z) + 2, i === 0 && k < 0.5 ? -40 : z2 + (z2 - z) * 3);
   };
   const camFwd = new THREE.Vector3(), camUp = new THREE.Vector3(), proj = new THREE.Vector3();
+  const thProj = new THREE.Vector3();
+  /** Golpe vindo no jogador para o aviso do HUD: linha, tempo até chegar e onde está o atacante na tela. */
+  const threatView = (p: Knight | null) => {
+    if (!p || p.dead || p.state !== 'stand' || cine.active || hud.endVisible || brhud.resultVisible || paused) return null;
+    const id = p.combat.threatId;
+    if (id < 0) return null;
+    const a = match.sim.knights[id];
+    const eta = a.combat.impactEta();
+    if (eta < 0 || eta > 1.2) return null;
+    let x = window.innerWidth / 2, y = window.innerHeight / 2;
+    const c = views.kv.bonePos(id, B.Chest);
+    if (c) {
+      thProj.copy(c).project(gfx.camera);
+      if (thProj.z < 1 && Math.abs(thProj.x) < 0.95 && Math.abs(thProj.y) < 0.95) { x = (thProj.x * 0.5 + 0.5) * window.innerWidth; y = (-thProj.y * 0.5 + 0.5) * window.innerHeight; }
+    }
+    return { x, y, eta, ...attackLine(a.combat) };
+  };
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
@@ -523,7 +555,7 @@ async function boot() {
     applyWeather();
     const L = lightning();
     env.weather.lightning = L * 0.85;
-    gfx.fx.flash = L * 0.22;
+    gfx.fx.flash = L * 0.22 + glow * glow * 0.1;
     wetness.value = sw.rain * 0.9;
     views.gore.rain = sw.rain;
     if (audio) audio.rain = sw.rain;
@@ -597,6 +629,7 @@ async function boot() {
       }
       if (!shown) hud.lockAt(null);
       hud.aim(p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible ? m.inputs[p.id].pitch : null);
+      hud.threat(threatView(p), menu.settings.warn);
     }
     if (brhud.visible && sim.br) {
       brHintT -= dt;
@@ -767,6 +800,26 @@ async function boot() {
     }
     fxFrozen = true;
   }
+  if ((shot === 'aviso' || shot === 'aparo') && player) {
+    // aviso do golpe (o anel fechando no meio da janela do parry) ou o instante de um aparo perfeito do "jogador"
+    match.autopilot('carrasco');
+    const maxT = Number(params.get('at') ?? 60);
+    for (let i = 0; i < maxT * 60; i++) {
+      match.step(null);
+      const ev = match.pending;
+      gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
+      fx.onEvents(ev);
+      gore.update(1 / 60, sim, camQ); fx.update(1 / 60);
+      const foe = match.foe!;
+      const eta = foe.combat.impactEta();
+      const done = shot === 'aviso'
+        ? match.simT > 3 && player.combat.threatId === foe.id && eta > 0.05 && eta < 0.2
+        : ev.some((e) => e.type === 'parry' && e.knight === player.id && e.perfect);
+      ev.length = 0;
+      if (done) { if (shot === 'aparo') for (let j = 0; j < 2; j++) { match.step(null); fx.onEvents(match.pending); fx.update(1 / 60); match.pending.length = 0; } break; }
+    }
+    fxFrozen = true;
+  }
   if (shot === 'br') {
     // BR com você no piloto automático até `at` s; print do ombro (HUD) ou da muralha de fogo (view=wall)
     match.autopilot('campeao');
@@ -791,7 +844,7 @@ async function boot() {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo';
   loop.start();
 }
 

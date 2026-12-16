@@ -89,6 +89,58 @@ describe('combate', () => {
     expect(parries).toBeGreaterThanOrEqual(3);
   });
 
+  it('estocada também é bloqueada pela guarda que leu o golpe (todas as alturas)', async () => {
+    let blocked = 0;
+    for (const pitch of [0, 0.3, 0.7, -0.4]) {
+      const d = await duel('duelist', 1.6);
+      const ev = run(d, 50, BTN.THRUST, { pitch, guardFrom: 0 });
+      if (ev.some((e) => e.type === 'clash' && e.blocker === d.v.id)) blocked++;
+      expect(hits(ev).filter((h) => h.victim === d.v.id && h.damage > 3).length).toBe(0);
+      d.sim.dispose();
+    }
+    expect(blocked).toBe(4);
+  });
+
+  it('parry: janela de 0,3 s antes do contato; em cima da hora é perfeito', async () => {
+    const kinds: string[] = [];
+    for (const [btn, early, late] of [[BTN.ATTACK, 22, 33], [BTN.THRUST, 16, 23]] as const) {
+      for (const gf of [early, late]) {
+        const d = await duel('duelist', 1.6);
+        const ev = run(d, 60, btn, { guardFrom: gf });
+        const p = ev.find((e): e is Extract<SimEvent, { type: 'parry' }> => e.type === 'parry');
+        kinds.push(!p ? 'nada' : p.perfect ? 'perfeito' : 'parry');
+        if (p) expect(d.a.combat.act).toBe('parried');
+        d.sim.dispose();
+      }
+    }
+    expect(kinds).toEqual(['parry', 'perfeito', 'parry', 'perfeito']);
+  });
+
+  it('contra-golpe: depois do parry sai rápido, entra com o atacante ainda aberto e conta como resposta', async () => {
+    for (const [btn, pitch] of [[BTN.THRUST, 0.3], [BTN.ATTACK, 0]] as const) {
+      const d = await duel('duelist', 1.6, 'mail');
+      let parryAt = -1, ripAt = -1, hitAt = -1;
+      const rip: Extract<SimEvent, { type: 'hit' }>[] = [];
+      for (let i = 0; i < 100; i++) {
+        d.ia.buttons = i < 3 ? BTN.ATTACK : 0;
+        d.iv.buttons = i >= 22 && parryAt < 0 ? BTN.GUARD : parryAt >= 0 && i >= parryAt + 10 && i < parryAt + 13 ? btn : 0;
+        d.iv.pitch = parryAt >= 0 ? pitch : 0;
+        d.sim.step([d.ia, d.iv]);
+        for (const e of d.sim.events) {
+          if (e.type === 'parry') parryAt = i;
+          if (e.type === 'riposte' && e.knight === d.v.id) ripAt = i;
+          if (e.type === 'hit' && e.attacker === d.v.id && e.riposte && e.damage > 4) { rip.push(e); if (hitAt < 0) hitAt = i; expect(d.a.combat.act).toBe('parried'); }
+        }
+      }
+      expect(parryAt).toBeGreaterThan(0);
+      expect(ripAt).toBe(parryAt + 10);
+      expect(rip.length).toBeGreaterThan(0);
+      // um golpe normal leva ~0,45 s do botão ao corpo; a resposta, menos de 0,35 s
+      expect(hitAt - ripAt).toBeLessThan(21);
+      d.sim.dispose();
+    }
+  });
+
   it('decepa e derruba: corte forte na perna sem armadura', async () => {
     // montante contra perna de gibão: deve decepar ou ao menos ferir muito
     const d = await duel('gambeson', 1.7, 'brute');

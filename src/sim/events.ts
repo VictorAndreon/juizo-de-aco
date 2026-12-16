@@ -9,7 +9,9 @@ export type SimEvent =
   | { type: 'footstep'; knight: number; pos: V3; surface: string; heavy: number }
   | { type: 'swing'; knight: number; pos: V3; speed: number; weapon: string; charged: boolean }
   | { type: 'hit'; attacker: number; victim: number; pos: V3; dir: V3; region: Region; kind: StrikeKind; speed: number;
-      damage: number; deflected: boolean; gap: boolean; spark: boolean; dent: number; armorLayer: string; bleed: number; heavy: boolean; pieceBroken: boolean }
+      damage: number; deflected: boolean; gap: boolean; spark: boolean; dent: number; armorLayer: string; bleed: number; heavy: boolean; pieceBroken: boolean;
+      /** golpe de contra-ataque logo depois de um parry */
+      riposte?: boolean }
   | { type: 'clash'; a: number; b: number; pos: V3; speed: number; parry: boolean; blocker: number }
   | { type: 'sever'; knight: number; bone: number; region: Region; pos: V3; dir: V3; attacker: number; debris: number }
   | { type: 'stagger'; knight: number; strength: number }
@@ -17,7 +19,8 @@ export type SimEvent =
   | { type: 'getup'; knight: number }
   | { type: 'roll'; knight: number; pos: V3 }
   | { type: 'kick'; knight: number; victim: number; pos: V3 }
-  | { type: 'parry'; knight: number; victim: number; pos: V3 }
+  | { type: 'parry'; knight: number; victim: number; pos: V3; perfect: boolean }
+  | { type: 'riposte'; knight: number; power: number }
   | { type: 'stun'; knight: number; seconds: number }
   | { type: 'disarm'; knight: number; debris: number }
   | { type: 'death'; knight: number; killer: number; cause: string; region: Region | 'bleed' | 'fire' | 'none'; pos: V3 }

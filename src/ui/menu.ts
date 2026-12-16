@@ -3,10 +3,11 @@ import { LOADOUTS } from '../sim/data.ts';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import { DIFFICULTY_ORDER, LOADOUT_INFO } from '../game/match.ts';
 import { PRESETS, type PresetName } from '../render/presets.ts';
+import type { WarnMode } from './hud.ts';
 
-export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty }
+export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -16,7 +17,8 @@ function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.string
 const CONTROLS: [string, string][] = [
   ['W A S D', 'andar'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar)'],
-  ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda; apertar na hora certa apara (parry)'],
+  ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda (vai sozinha para a linha do golpe que vem); apertar logo antes do golpe chegar apara — em cima da hora é perfeito'],
+  ['Botão esquerdo / R depois do aparo', 'contra-golpe: sai rápido e mais forte enquanto o outro está aberto'],
   ['Q', 'chute (quebra a guarda)'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
   ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
@@ -83,6 +85,8 @@ export class Menu {
           <label class="row">Volume <input type="range" min="0" max="1" step="0.05" data-s="volume"></label>
           <label class="row">Sensibilidade <input type="range" min="0.3" max="2.5" step="0.05" data-s="sensitivity"></label>
           <label class="row"><input type="checkbox" data-s="invertY"> Inverter o eixo vertical</label>
+          <h3>Aviso de golpe</h3>
+          <div class="cards">${card('warn', 'full', 'Completo', 'de onde vem e o anel do tempo do aparo')}${card('warn', 'dir', 'Só a direção', 'a seta, sem o anel')}${card('warn', 'off', 'Desligado', 'só os olhos')}</div>
         </section>
         <section class="panel" data-panel="controls">
           <h3>Controles</h3>

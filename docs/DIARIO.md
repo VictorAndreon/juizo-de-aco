@@ -154,3 +154,19 @@
   menu → BR → andar, E, 3 → morrer no fogo (zona rápida) → resultado, sem erros no console.
 - Para depois: a base da muralha ainda clareia demais de perto; mapa do canto sem estradas; o bot às vezes empaca
   em cerca baixa; não há animação de abrir o baú (só agachar).
+
+## Defesa: parry que se sente
+- `src/sim/combat/combat.ts`: leitura do golpe vindo (`trackThreat`, `threatId/threatT`) sempre ativa; `covers(att)`;
+  `impactEta()` (tempo até a lâmina chegar); `attackLine()` (altura/lado/estocada); `parried(perfect)`; contra-golpe
+  (`riposte`, `ripPower`, `rip`: armado curto, sem carga, força maior; evento `riposte`).
+- `src/sim/combat/hits.ts`: `defend()` (parry/perfeito/bloqueio, usado pelo choque físico e pela interceptação) e
+  `intercept()` (a guarda que leu o golpe apanha a lâmina antes do corpo). `hit.riposte`, `parry.perfect`.
+- `data/damage.json` `parry`: janela 0,3 s, perfeito 0,12 s, leitura 0,1 s, frente ±70°, tempos e forças da resposta.
+- HUD: aviso de golpe (seta + anel do tempo) e clarão do aparo; "Aparo perfeito!", "Resposta!"; fim do duelo mostra
+  aparos (perfeitos) e respostas. Opções: aviso completo / só direção / desligado. Controles explicam a resposta.
+- Render/áudio: faíscas e luz maiores no aparo, anel de faíscas no perfeito, zoom curto e câmera lenta; som novo
+  `parryPerfect` (pastas de samples `aparo` e `aparo-perfeito`).
+- IA: aperta a guarda perto do contato estimado; os melhores buscam o perfeito.
+- Testes novos em `tests/combate.test.ts`: estocada bloqueada em todas as alturas; parry normal e perfeito (corte e
+  estocada); resposta sai 10 passos depois do aparo e entra com o atacante ainda aberto. 47 testes verdes.
+- Prints novos: `aviso-*` (anel na janela do parry contra uma estocada alta), `aparo-*` (o instante de um perfeito).

@@ -6,6 +6,11 @@ import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
 import { deathText, type KnightStats, type MatchResult } from '../game/match.ts';
+import { DMG } from '../sim/combat/damage.ts';
+
+/** Golpe vindo na direção do jogador, como o HUD o mostra (posição de tela do atacante, linha e tempo até chegar). */
+export interface ThreatView { x: number; y: number; h: 'high' | 'mid' | 'low'; side: number; thrust: boolean; eta: number }
+export type WarnMode = 'full' | 'dir' | 'off';
 
 /** Formas da silhueta (vista de frente; a direita do cavaleiro fica à esquerda de quem olha). viewBox 0 0 100 212. */
 const SHAPES: Record<Region, string> = {
@@ -101,6 +106,8 @@ export class Hud {
       </div>
       <div class="lock hidden"></div>
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
+      <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
+      <div class="parry-flash"></div>
       <div class="toast"></div>
       <div class="end hidden">
         <h1></h1><h2></h2>
@@ -114,7 +121,7 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
     this.els.foe = r.querySelector('.hud-foe') as HTMLElement;
@@ -185,6 +192,33 @@ export class Hud {
     this.els['aim-label'].style.top = `${y.toFixed(1)}%`;
   }
 
+  private lastThreat = '';
+  /** Aviso do golpe vindo: seta na direção da linha e anel que fecha até o contato (janela do parry acesa). */
+  threat(t: ThreatView | null, mode: WarnMode) {
+    const el = this.els.threat;
+    if (!t || mode === 'off') { if (this.lastThreat) { el.classList.add('hidden'); this.lastThreat = ''; } return; }
+    // ângulo da seta na tela: 0 = direita, -90 = em cima (o lado +1 do cavaleiro é a esquerda dele = esquerda da tela)
+    const ang = t.thrust ? 0 : t.h === 'high' ? (t.side === 0 ? -90 : t.side > 0 ? -140 : -40) : t.h === 'low' ? (t.side > 0 ? 140 : 40) : t.side > 0 ? 180 : 0;
+    const win = t.eta <= DMG.parry.window, perfect = t.eta <= DMG.parry.perfect;
+    const scale = 1 + Math.min(2.4, (t.eta / DMG.parry.window) * 1.15);
+    const state = perfect ? 'perfect' : win ? 'win' : 'wind';
+    const key = `${t.x.toFixed(0)},${t.y.toFixed(0)},${ang},${state},${t.thrust ? 1 : 0},${t.h},${mode},${scale.toFixed(2)}`;
+    if (key === this.lastThreat) return;
+    this.lastThreat = key;
+    el.classList.remove('hidden');
+    el.className = `threat ${state}${t.thrust ? ' thrust' : ''} th-${t.h}${mode === 'dir' ? ' dir' : ''}`;
+    el.style.transform = `translate(${t.x.toFixed(0)}px, ${t.y.toFixed(0)}px)`;
+    this.els['th-arc'].style.transform = `rotate(${ang}deg)`;
+    this.els['th-ring'].style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+  }
+
+  /** Clarão no centro da tela quando o jogador apara (mais forte no perfeito). */
+  parryFlash(perfect: boolean) {
+    const f = this.els['parry-flash'];
+    f.classList.remove('on', 'perfect'); void f.offsetWidth;
+    f.classList.add('on'); if (perfect) f.classList.add('perfect');
+  }
+
   toast(text: string, sec = 1.1) {
     const t = this.els.toast;
     t.textContent = text;
@@ -196,8 +230,10 @@ export class Hud {
   onEvents(events: SimEvent[], player: number) {
     if (!this.visibleState || player < 0) return;
     for (const e of events) {
-      if (e.type === 'parry' && e.knight === player) this.toast('Aparado!');
-      else if (e.type === 'parry' && e.victim === player) this.toast('Aparou o seu golpe');
+      if (e.type === 'parry' && e.knight === player) { this.toast(e.perfect ? 'Aparo perfeito!' : 'Aparado!'); this.parryFlash(e.perfect); }
+      else if (e.type === 'parry' && e.victim === player) this.toast(e.perfect ? 'Aparou em cima da hora: você está aberto' : 'Aparou o seu golpe');
+      else if (e.type === 'hit' && e.attacker === player && e.riposte && e.damage > 4) this.toast(e.gap ? 'Resposta na fresta!' : 'Resposta!');
+      else if (e.type === 'hit' && e.victim === player && e.riposte && e.damage > 4) this.toast('Levou a resposta');
       else if (e.type === 'hit' && e.attacker === player && e.gap && e.damage > 8) this.toast('Na fresta!');
       else if (e.type === 'stagger' && e.knight === player && e.strength > 0.85) this.toast('Guarda quebrada');
       else if (e.type === 'disarm' && e.knight === player) this.toast('Desarmado: adaga');
@@ -219,7 +255,8 @@ export class Hud {
       <div><b>${mm}:${String(ss).padStart(2, '0')}</b><span>duração</span></div>
       <div><b>${s.hits}</b><span>golpes que entraram</span></div>
       <div><b>${s.gaps}</b><span>nas frestas</span></div>
-      <div><b>${s.parries}</b><span>aparos</span></div>
+      <div><b>${s.parries}${s.perfect ? ` <small>(${s.perfect} perf.)</small>` : ''}</b><span>aparos</span></div>
+      <div><b>${s.ripostes}</b><span>respostas que entraram</span></div>
       <div><b>${Math.round(s.damage)}</b><span>dano feito</span></div>
       <div><b>${Math.round(o?.damage ?? 0)}</b><span>dano sofrido</span></div>`;
     e.classList.remove('hidden');

@@ -3,10 +3,10 @@
 import { Biquad, OnePole, addMode, addNoiseBurst, fadeEdges, normalize, rng, softClip, type Rand } from './dsp.ts';
 
 export type SfxKind =
-  | 'clash' | 'parry' | 'scrape' | 'dent' | 'flesh' | 'stab' | 'bone' | 'mail' | 'chop'
+  | 'clash' | 'parry' | 'parryPerfect' | 'scrape' | 'dent' | 'flesh' | 'stab' | 'bone' | 'mail' | 'chop'
   | 'whoosh' | 'whooshHeavy' | 'stepMud' | 'stepStone' | 'stepWood' | 'stepWater' | 'fall' | 'kick' | 'roll' | 'clank' | 'drop'
   | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell' | 'creak';
-export const SFX_KINDS: SfxKind[] = ['clash', 'parry', 'scrape', 'dent', 'flesh', 'stab', 'bone', 'mail', 'chop', 'whoosh', 'whooshHeavy',
+export const SFX_KINDS: SfxKind[] = ['clash', 'parry', 'parryPerfect', 'scrape', 'dent', 'flesh', 'stab', 'bone', 'mail', 'chop', 'whoosh', 'whooshHeavy',
   'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell', 'creak'];
 /** Sons em laço (ambiente). */
 export const LOOPS: SfxKind[] = ['fire', 'rain', 'wind'];
@@ -90,6 +90,26 @@ export function synthSfx(kind: SfxKind, seed: number): Float32Array {
         if (i % 256 === 0) bp.set('bp', 3000 + 3500 * t, 8);
         o[i + Math.floor(0.01 * sr)] += bp.run(R() * 2 - 1) * 0.5 * Math.sin(Math.PI * t);
       }
+      break;
+    }
+    case 'parryPerfect': {
+      // aparo em cima da hora: estalo seco, aço tinindo longo e claro (duas lâminas vibrando), raspão que sobe e um
+      // baque grave do corpo do outro sendo jogado para trás
+      o = buf(2.6);
+      addNoiseBurst(o, sr, 0, 0.008, 7000, 1.4, 1.0, R, 0.0002);
+      bladeModes(o, sr, 0, R, 0.34, 2.6, 1.12);
+      bladeModes(o, sr, Math.floor(0.004 * sr), R, 0.22, 2.1, 0.94);
+      // batimento: dois modos agudos quase iguais (tinido que "canta")
+      addMode(o, sr, 0, 3520, 0.16, 1.9, 0);
+      addMode(o, sr, 0, 3531, 0.16, 1.9, 1.3);
+      const bp = new Biquad(sr).set('bp', 3000, 7);
+      const n = Math.floor(0.3 * sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        if (i % 256 === 0) bp.set('bp', 2600 + 5200 * t * t, 9);
+        o[i + Math.floor(0.006 * sr)] += bp.run(R() * 2 - 1) * 0.55 * Math.sin(Math.PI * t) * (1 - t * 0.4);
+      }
+      thump(o, sr, Math.floor(0.012 * sr), 120, 0.4, 0.09);
       break;
     }
     case 'scrape': {

@@ -10,7 +10,7 @@ git checkout claude/clever-davinci-nlvxls
 npm install
 npm run dev
 ```
-Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?scene=br` (battle royale), `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
+Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem te ataca fecha até o golpe chegar: dourado = hora de aparar, branco = aparo perfeito (Opções → Aviso de golpe). Atalhos por URL: `?scene=duel`, `?scene=br` (battle royale), `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
 
 ## Controles
 | Tecla | Ação |
@@ -19,7 +19,8 @@ Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?sce
 | Espaço | cambalhota na direção |
 | Botão esquerdo | cortar — a altura da câmera escolhe alto/meio/baixo/vertical, A/D o lado; segurar carrega |
 | R | estocada — a altura da câmera mira rosto, garganta, peito ou virilha |
-| Botão direito | guarda; apertar na hora do golpe = aparar |
+| Botão direito | guarda (vai sozinha para a linha do golpe); apertar logo antes do golpe chegar = aparar (em cima da hora = perfeito) |
+| Botão esquerdo / R depois de aparar | resposta: contra-golpe rápido e mais forte enquanto o outro está aberto |
 | Q | chute (quebra a guarda) |
 | F | empunhadura: normal → meia-espada → mordschlag |
 | E | executar quem está no chão ou atordoado |

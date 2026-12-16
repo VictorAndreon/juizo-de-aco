@@ -177,24 +177,37 @@ export class HitSystem {
       return;
     }
     const att = aStrike ? a : b, def = aStrike ? b : a;
-    const sAtt = aStrike ? va : vb;
-    const cd = def.combat;
+    this.defend(att, def, pos, aStrike ? va : vb);
+  }
+
+  /** O golpe de `att` parou na lâmina de `def`: parry (guarda apertada em cima da hora) ou bloqueio. */
+  private defend(att: Knight, def: Knight, pos: V3, sAtt: number) {
+    const emit = (e: SimEvent) => this.host.emit(e);
+    const ca = att.combat, cd = def.combat;
     const src = dirTo(_v, def, att);
     if (cd.guard && cd.guardT < DMG.parry.window) {
-      // parry: o golpe é desviado e quem defendeu ganha a janela de contra-ataque
-      att.combat.parried();
-      cd.riposte = DMG.parry.riposte;
+      // parry: o golpe é desviado e quem defendeu ganha a janela de contra-ataque. Em cima da hora = perfeito:
+      // o atacante fica mais tempo aberto, perde vigor e equilíbrio, e o contra-golpe sai mais forte.
+      const perfect = cd.guardT < DMG.parry.perfect;
+      ca.parried(perfect);
+      cd.riposte = perfect ? DMG.parry.ripostePerfect : DMG.parry.riposte;
+      cd.ripPower = perfect ? DMG.parry.ripostePowerPerfect : DMG.parry.ripostePower;
       def.useStamina(3);
-      att.combat.hitstop = 0.09; cd.hitstop = 0.09;
-      emit({ type: 'parry', knight: def.id, victim: att.id, pos });
-      emit({ type: 'clash', a: a.id, b: b.id, pos, speed: sAtt, parry: true, blocker: def.id });
+      ca.hitstop = cd.hitstop = perfect ? 0.13 : 0.09;
+      if (perfect) {
+        att.useStamina(DMG.parry.perfectStamina);
+        att.balance -= DMG.parry.perfectBalance;
+        att.hitReact(vSet(_vb, -src.x, 0, -src.z), 0.7);
+      }
+      emit({ type: 'parry', knight: def.id, victim: att.id, pos, perfect });
+      emit({ type: 'clash', a: att.id, b: def.id, pos, speed: sAtt, parry: true, blocker: def.id });
       return;
     }
     // bloqueio: custa vigor proporcional à força do golpe; sem vigor a guarda quebra
     const wt = WEAPONS[att.eq.weapon!.type];
-    const cost = DMG.block.base + sAtt * wt.mass * DMG.block.perImpulse * att.combat.power * (cd.guard ? 1 : 1.4);
-    att.combat.recoil(DMG.block.recoil);
-    att.combat.hitstop = 0.06; cd.hitstop = 0.05;
+    const cost = DMG.block.base + sAtt * wt.mass * DMG.block.perImpulse * ca.power * (cd.guard ? 1 : 1.4);
+    ca.recoil(DMG.block.recoil);
+    ca.hitstop = 0.06; cd.hitstop = 0.05;
     def.useStamina(cost);
     def.hitReact(src, 0.35);
     if (def.stamina <= 0.5) {
@@ -202,7 +215,25 @@ export class HitSystem {
       def.balance -= 35;
       cd.guardBreak = 0.8;
     } else if (!cd.guard) def.balance -= 8;
-    emit({ type: 'clash', a: a.id, b: b.id, pos, speed: sAtt, parry: false, blocker: def.id });
+    emit({ type: 'clash', a: att.id, b: def.id, pos, speed: sAtt, parry: false, blocker: def.id });
+  }
+
+  /** A guarda que leu o golpe apanha a lâmina antes do corpo (o fantasma da guarda já está na linha; a física às
+   *  vezes deixa a lâmina passar por centímetros). Devolve true se o golpe parou na guarda. */
+  private intercept(a: Knight, v: Knight): boolean {
+    const ab = this.blades[a.id], vb = this.blades[v.id];
+    if (!vb.ok || !v.combat.covers(a)) return false;
+    // ponto de contato: o mais perto entre as duas lâminas
+    segSegDistSq(ab.cur[IDX_GUARD], ab.cur[N_BLADE - 1], vb.cur[IDX_GUARD], vb.cur[N_BLADE - 1], _ss);
+    lerpP(_pa, ab.cur[IDX_GUARD], ab.cur[N_BLADE - 1], _ss.s);
+    lerpP(_pb, vb.cur[IDX_GUARD], vb.cur[N_BLADE - 1], _ss.t);
+    const pos = v3((_pa.x + _pb.x) / 2, (_pa.y + _pb.y) / 2, (_pa.z + _pb.z) / 2);
+    const c = a.combat;
+    c.hitVictims.add(v.id);
+    c.pairCooldown.set(v.id, 0.35); v.combat.pairCooldown.set(a.id, 0.35);
+    this.clashCd.set(Math.min(a.id, v.id) * 256 + Math.max(a.id, v.id), 0.25);
+    this.defend(a, v, pos, Math.max(bladeSpeedAt(ab, _ss.s), 3));
+    return true;
   }
 
   // ---------------------------------------------------------------- lâmina contra corpo
@@ -234,6 +265,7 @@ export class HitSystem {
       }
     }
     if (best < 0) return;
+    if (striking && this.intercept(a, v)) return;
     const b = bestBone, bd = BONES[b];
     // geometria do contato
     const bp = v.body.pos[b], br = v.body.rot[b];
@@ -411,7 +443,7 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   emit({
     type: 'hit', attacker: a.id, victim: v.id, pos: vCopy(v3(), pos), dir: vCopy(v3(), dir), region, kind, speed,
     damage: res.damage, deflected: res.deflected, gap: !!res.gap, spark: res.spark, dent: res.dent, armorLayer: res.layer,
-    bleed: res.bleed, heavy, pieceBroken: broken,
+    bleed: res.bleed, heavy, pieceBroken: broken, riposte: a.combat.rip && (a.combat.striking || (a.combat.phase === 'recover' && a.combat.t < 0.06)),
   });
   // atacante: resvalo e pausa de impacto
   const ac = a.combat;

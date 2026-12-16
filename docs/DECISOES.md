@@ -214,3 +214,30 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Som**: rugido grave vindo do ponto mais perto do anel (mais alto dentro do fogo), sino três vezes a cada aviso,
   tampa de baú rangendo, malha remexida no cadáver.
 - **Clima pela zona**: o progresso da muralha dirige o entardecer → noite de chuva; a última etapa é no escuro.
+
+## Defesa: parry que se sente (depois da F6)
+- **Diagnóstico.** Medindo em Node, o parry contra corte só acontecia numa janela de ~50 ms (guarda apertada entre
+  0,25 e ~0,2 s antes do contato: mais tarde a lâmina física da guarda não chegava a tempo) e **estocada nunca era
+  bloqueada nem aparada** (a guarda de linha central não alcançava a ponta). Por isso a defesa parecia não existir.
+- **A guarda que leu o golpe apanha a lâmina.** Cada cavaleiro acompanha o golpe mais perto vindo na direção dele
+  (`threatId`, `threatT`), esteja guardando ou não. Depois de 0,1 s de leitura, se ele segura a guarda e está de
+  frente (±70°) para quem golpeia, a lâmina que chegaria ao corpo para na guarda (`HitSystem.intercept`): bloqueio
+  ou parry, com faíscas no ponto entre as duas lâminas. O choque físico de lâminas continua valendo por fora disso.
+  Golpe de quem você não leu (segundo atacante, pelas costas, finta que trocou a linha em cima da hora) passa.
+- **Parry = guarda apertada até 0,3 s antes do contato** (era 0,25 s e na prática 0,05 s). **Perfeito = até 0,12 s**:
+  o atacante fica aberto 1 s (0,75 no normal), perde 10 de vigor e 22 de equilíbrio e cambaleia. Segurar a guarda
+  continua bloqueando, mas custa vigor por golpe; para aparar é preciso soltar e apertar de novo na hora.
+- **Contra-golpe (resposta).** Atacar na janela depois do parry (0,75 s; 1 s no perfeito) sai com armado de 0,1 s,
+  sem carga, 15% mais rápido e com força ×1,2 (×1,38 no perfeito). Do botão ao corpo leva ~0,2 s, contra ~0,45 s de
+  um golpe normal: entra com o outro ainda aberto (ele só escapa rolando).
+- **Aviso de golpe no HUD** (Opções: completo / só a direção / desligado; padrão completo): seta na borda de um anel
+  em volta do peito do atacante, do lado de onde o golpe chega (estocada = ponto no centro, acima/abaixo pela altura).
+  Um anel externo fecha até o contato; fica dourado dentro da janela do parry e branco na do perfeito. Ensina o tempo
+  do parry sem tirar a leitura do corpo do outro.
+- **Sensação.** Aparo do jogador: câmera lenta 0,16 s a 20% (perfeito 0,3 s a 10%), zoom curto de 7,5% no FOV,
+  clarão claro no centro da tela, chuveiro de faíscas maior (perfeito: anel de faíscas) e luz mais forte. Som próprio
+  do perfeito: estalo seco, aço tinindo longo com batimento e baque grave. Resposta que entra: câmera lenta, tremor,
+  "Resposta!" e som de corte pesado.
+- **Bots.** O bot aperta perto do contato estimado (0,065 + 0,12 × erro s antes): o Carrasco busca o perfeito, o
+  Escudeiro aperta cedo ou tarde. 100 duelos (Cavaleiro): média 37 s (era 34), vitórias 50 × 49; aparos por duelo
+  0,7 no Escudeiro e 3,2 no Carrasco.

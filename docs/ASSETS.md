@@ -42,7 +42,7 @@ texturas procedurais, sons sintetizados). Cada fase roda `npm run assets` de nov
 Licença **CC0** ou **CC-BY** (anote autor). WAV/FLAC/OGG. Categorias (nome da pasta = categoria):
 - `esforco` (grunhidos de golpe), `dor-leve`, `dor-forte`, `agonia`, `engasgo`, `morte`, `ofegante`, `gemido`
   — de preferência 2 ou 3 vozes masculinas diferentes, várias tomadas de cada.
-- `aco-aco` (lâmina contra lâmina), `aco-placa` (resvalo/ricochete), `amassado` (metal amassando), `corte-carne`,
+- `aco-aco` (lâmina contra lâmina), `aparo` e `aparo-perfeito` (lâmina desviando com tinido longo), `aco-placa` (resvalo/ricochete), `amassado` (metal amassando), `corte-carne`,
   `osso`, `estocada-malha`, `passo-armadura`, `fogo`, `chuva`, `trovao`, `corvo`, `sino`.
 - Termos úteis: "sword clash", "sword hit armor", "metal impact dent", "flesh stab", "bone break", "chainmail",
   "armor footsteps", "male scream pain", "male grunt", "death gasp", "choking".

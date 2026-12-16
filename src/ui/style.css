@@ -155,3 +155,32 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 .br-regions div { position: relative; display: flex; justify-content: space-between; padding: 2px 8px; margin-bottom: 3px; }
 .br-regions div i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(140,16,16,0.45); z-index: -1; }
 .br-regions em { color: var(--dim); }
+
+/* ---------- aviso do golpe (seta da linha + anel do tempo do parry) e clarão do aparo ---------- */
+#hud .threat { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity 0.1s; }
+#hud .threat i { position: absolute; left: 0; top: 0; display: block; }
+#hud .threat .th-target { width: 58px; height: 58px; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 1px solid rgba(255,235,200,0.22); box-shadow: inset 0 0 0 7px rgba(255,235,200,0.06); }
+#hud .threat .th-ring { width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgba(214,150,60,0.55); transform-origin: 50% 50%; }
+#hud .threat .th-arc { width: 0; height: 0; transform-origin: 0 0; }
+#hud .threat .th-arc::before { content: ''; position: absolute; left: 44px; top: -15px; width: 0; height: 0;
+  border-top: 15px solid transparent; border-bottom: 15px solid transparent; border-right: 22px solid rgba(214,150,60,0.8);
+  filter: drop-shadow(0 0 4px rgba(0,0,0,0.9)); }
+#hud .threat.thrust .th-arc::before { left: -6px; top: -6px; width: 12px; height: 12px; border: 0; border-radius: 50%;
+  background: rgba(214,150,60,0.95); box-shadow: 0 0 0 4px rgba(0,0,0,0.35), 0 0 0 6px rgba(214,150,60,0.5); }
+#hud .threat.thrust.th-high .th-arc { top: -18px; }
+#hud .threat.thrust.th-low .th-arc { top: 18px; }
+#hud .threat.win .th-ring { border-color: rgba(255,226,170,0.95); box-shadow: 0 0 10px rgba(255,200,120,0.55); }
+#hud .threat.win .th-arc::before { border-right-color: rgba(255,226,170,0.95); }
+#hud .threat.win.thrust .th-arc::before { background: rgba(255,226,170,1); box-shadow: 0 0 0 4px rgba(0,0,0,0.35), 0 0 0 6px rgba(255,226,170,0.8); }
+#hud .threat.perfect.thrust .th-arc::before { background: #fff; box-shadow: 0 0 0 4px rgba(0,0,0,0.35), 0 0 0 7px #fff, 0 0 14px #fff; }
+#hud .threat.perfect .th-ring { border-color: #fff; border-width: 3px; box-shadow: 0 0 16px rgba(255,240,210,0.9); }
+#hud .threat.perfect .th-target { border-color: rgba(255,255,255,0.7); }
+#hud .threat.perfect .th-arc::before { border-right-color: #fff; }
+#hud .threat.dir .th-ring, #hud .threat.dir .th-target { display: none; }
+#hud .parry-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,236,200,0.22), rgba(255,236,200,0) 45%); }
+#hud .parry-flash.on { animation: parryflash 0.35s ease-out; }
+#hud .parry-flash.perfect { background: radial-gradient(circle at 50% 50%, rgba(255,250,235,0.42), rgba(255,230,180,0.08) 40%, rgba(0,0,0,0) 65%); }
+#hud .parry-flash.perfect.on { animation: parryflash 0.55s ease-out; }
+@keyframes parryflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.end-stats small { font-size: 0.55em; color: var(--dim); }

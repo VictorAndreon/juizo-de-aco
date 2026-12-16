@@ -308,14 +308,16 @@ export class DuelBot {
       this.defense = 'parry';
       // quando o golpe chega (tempo real): impacto ≈ fim do armado + parte do golpe
       const strikeDur = s.act === 'cut' ? s.dur * (0.36 / 0.34) : s.act === 'thrust' ? s.dur * (0.17 / 0.28) : s.dur * (0.3 / 0.4);
-      const frac = s.act === 'thrust' ? 0.75 : s.act === 'mord' ? 0.5 : 0.45;
+      // fração do golpe até a lâmina chegar (a mesma de Combat.impactEta)
+      const frac = s.act === 'thrust' ? 0.8 : s.act === 'mord' ? 0.55 : 0.62;
       let toImpact: number;
       if (s.phase === 'wind') toImpact = Math.max(0, s.dur - s.t) + strikeDur * frac + (s.charge > 0 ? 0.2 : 0);
       else toImpact = Math.max(0, s.dur * frac - s.t);
       const delay = this.delayTicks;
       const impactTick = this.tick - delay + Math.round(toImpact / DT);
-      const jitter = r.gauss() * e * 0.14;
-      this.pressTick = impactTick - Math.round((0.11 + jitter) / DT);
+      // aperta perto do contato: os bons buscam o aparo perfeito (< DMG.parry.perfect), os fracos apertam cedo ou tarde
+      const jitter = r.gauss() * e * 0.12;
+      this.pressTick = impactTick - Math.round((0.065 + e * 0.12 + jitter) / DT);
     } else this.defense = 'block';
   }
 

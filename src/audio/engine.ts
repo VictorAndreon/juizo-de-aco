@@ -19,7 +19,7 @@ const SFX_VARIANTS = 5;
 const SAMPLE_CATS: Record<string, string> = {
   esforco: 'v:effort', 'dor-leve': 'v:painLight', 'dor-forte': 'v:painHeavy', agonia: 'v:agony', engasgo: 'v:choke', morte: 'v:death',
   ofegante: 'v:breath', gemido: 'v:moan', 'aco-aco': 'clash', 'aco-placa': 'scrape', amassado: 'dent', 'corte-carne': 'flesh', osso: 'bone',
-  'estocada-malha': 'mail', 'passo-armadura': 'stepStone', fogo: 'fire', chuva: 'rain', trovao: 'thunder', corvo: 'crow', sino: 'bell',
+  aparo: 'parry', 'aparo-perfeito': 'parryPerfect', 'estocada-malha': 'mail', 'passo-armadura': 'stepStone', fogo: 'fire', chuva: 'rain', trovao: 'thunder', corvo: 'crow', sino: 'bell',
 };
 
 interface Playing { src: AudioBufferSourceNode; gain: GainNode; pan: PannerNode; knight: number; prio: number; end: number; follow: boolean }
@@ -153,7 +153,7 @@ export class AudioEngine {
   /** Gera em segundo plano os sons mais comuns (fatias pequenas, sem travar o quadro). */
   private prewarm() {
     const jobs: (() => void)[] = [];
-    for (const k of ['clash', 'scrape', 'dent', 'flesh', 'whoosh', 'stepStone', 'stepMud', 'fall', 'kick'] as SfxKind[]) for (let v = 0; v < SFX_VARIANTS; v++) jobs.push(() => this.cache.has(`${k}:${v}`) || this.cache.set(`${k}:${v}`, this.toBuffer(synthSfx(k, v + 1), SFX_SR)));
+    for (const k of ['clash', 'parry', 'parryPerfect', 'scrape', 'dent', 'flesh', 'whoosh', 'stepStone', 'stepMud', 'fall', 'kick'] as SfxKind[]) for (let v = 0; v < SFX_VARIANTS; v++) jobs.push(() => this.cache.has(`${k}:${v}`) || this.cache.set(`${k}:${v}`, this.toBuffer(synthSfx(k, v + 1), SFX_SR)));
     for (let a = 0; a < ACTORS.length; a++) for (const c of ['effort', 'painLight', 'painHeavy'] as VoiceCat[]) for (let v = 0; v < 2; v++) jobs.push(() => {
       const key = `v:${a}:${c}:${v}`;
       if (!this.cache.has(key)) this.cache.set(key, this.toBuffer(synthVoice(c, ACTORS[a], v + 1 + a * 31), 24000));
@@ -405,7 +405,11 @@ export class AudioEngine {
     for (const e of events) {
       switch (e.type) {
         case 'swing': this.sfx(e.charged || e.weapon === 'montante' ? 'whooshHeavy' : 'whoosh', e.pos, Math.min(0.8, e.speed / 14), { send: 0.1 }); break;
-        case 'clash': this.sfx(e.parry ? 'parry' : 'clash', e.pos, Math.min(1, 0.45 + e.speed / 14), { send: 0.35 }); break;
+        case 'clash': if (!e.parry) this.sfx('clash', e.pos, Math.min(1, 0.45 + e.speed / 14), { send: 0.35 }); break;
+        case 'parry':
+          this.sfx(e.perfect ? 'parryPerfect' : 'parry', e.pos, e.perfect ? 1 : 0.85, { send: e.perfect ? 0.5 : 0.35 });
+          break;
+        case 'riposte': { const k = sim.knights[e.knight]; if (k) this.sfx('whooshHeavy', k.body.pos[B.HandR], 0.55 + (e.power - 1) * 0.8, { send: 0.12, rate: 1.15 }); break; }
         case 'hit': this.hitSound(e); break;
         case 'sever':
           this.sfx(e.region === 'neck' ? 'chop' : 'bone', e.pos, 1, { send: 0.3 });
@@ -445,6 +449,7 @@ export class AudioEngine {
     if (flesh || (!e.deflected && e.damage > 8)) {
       this.sfx(e.kind === 'thrust' ? 'stab' : e.kind === 'blunt' ? 'kick' : 'flesh', p, Math.min(1, 0.4 + e.damage / 40), { send: 0.2 });
       if (e.damage > 35) this.sfx('bone', p, Math.min(1, e.damage / 60), { delay: 0.01 });
+      if (e.riposte && e.damage > 8) this.sfx('chop', p, Math.min(0.8, 0.3 + e.damage / 60), { delay: 0.005, send: 0.25 });
     }
   }
 

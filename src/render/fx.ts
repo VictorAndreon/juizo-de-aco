@@ -89,6 +89,16 @@ export class Fx {
         }
       } else if (e.type === 'clash') {
         this.sparksAt(e.pos, { x: 0, y: 0.5, z: 0 }, Math.round(14 + Math.min(40, e.speed * 2.2)), 3 + e.speed * 0.3);
+      } else if (e.type === 'parry') {
+        // aparo: chuveiro de faíscas maior e clarão mais forte (perfeito: anel de faíscas em volta do ponto)
+        this.sparksAt(e.pos, { x: 0, y: 0.7, z: 0 }, e.perfect ? 70 : 34, e.perfect ? 9 : 6);
+        if (e.perfect) {
+          for (let i = 0; i < 26; i++) {
+            const a = (i / 26) * Math.PI * 2, sp = 5 + rnd() * 2;
+            this.emit(this.sparks, e.pos.x, e.pos.y, e.pos.z, Math.cos(a) * sp, Math.sin(a) * sp * 0.8 + 1, (rnd() - 0.5) * 2, 0.12 + rnd() * 0.12);
+          }
+        }
+        this.flashAt(e.pos, e.perfect ? 16 : 11);
       }
     }
   }

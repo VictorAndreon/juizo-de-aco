@@ -5,7 +5,9 @@ export class OrbitCam {
   yaw = 0.6; pitch = 0.35; dist = 9;
   target = new THREE.Vector3(0, 1, 0);
   private drag = false;
-  constructor(private cam: THREE.PerspectiveCamera, el: HTMLElement) {
+  private cam: THREE.PerspectiveCamera;
+  constructor(cam: THREE.PerspectiveCamera, el: HTMLElement) {
+    this.cam = cam;
     el.addEventListener('pointerdown', () => (this.drag = true));
     window.addEventListener('pointerup', () => (this.drag = false));
     window.addEventListener('pointermove', (e) => {

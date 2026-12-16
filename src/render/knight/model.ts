@@ -1,0 +1,335 @@
+// Modelo procedural do cavaleiro: camada de pano (gibão, calças, botas), malha e placas por peça equipada.
+// Coordenadas no referencial local de cada osso em repouso (Y para cima, frente +Z, lado direito em -X).
+import * as THREE from 'three/webgpu';
+import { B } from '../../sim/skeleton.ts';
+import type { Equipment } from '../../sim/knight/equipment.ts';
+import { ModelBuilder, box, cylinder, ellipsoid, lathe, type Blend, type Geo, type LatheOpts, type MatId } from './geo.ts';
+
+/** Cores heráldicas (pano) e secundárias (calças) por cavaleiro. */
+export const HERALDRY: [number, number][] = [
+  [0x6e1111, 0x2a2420], [0x1b2a5e, 0x3a3428], [0x1d4423, 0x2b241c], [0x8f6a14, 0x1a1a1a],
+  [0x5c4a1a, 0x1a1a1c], [0xa39b88, 0x2a2a30], [0x46204a, 0x26221e], [0x8a4012, 0x1c1c22],
+  [0x2b5a5a, 0x2a241c], [0x5a1a2a, 0x3a3a3a], [0x3a3a14, 0x281c14], [0x7a7a80, 0x401010],
+  [0x123c50, 0x2c2c2c], [0x6a3418, 0x1e2a1e], [0x2a1e3a, 0x4a3a20], [0x88281c, 0x18181c],
+];
+
+export interface KnightLook {
+  heraldry: number;
+  /** tom de pele */
+  skin: number;
+  beard: boolean;
+}
+
+export function lookFor(id: number): KnightLook {
+  const skins = [0xc08a6a, 0xa87256, 0xd19c7c, 0x8a5a40, 0xb88468];
+  return { heraldry: id % HERALDRY.length, skin: skins[(id * 7) % skins.length], beard: id % 3 !== 1 };
+}
+
+const STEEL = 0xb8bcc2;
+const STEEL_DARK = 0x8a8e94;
+const MAIL = 0xe2e4e8;
+const GAMBESON = 0xb7a582;
+const LEATHER = 0x8a6a4a;
+const SIDE = { R: -1, L: 1 } as const;
+
+const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Casca dupla (frente e verso) para abas finas: brim, saias. */
+function twoSided(profile: [number, number][], o: LatheOpts, thick = 0.004): Geo[] {
+  const inner = profile.map(([r, h]) => [Math.max(0, r - thick), h] as [number, number]).reverse();
+  return [lathe(profile, o), lathe(inner, o)];
+}
+
+export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder {
+  const mb = new ModelBuilder();
+  const [her, her2] = HERALDRY[look.heraldry];
+  const has = (piece: string) => Object.values(eq.armor).some((a) => a && a.piece === piece);
+  const helmet = eq.armor.helmet?.piece ?? null;
+  const chest = eq.armor.chest?.piece ?? null;
+  const arms = eq.armor.arms?.piece ?? null;
+  const gaunt = eq.armor.gauntlets?.piece ?? null;
+  const legs = eq.armor.legs?.piece ?? null;
+  const plateChest = chest === 'cuirass' || chest === 'gothic';
+  const gothic = chest === 'gothic';
+
+  const add = (mat: MatId, bone: number, g: Geo | Geo[], color: number = 0xffffff, blend?: Blend) => {
+    for (const x of Array.isArray(g) ? g : [g]) mb.add(mat, bone, x, color, blend);
+  };
+  const addSide = (mat: MatId, boneR: number, boneL: number, make: (s: number) => Geo | Geo[], color = 0xffffff, blend?: (s: number) => Blend | undefined) => {
+    for (const [s, bone] of [[-1, boneR], [1, boneL]] as const) add(mat, bone, make(s), color, blend?.(s));
+  };
+
+  // ---------------- base: corpo vestido (gibão acolchoado, calças, botas) ----------------
+  const torsoCloth = chest === 'brigandine' ? her : GAMBESON;
+  add('cloth', B.Pelvis, lathe([[0.15, -0.17], [0.172, -0.1], [0.178, -0.02], [0.17, 0.06], [0.165, 0.11]], { sz: 0.74, backFlat: 0.1 }), torsoCloth);
+  add('cloth', B.Abdomen, lathe([[0.164, -0.05], [0.16, 0.04], [0.165, 0.13], [0.18, 0.22]], { sz: 0.72 }), torsoCloth);
+  add('cloth', B.Chest, lathe([[0.176, -0.06], [0.19, 0.02], [0.203, 0.1], [0.2, 0.16], [0.172, 0.215], [0.115, 0.245], [0.07, 0.255]], { sz: 0.68, ridge: 0.06, ridgeSharp: 3, backFlat: 0.12 }), torsoCloth);
+  // saia do gibão (metades presas às coxas)
+  const skirtBlend = (s: number): Blend => ({ bone: s < 0 ? B.ThighR : B.ThighL, w: (_x, y) => ss(-0.06, -0.36, y) * 0.9 });
+  if (!plateChest) {
+    for (const s of [-1, 1]) {
+      const phi0 = s < 0 ? -Math.PI + 0.12 : 0.12, phi1 = s < 0 ? -0.12 : Math.PI - 0.12;
+      add('cloth', B.Pelvis, twoSided([[0.205, -0.4], [0.192, -0.25], [0.18, -0.12], [0.176, -0.05]], { sz: 0.8, phi0, phi1, segs: 12 }), torsoCloth, skirtBlend(s));
+    }
+  }
+  // mangas
+  addSide('cloth', B.UpperArmR, B.UpperArmL, () => [
+    lathe([[0.058, -0.31], [0.064, -0.2], [0.07, -0.08], [0.072, -0.01], [0.06, 0.05], [0.03, 0.075]], { segs: 14 }),
+  ], torsoCloth, (s) => ({ bone: s < 0 ? B.ForearmR : B.ForearmL, w: (_x, y) => ss(-0.24, -0.31, y) * 0.5 }));
+  addSide('cloth', B.ForearmR, B.ForearmL, () => lathe([[0.044, -0.25], [0.05, -0.16], [0.058, -0.05], [0.06, 0.02]], { segs: 12 }), torsoCloth);
+  // calças e botas
+  addSide('cloth', B.ThighR, B.ThighL, () => lathe([[0.072, -0.47], [0.085, -0.36], [0.098, -0.2], [0.102, -0.08], [0.098, 0.03]], { segs: 14 }), her2);
+  addSide('cloth', B.ShinR, B.ShinL, () => lathe([[0.05, -0.3], [0.06, -0.22], [0.068, -0.12], [0.064, -0.02], [0.07, 0.03]], { segs: 12 }), her2);
+  addSide('leather', B.ShinR, B.ShinL, () => lathe([[0.056, -0.42], [0.056, -0.36], [0.06, -0.26], [0.066, -0.22]], { segs: 12 }), LEATHER);
+  addSide('leather', B.FootR, B.FootL, () => [
+    ellipsoid(0.052, 0.046, 0.13, [0, -0.034, 0.045], { ws: 14, hs: 8 }),
+    cylinder(0.05, 0.054, 0.07, 10, [0, -0.01, -0.005]),
+  ], LEATHER);
+  // cinto
+  add('leather', B.Pelvis, lathe([[0.181, 0.035], [0.183, 0.07]], { sz: 0.75 }), 0x3a2a1c);
+  add('brass', B.Pelvis, box(0.05, 0.04, 0.012, [0, 0.052, 0.137]), 0xffffff);
+  // mãos (punho fechado em volta do cabo, que passa em Z por (0,-0.075,0))
+  if (!gaunt) addSide('skin', B.HandR, B.HandL, (s) => [
+    box(0.062, 0.075, 0.088, [0, -0.078, 0.004]),
+    ellipsoid(0.02, 0.03, 0.02, [s * 0.03, -0.055, 0.045]),
+    cylinder(0.04, 0.042, 0.05, 8, [0, -0.02, 0]),
+  ], look.skin);
+
+  // ---------------- cabeça ----------------
+  const closed = helmet === 'armet' || helmet === 'bascinet';
+  if (!closed) {
+    add('skin', B.Head, ellipsoid(0.092, 0.118, 0.102, [0, 0.105, 0.012], { ws: 16, hs: 12 }), look.skin);
+    add('skin', B.Head, box(0.022, 0.045, 0.03, [0, 0.1, 0.112], [-12, 0, 0]), look.skin);
+    add('dark', B.Head, [ellipsoid(0.016, 0.01, 0.01, [-0.034, 0.128, 0.097]), ellipsoid(0.016, 0.01, 0.01, [0.034, 0.128, 0.097])]);
+    add('skin', B.Head, box(0.1, 0.014, 0.02, [0, 0.142, 0.1], [8, 0, 0]), look.skin);
+    if (look.beard) add('cloth', B.Head, ellipsoid(0.075, 0.06, 0.055, [0, 0.045, 0.07], { ws: 12, hs: 8 }), 0x2a1c12);
+    add('skin', B.Neck, cylinder(0.055, 0.058, 0.13, 10, [0, 0.04, 0.005]), look.skin);
+  } else {
+    add('dark', B.Head, ellipsoid(0.112, 0.13, 0.118, [0, 0.1, 0.012], { ws: 14, hs: 10 }));
+    add('cloth', B.Neck, cylinder(0.06, 0.062, 0.13, 10, [0, 0.04, 0.005]), GAMBESON);
+  }
+  if (!helmet) {
+    // capuz acolchoado (coifa de armar)
+    add('cloth', B.Head, lathe([[0.1, 0.02], [0.112, 0.08], [0.116, 0.15], [0.1, 0.21], [0.06, 0.245], [0.0, 0.255]], { sz: 1.06, offset: [0, 0, 0.006], phi0: 0.95, phi1: Math.PI * 2 - 0.95 }), GAMBESON);
+    add('cloth', B.Head, lathe([[0.116, 0.15], [0.1, 0.21], [0.06, 0.245], [0.0, 0.255]], { sz: 1.06, offset: [0, 0, 0.006] }), GAMBESON);
+  }
+
+  // ---------------- elmos ----------------
+  if (helmet === 'coif') {
+    const o = { sz: 1.06, offset: [0, 0, 0.006] as [number, number, number] };
+    add('mail', B.Head, lathe([[0.108, -0.02], [0.118, 0.06], [0.122, 0.15], [0.104, 0.215], [0.062, 0.25], [0.0, 0.262]], { ...o, phi0: 0.85, phi1: Math.PI * 2 - 0.85 }), MAIL);
+    add('mail', B.Head, lathe([[0.122, 0.15], [0.104, 0.215], [0.062, 0.25], [0.0, 0.262]], o), MAIL);
+    add('mail', B.Neck, lathe([[0.22, -0.1], [0.19, -0.04], [0.12, 0.03], [0.09, 0.09]], { sz: 0.82 }), MAIL);
+  }
+  if (helmet === 'kettle') {
+    add('mail', B.Head, lathe([[0.106, -0.02], [0.116, 0.06], [0.12, 0.12]], { sz: 1.06, offset: [0, 0, 0.006], phi0: 0.85, phi1: Math.PI * 2 - 0.85 }), MAIL);
+    add('mail', B.Neck, lathe([[0.215, -0.1], [0.185, -0.04], [0.12, 0.03], [0.09, 0.09]], { sz: 0.82 }), MAIL);
+    add('plate', B.Head, lathe([[0.124, 0.115], [0.13, 0.15], [0.118, 0.21], [0.075, 0.262], [0.012, 0.282], [0, 0.283]], { sz: 1.04 }), STEEL);
+    add('plate', B.Head, twoSided([[0.235, 0.07], [0.215, 0.085], [0.15, 0.112], [0.126, 0.12]], { sz: 1.0 }), STEEL);
+    add('leather', B.Head, lathe([[0.127, 0.118], [0.129, 0.135]], { sz: 1.04 }), 0x3a2a1c);
+  }
+  if (helmet === 'bascinet') {
+    add('plate', B.Head, lathe([[0.114, -0.03], [0.126, 0.04], [0.131, 0.11], [0.122, 0.17], [0.095, 0.225], [0.05, 0.275], [0.008, 0.305], [0, 0.307]], { sz: 1.08, offset: [0, 0, -0.012], ridge: 0.04 }), STEEL);
+    // visor de focinho (cão)
+    add('plate', B.Head, lathe([[0.125, 0.04], [0.112, 0.09], [0.072, 0.145], [0.03, 0.18], [0, 0.192]], { axis: 'z', sx: 1.0, sz: 0.95, phi0: -2.2, phi1: 2.2, offset: [0, 0.085, 0.02] }), STEEL);
+    add('dark', B.Head, [box(0.05, 0.01, 0.06, [-0.036, 0.126, 0.125], [0, -14, 0]), box(0.05, 0.01, 0.06, [0.036, 0.126, 0.125], [0, 14, 0])]);
+    add('brass', B.Head, [ellipsoid(0.012, 0.012, 0.008, [-0.118, 0.1, 0.03], { rot: [0, 90, 0] }), ellipsoid(0.012, 0.012, 0.008, [0.118, 0.1, 0.03], { rot: [0, 90, 0] })]);
+    // aventail (camal de malha)
+    add('mail', B.Neck, lathe([[0.23, -0.1], [0.2, -0.04], [0.14, 0.04], [0.118, 0.1]], { sz: 0.88 }), MAIL);
+  }
+  if (helmet === 'armet') {
+    add('plate', B.Head, lathe([[0.11, -0.045], [0.124, 0.02], [0.132, 0.09], [0.127, 0.16], [0.102, 0.222], [0.055, 0.258], [0.008, 0.268], [0, 0.268]], { sz: 1.08, offset: [0, 0, -0.004] }), STEEL);
+    // crista
+    add('plate', B.Head, box(0.008, 0.022, 0.2, [0, 0.262, -0.01], [0, 0, 0]), STEEL);
+    // visor superior e bavier (fenda entre eles)
+    add('plate', B.Head, lathe([[0.142, 0.113], [0.145, 0.14], [0.136, 0.172]], { sz: 1.1, phi0: -1.35, phi1: 1.35, ridge: 0.08, ridgeSharp: 10, offset: [0, 0, -0.004] }), STEEL);
+    add('plate', B.Head, lathe([[0.1, -0.055], [0.124, -0.01], [0.142, 0.05], [0.146, 0.1]], { sz: 1.12, phi0: -1.7, phi1: 1.7, ridge: 0.16, ridgeSharp: 8, offset: [0, 0, -0.004] }), STEEL);
+    add('dark', B.Head, lathe([[0.138, 0.098], [0.14, 0.116]], { sz: 1.1, phi0: -1.2, phi1: 1.2, offset: [0, 0, -0.004] }));
+    add('brass', B.Head, [ellipsoid(0.014, 0.014, 0.008, [-0.136, 0.1, 0.01], { rot: [0, 90, 0] }), ellipsoid(0.014, 0.014, 0.008, [0.136, 0.1, 0.01], { rot: [0, 90, 0] })]);
+  }
+
+  // ---------------- tronco ----------------
+  if (chest === 'hauberk') {
+    add('mail', B.Pelvis, lathe([[0.184, -0.15], [0.186, -0.04], [0.178, 0.06], [0.173, 0.12]], { sz: 0.76 }), MAIL);
+    add('mail', B.Abdomen, lathe([[0.173, -0.04], [0.168, 0.05], [0.173, 0.14], [0.188, 0.22]], { sz: 0.74 }), MAIL);
+    add('mail', B.Chest, lathe([[0.184, -0.06], [0.198, 0.02], [0.211, 0.1], [0.208, 0.16], [0.18, 0.215], [0.122, 0.248], [0.075, 0.258]], { sz: 0.69, ridge: 0.05, ridgeSharp: 3, backFlat: 0.1 }), MAIL);
+    for (const s of [-1, 1]) {
+      const phi0 = s < 0 ? -Math.PI + 0.1 : 0.1, phi1 = s < 0 ? -0.1 : Math.PI - 0.1;
+      add('mail', B.Pelvis, twoSided([[0.214, -0.44], [0.2, -0.28], [0.189, -0.14], [0.185, -0.06]], { sz: 0.82, phi0, phi1, segs: 12 }), MAIL, skirtBlend(s));
+    }
+    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.075, -0.24], [0.078, -0.12], [0.08, -0.02], [0.068, 0.05], [0.035, 0.08]], { segs: 14 }), MAIL);
+    // sobreveste (tabardo) com a cor heráldica
+    add('cloth', B.Chest, lathe([[0.19, -0.06], [0.204, 0.02], [0.217, 0.1], [0.212, 0.16], [0.182, 0.215]], { sz: 0.71, ridge: 0.05, ridgeSharp: 3, backFlat: 0.1 }), her);
+    add('cloth', B.Abdomen, lathe([[0.18, -0.04], [0.175, 0.05], [0.18, 0.14], [0.194, 0.22]], { sz: 0.76 }), her);
+    add('cloth', B.Pelvis, lathe([[0.19, -0.06], [0.19, -0.02], [0.184, 0.06], [0.18, 0.12]], { sz: 0.78 }), her);
+    for (const s of [-1, 1]) {
+      const phi0 = s < 0 ? -Math.PI + 0.2 : 0.2, phi1 = s < 0 ? -0.2 : Math.PI - 0.2;
+      add('cloth', B.Pelvis, twoSided([[0.23, -0.47], [0.212, -0.3], [0.198, -0.14], [0.192, -0.05]], { sz: 0.84, phi0, phi1, segs: 12 }), her, skirtBlend(s));
+    }
+    add('leather', B.Pelvis, lathe([[0.199, 0.02], [0.2, 0.055]], { sz: 0.8 }), 0x2a1c12);
+  }
+  if (chest === 'brigandine') {
+    // placas cobertas de pano (cor heráldica) com rebites
+    add('cloth', B.Chest, lathe([[0.188, -0.07], [0.202, 0.02], [0.215, 0.1], [0.21, 0.16], [0.18, 0.212], [0.125, 0.24]], { sz: 0.72, ridge: 0.08, ridgeSharp: 3, backFlat: 0.12 }), her);
+    add('cloth', B.Abdomen, lathe([[0.18, -0.05], [0.176, 0.05], [0.182, 0.14], [0.196, 0.2]], { sz: 0.76, ridge: 0.06 }), her);
+    add('cloth', B.Pelvis, lathe([[0.2, -0.13], [0.192, -0.04], [0.184, 0.06], [0.18, 0.1]], { sz: 0.8 }), her);
+    const rivets: Geo[] = [];
+    for (let row = 0; row < 5; row++) for (let k = -4; k <= 4; k++) {
+      const a = k * 0.28, y = -0.04 + row * 0.055;
+      const r = 0.2 + (row === 2 ? 0.015 : 0) + 0.008;
+      rivets.push(ellipsoid(0.008, 0.008, 0.005, [Math.sin(a) * r, y, Math.cos(a) * r * 0.74 + (k === 0 ? 0.012 : 0)], { ws: 6, hs: 4, rot: [0, (a * 180) / Math.PI, 0] }));
+    }
+    add('brass', B.Chest, rivets);
+    for (const s of [-1, 1]) {
+      const phi0 = s < 0 ? -Math.PI + 0.12 : 0.12, phi1 = s < 0 ? -0.12 : Math.PI - 0.12;
+      add('mail', B.Pelvis, twoSided([[0.212, -0.38], [0.2, -0.25], [0.19, -0.13]], { sz: 0.82, phi0, phi1, segs: 12 }), MAIL, skirtBlend(s));
+    }
+  }
+  if (plateChest) {
+    const f = gothic ? 1.02 : 1;
+    // peito (com quilha) e costas
+    add('plate', B.Chest, lathe([[0.183, -0.085], [0.196, -0.076], [0.198, -0.04], [0.212 * f, 0.03], [0.222 * f, 0.1], [0.216, 0.16], [0.188, 0.21], [0.142, 0.24], [0.13, 0.247]], {
+      sz: 0.7, ridge: gothic ? 0.13 : 0.1, ridgeSharp: gothic ? 10 : 5, backFlat: 0.15, segs: 32,
+    }), STEEL);
+    // placarte (sobe por baixo do peito)
+    add('plate', B.Abdomen, lathe([[0.18, -0.045], [0.188, -0.03], [0.186, 0.04], [0.194, 0.11], [0.198, 0.16]], { sz: 0.76, ridge: gothic ? 0.14 : 0.08, ridgeSharp: 8, backFlat: 0.15, segs: 28 }), STEEL);
+    // fraldão: lâminas
+    for (let k = 0; k < 3; k++) {
+      const y0 = 0.05 - k * 0.055, r = 0.187 + k * 0.011;
+      add('plate', B.Pelvis, lathe([[r - 0.006, y0 - 0.06], [r + 0.004, y0 - 0.055], [r, y0]], { sz: 0.78, backFlat: 0.1, segs: 28 }), STEEL);
+    }
+    // escarcelas (sobre as coxas)
+    addSide('plate', B.ThighR, B.ThighL, (s) => lathe([[0.13, -0.2], [0.124, -0.12], [0.118, -0.04], [0.11, 0.0]], {
+      phi0: s < 0 ? -1.5 : -0.7, phi1: s < 0 ? 0.7 : 1.5, offset: [0, 0.01, 0.005], segs: 12,
+    }), STEEL);
+    // gorjal
+    add('plate', B.Neck, lathe([[0.165, -0.07], [0.148, -0.055], [0.1, -0.02], [0.078, 0.02], [0.074, 0.075], [0.07, 0.085]], { sz: 0.92, segs: 24 }), STEEL);
+    if (gothic) {
+      // caneluras
+      for (let k = -2; k <= 2; k++) if (k !== 0) {
+        const a = k * 0.22;
+        add('plate', B.Chest, box(0.006, 0.18, 0.006, [Math.sin(a) * 0.205, 0.08, Math.cos(a) * 0.205 * 0.7 + 0.025], [0, (a * 180) / Math.PI, 0]), STEEL);
+      }
+    }
+    // faixa heráldica na cintura (legibilidade)
+    add('cloth', B.Abdomen, lathe([[0.2, -0.045], [0.205, -0.01], [0.2, 0.02]], { sz: 0.8 }), her);
+    add('cloth', B.Abdomen, box(0.05, 0.2, 0.01, [0.13, -0.11, 0.12], [8, -40, 6]), her);
+  }
+
+  // ---------------- braços ----------------
+  if (arms === 'mailsleeves' || chest === 'hauberk') {
+    addSide('mail', B.ForearmR, B.ForearmL, () => lathe([[0.05, -0.24], [0.056, -0.15], [0.064, -0.04], [0.068, 0.03]], { segs: 12 }), MAIL);
+  }
+  if (arms === 'mailsleeves' && chest !== 'hauberk') {
+    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.072, -0.3], [0.076, -0.15], [0.079, -0.03], [0.066, 0.05], [0.034, 0.078]], { segs: 14 }), MAIL);
+  }
+  if (arms === 'vambraces') {
+    const big = gothic ? 1.12 : 1;
+    addSide('plate', B.UpperArmR, B.UpperArmL, (s) => [
+      // espaldar (domo + lâminas)
+      ellipsoid(0.112 * big, 0.098 * big, 0.118 * big, [s * 0.012, 0.0, 0], { theta1: Math.PI * 0.55, ws: 18, hs: 8 }),
+      lathe([[0.104 * big, -0.07], [0.11 * big, -0.03], [0.108 * big, -0.015]], { phi0: s < 0 ? -Math.PI : -0.3, phi1: s < 0 ? 0.3 : Math.PI, segs: 14, offset: [s * 0.01, 0, 0] }),
+      lathe([[0.094, -0.11], [0.1, -0.075], [0.098, -0.062]], { phi0: s < 0 ? -Math.PI : -0.3, phi1: s < 0 ? 0.3 : Math.PI, segs: 14, offset: [s * 0.008, 0, 0] }),
+      // braçal superior
+      lathe([[0.072, -0.27], [0.078, -0.26], [0.08, -0.16], [0.083, -0.1]], { segs: 16 }),
+    ], STEEL);
+    addSide('plate', B.ForearmR, B.ForearmL, (s) => [
+      // cotoveleira com asa
+      ellipsoid(0.068, 0.075, 0.06, [0, 0.0, -0.03], { phi0: Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      lathe([[0.0, 0.0], [0.05, 0.004], [0.062, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.064, -0.0, -0.02] }),
+      lathe([[0.062, 0.0], [0.05, -0.004], [0.0, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.064, -0.0, -0.02] }),
+      // antebraço
+      lathe([[0.056, -0.225], [0.06, -0.215], [0.064, -0.12], [0.068, -0.05], [0.066, -0.035]], { segs: 16 }),
+    ], STEEL);
+  }
+  if (gaunt === 'gauntlets') {
+    addSide('plate', B.HandR, B.HandL, (s) => [
+      lathe([[0.05, -0.035], [0.056, -0.01], [0.07, 0.04], [0.074, 0.055]], { segs: 14 }),
+      box(0.07, 0.082, 0.096, [0, -0.08, 0.004]),
+      box(0.074, 0.03, 0.1, [0, -0.115, 0.004]),
+      ellipsoid(0.022, 0.034, 0.024, [s * 0.034, -0.058, 0.048]),
+    ], STEEL);
+  }
+  if (gaunt === 'mailmitts') {
+    addSide('mail', B.HandR, B.HandL, (s) => [
+      box(0.068, 0.082, 0.094, [0, -0.078, 0.004]),
+      ellipsoid(0.022, 0.032, 0.022, [s * 0.032, -0.056, 0.046]),
+      cylinder(0.044, 0.048, 0.06, 10, [0, -0.02, 0]),
+    ], STEEL_DARK);
+  }
+
+  // ---------------- pernas ----------------
+  if (legs === 'chausses') {
+    addSide('mail', B.ThighR, B.ThighL, () => lathe([[0.08, -0.47], [0.092, -0.36], [0.106, -0.2], [0.11, -0.08], [0.106, 0.0]], { segs: 14 }), MAIL);
+    addSide('mail', B.ShinR, B.ShinL, () => lathe([[0.058, -0.42], [0.062, -0.3], [0.074, -0.13], [0.07, -0.02], [0.074, 0.03]], { segs: 12 }), MAIL);
+    addSide('mail', B.FootR, B.FootL, () => ellipsoid(0.056, 0.05, 0.134, [0, -0.032, 0.045], { theta1: Math.PI * 0.6, ws: 14, hs: 6 }), MAIL);
+  }
+  if (legs === 'greaves') {
+    addSide('plate', B.ThighR, B.ThighL, (s) => lathe([[0.096, -0.43], [0.104, -0.42], [0.11, -0.3], [0.12, -0.15], [0.122, -0.06], [0.118, -0.04]], {
+      phi0: s < 0 ? -2.3 : -1.9, phi1: s < 0 ? 1.9 : 2.3, segs: 16,
+    }), STEEL);
+    addSide('plate', B.ShinR, B.ShinL, (s) => [
+      // joelheira com asa
+      ellipsoid(0.072, 0.08, 0.05, [0, 0.0, 0.05], { phi0: -Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      lathe([[0.0, 0.0], [0.055, 0.004], [0.066, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.072, -0.0, 0.035] }),
+      lathe([[0.066, 0.0], [0.055, -0.004], [0.0, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.072, -0.0, 0.035] }),
+      // greva
+      lathe([[0.062, -0.4], [0.066, -0.39], [0.07, -0.3], [0.085, -0.14], [0.08, -0.05], [0.08, -0.035]], { segs: 18, ridge: 0.06 }),
+    ], STEEL);
+    addSide('plate', B.FootR, B.FootL, () => [
+      ellipsoid(0.06, 0.052, 0.15, [0, -0.03, 0.055], { theta1: Math.PI * 0.55, ws: 16, hs: 7 }),
+      lathe([[0.062, -0.012], [0.066, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
+    ], STEEL);
+  }
+  void has;
+  return mb;
+}
+
+/** Espada no referencial da mão: cabo em Z passando por (0,-0.075,0); lâmina a partir de z=0.07 do punho. */
+export function buildSwordGeometry(def: { bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number }, kind: string) {
+  const steel: Geo[] = [], grip: Geo[] = [];
+  const gy = -0.075;
+  const bl = def.bladeLength, bw = def.bladeWidth;
+  // lâmina losangular afinando até a ponta
+  const segs = 14;
+  const pos: number[] = [], idx: number[] = [], uv: number[] = [];
+  const thick = kind === 'dagger' ? 0.011 : 0.0075;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const z = 0.07 + t * bl;
+    const w = (bw / 2) * (t < 0.82 ? 1 - t * 0.38 : (1 - 0.82 * 0.38) * Math.pow((1 - t) / 0.18, 0.8));
+    const th = thick * (1 - t * 0.55);
+    // 4 vértices: gume verdadeiro (-Y), face +X, gume falso (+Y), face -X
+    pos.push(0, gy - w, z, th, gy, z, 0, gy + w, z, -th, gy, z);
+    uv.push(0, z, 0.5, z, 1, z, 1.5, z);
+  }
+  for (let i = 0; i < segs; i++) for (let k = 0; k < 4; k++) {
+    const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4;
+    idx.push(a, c, b, b, c, d);
+  }
+  const blade: Geo = { pos, nrm: [], uv, idx };
+  // normais facetadas suaves suficientes
+  const tmp = new THREE.BufferGeometry();
+  tmp.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  tmp.setIndex(idx);
+  tmp.computeVertexNormals();
+  blade.nrm = Array.from(tmp.getAttribute('normal').array as Float32Array);
+  tmp.dispose();
+  steel.push(blade);
+  // guarda
+  const gw = def.guardWidth;
+  steel.push(box(0.018, gw, 0.016, [0, gy, 0.055]));
+  steel.push(ellipsoid(0.014, 0.014, 0.014, [0, gy - gw / 2, 0.055]), ellipsoid(0.014, 0.014, 0.014, [0, gy + gw / 2, 0.055]));
+  if (kind === 'montante') {
+    // anéis laterais e ricasso
+    steel.push(lathe([[0.03, -0.004], [0.034, 0.0], [0.03, 0.004]], { axis: 'x', segs: 12, offset: [0, gy, 0.1] }));
+    steel.push(box(0.012, bw * 0.8, 0.16, [0, gy, 0.15]));
+  }
+  // cabo
+  const gl = def.gripLength;
+  grip.push(cylinder(0.016, 0.017, gl - 0.02, 10, [0, gy, 0.045 - (gl - 0.02) / 2], [90, 0, 0]));
+  // pomo
+  if (kind === 'dagger') steel.push(ellipsoid(0.02, 0.02, 0.018, [0, gy, 0.045 - gl + 0.01]));
+  else steel.push(lathe([[0.0, -0.016], [0.03, -0.012], [0.034, 0.0], [0.03, 0.012], [0.0, 0.016]], { axis: 'z', segs: 14, offset: [0, gy, 0.045 - gl + 0.0] }));
+  return { steel, grip };
+}

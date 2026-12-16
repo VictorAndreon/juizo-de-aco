@@ -1,0 +1,52 @@
+{
+  "layers": {
+    "gambeson": { "name": "gibão acolchoado", "cut": 0.35, "thrust": 0.22, "blunt": 0.3, "deflectCut": 0, "spark": false, "severMul": 1.0 },
+    "mail": { "name": "cota de malha", "cut": 0.82, "thrust": 0.45, "blunt": 0.25, "deflectCut": 0.35, "spark": true, "severMul": 1.8 },
+    "plate": { "name": "placa", "cut": 0.96, "thrust": 0.9, "blunt": 0.55, "deflectCut": 1.0, "spark": true, "severMul": 99 }
+  },
+  "slots": ["helmet", "chest", "arms", "gauntlets", "legs"],
+  "slotNames": { "helmet": "elmo", "chest": "peitoral", "arms": "braços", "gauntlets": "manoplas", "legs": "pernas" },
+  "pieces": {
+    "coif": { "name": "Capelo de malha", "slot": "helmet", "level": 1, "layer": "mail", "mass": 1.6, "integrity": 70, "closed": false,
+      "covers": { "head": { "coverage": 0.8, "gaps": [] }, "neck": { "coverage": 0.9, "gaps": [] } } },
+    "kettle": { "name": "Chapéu de ferro", "slot": "helmet", "level": 2, "layer": "plate", "mass": 2.2, "integrity": 90, "closed": false,
+      "covers": { "head": { "coverage": 0.6, "gaps": ["face"] } } },
+    "bascinet": { "name": "Bacinete de visor", "slot": "helmet", "level": 3, "layer": "plate", "mass": 3.4, "integrity": 130, "closed": true,
+      "covers": { "head": { "coverage": 0.97, "gaps": ["visor"] }, "neck": { "coverage": 0.7, "gaps": ["throat"] } } },
+    "armet": { "name": "Elmo fechado", "slot": "helmet", "level": 4, "layer": "plate", "mass": 3.8, "integrity": 165, "closed": true,
+      "covers": { "head": { "coverage": 0.98, "gaps": ["visor"] }, "neck": { "coverage": 0.9, "gaps": ["throat"] } } },
+
+    "hauberk": { "name": "Loriga de malha", "slot": "chest", "level": 1, "layer": "mail", "mass": 9, "integrity": 90,
+      "covers": { "torso": { "coverage": 0.95, "gaps": [] }, "groin": { "coverage": 0.8, "gaps": [] }, "armR": { "coverage": 0.6, "gaps": [] }, "armL": { "coverage": 0.6, "gaps": [] } } },
+    "brigandine": { "name": "Brigantina", "slot": "chest", "level": 2, "layer": "plate", "mass": 8, "integrity": 110,
+      "covers": { "torso": { "coverage": 0.88, "gaps": ["armpit"] }, "groin": { "coverage": 0.4, "gaps": ["groin"] } } },
+    "cuirass": { "name": "Couraça", "slot": "chest", "level": 3, "layer": "plate", "mass": 10, "integrity": 160,
+      "covers": { "torso": { "coverage": 0.96, "gaps": ["armpit"] }, "groin": { "coverage": 0.75, "gaps": ["groin"] } } },
+    "gothic": { "name": "Couraça gótica", "slot": "chest", "level": 4, "layer": "plate", "mass": 11, "integrity": 200,
+      "covers": { "torso": { "coverage": 0.98, "gaps": ["armpit"] }, "groin": { "coverage": 0.85, "gaps": ["groin"] } } },
+
+    "mailsleeves": { "name": "Mangas de malha", "slot": "arms", "level": 1, "layer": "mail", "mass": 2, "integrity": 60,
+      "covers": { "armR": { "coverage": 0.9, "gaps": [] }, "armL": { "coverage": 0.9, "gaps": [] }, "forearmR": { "coverage": 0.85, "gaps": [] }, "forearmL": { "coverage": 0.85, "gaps": [] } } },
+    "vambraces": { "name": "Braçais", "slot": "arms", "level": 3, "layer": "plate", "mass": 3.6, "integrity": 110,
+      "covers": { "armR": { "coverage": 0.9, "gaps": ["elbow"] }, "armL": { "coverage": 0.9, "gaps": ["elbow"] }, "forearmR": { "coverage": 0.92, "gaps": ["elbow"] }, "forearmL": { "coverage": 0.92, "gaps": ["elbow"] } } },
+
+    "mailmitts": { "name": "Luvas de malha", "slot": "gauntlets", "level": 1, "layer": "mail", "mass": 0.6, "integrity": 40,
+      "covers": { "handR": { "coverage": 0.8, "gaps": [] }, "handL": { "coverage": 0.8, "gaps": [] } } },
+    "gauntlets": { "name": "Manoplas", "slot": "gauntlets", "level": 3, "layer": "plate", "mass": 1.2, "integrity": 80,
+      "covers": { "handR": { "coverage": 0.9, "gaps": [] }, "handL": { "coverage": 0.9, "gaps": [] } } },
+
+    "chausses": { "name": "Calças de malha", "slot": "legs", "level": 1, "layer": "mail", "mass": 4, "integrity": 70,
+      "covers": { "thighR": { "coverage": 0.9, "gaps": [] }, "thighL": { "coverage": 0.9, "gaps": [] }, "shinR": { "coverage": 0.9, "gaps": [] }, "shinL": { "coverage": 0.9, "gaps": [] }, "footR": { "coverage": 0.7, "gaps": [] }, "footL": { "coverage": 0.7, "gaps": [] } } },
+    "greaves": { "name": "Grevas e coxotes", "slot": "legs", "level": 3, "layer": "plate", "mass": 7, "integrity": 140,
+      "covers": { "thighR": { "coverage": 0.85, "gaps": ["kneeBack"] }, "thighL": { "coverage": 0.85, "gaps": ["kneeBack"] }, "shinR": { "coverage": 0.92, "gaps": ["kneeBack"] }, "shinL": { "coverage": 0.92, "gaps": ["kneeBack"] }, "footR": { "coverage": 0.9, "gaps": [] }, "footL": { "coverage": 0.9, "gaps": [] } } }
+  },
+  "gaps": {
+    "visor": { "name": "visor", "region": "head", "t": [0.35, 0.7], "angle": [-35, 35], "side": "front" },
+    "face": { "name": "rosto", "region": "head", "t": [0.0, 0.75], "angle": [-60, 60], "side": "front" },
+    "throat": { "name": "garganta", "region": "neck", "t": [0.0, 1.0], "angle": [-50, 50], "side": "front" },
+    "armpit": { "name": "axila", "region": "torso", "t": [0.55, 1.0], "angle": [65, 125], "side": "sides" },
+    "groin": { "name": "virilha", "region": "groin", "t": [0.0, 1.0], "angle": [-40, 40], "side": "frontLow" },
+    "elbow": { "name": "cotovelo", "region": "forearm", "t": [0.0, 0.2], "angle": [130, 230], "side": "back" },
+    "kneeBack": { "name": "atrás do joelho", "region": "shin", "t": [0.0, 0.2], "angle": [130, 230], "side": "back" }
+  }
+}

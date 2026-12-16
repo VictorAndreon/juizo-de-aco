@@ -1,13 +1,13 @@
 // Esqueleto do cavaleiro: ossos, formas de colisão, massas, limites de junta e regiões de dano.
 // Convenção: Y para cima, o cavaleiro olha para +Z, o lado DIREITO fica em -X.
 // Na pose de repouso todos os ossos têm rotação identidade (alinhados ao mundo), braços caídos ao lado do corpo.
-import { v3, type V3 } from './math';
+import { v3, type V3 } from './math.ts';
 
-export const enum B {
-  Pelvis = 0, Abdomen, Chest, Neck, Head,
-  UpperArmR, ForearmR, HandR, UpperArmL, ForearmL, HandL,
-  ThighR, ShinR, FootR, ThighL, ShinL, FootL,
-}
+export const B = {
+  Pelvis: 0, Abdomen: 1, Chest: 2, Neck: 3, Head: 4,
+  UpperArmR: 5, ForearmR: 6, HandR: 7, UpperArmL: 8, ForearmL: 9, HandL: 10,
+  ThighR: 11, ShinR: 12, FootR: 13, ThighL: 14, ShinL: 15, FootL: 16,
+} as const;
 export const BONE_COUNT = 17;
 
 export type Region =

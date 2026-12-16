@@ -1,6 +1,6 @@
 // Pose do esqueleto fantasma: rotações locais por osso + deslocamento da pelve. FK para mundo.
-import { BONES, BONE_COUNT, B } from '../skeleton';
-import { q4, qCopy, qIdentity, qMul, qRot, qSlerp, v3, vAdd, vCopy, vLerp, type Q4, type V3 } from '../math';
+import { BONES, BONE_COUNT, B } from '../skeleton.ts';
+import { q4, qCopy, qIdentity, qMul, qRot, qSlerp, v3, vAdd, vCopy, vLerp, type Q4, type V3 } from '../math.ts';
 
 export class Pose {
   /** Rotação local de cada osso relativa ao pai (repouso = identidade). Para a pelve, relativa ao referencial de yaw. */

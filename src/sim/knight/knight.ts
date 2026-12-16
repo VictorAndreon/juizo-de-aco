@@ -1,0 +1,544 @@
+// Cavaleiro: cápsula de locomoção (CharacterVirtual) + ragdoll ativo + pose fantasma + estado e atributos.
+import type JoltNS from 'jolt-physics/wasm-compat';
+import { DT, GRAVITY } from '../constants.ts';
+import { BTN, type InputFrame } from '../input.ts';
+import {
+  DEG, approach, clamp, lerp, q4, qConj, qCopy, qFromYaw, qMul, qNorm, qRot, qToRotVec, smoothstep, v3, vCopy, vDistXZ, vIsFinite,
+  vSet, wrapAngle, type Q4, type V3,
+} from '../math.ts';
+import { B, BONES, BONE_COUNT } from '../skeleton.ts';
+import { Pose, WorldPose, forwardKinematics } from '../anim/pose.ts';
+import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
+import { Ragdoll } from './ragdoll.ts';
+import { Equipment } from './equipment.ts';
+import { WEAPONS } from '../data.ts';
+import type { PhysicsWorld } from '../physics/jolt.ts';
+import type { SimEvent } from '../events.ts';
+
+export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
+
+export interface KnightHost {
+  phys: PhysicsWorld;
+  charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
+  emit(e: SimEvent): void;
+  time: number;
+  knights: Knight[];
+}
+
+/** Guarda padrão (peito): mãos na altura do umbigo, ponta para o rosto do oponente. */
+export const GUARD_POSE: SwordPose = swordPose(v3(-0.03, -0.21, 0.31), v3(0.06, 0.62, 0.78), v3(0, -0.78, 0.62));
+const RUN_POSE: SwordPose = swordPose(v3(-0.22, -0.32, 0.1), v3(-0.05, 0.3, 1), v3(0, -1, 0.3));
+
+const _q = q4(), _q2 = q4(), _v = v3(), _v2 = v3();
+
+export class Knight {
+  readonly id: number;
+  name: string;
+  readonly eq: Equipment;
+  /** Base da cápsula (pés) e velocidade. */
+  readonly pos = v3();
+  readonly vel = v3();
+  yaw = 0;
+  readonly yawQ = q4();
+  char!: JoltNS.CharacterVirtual;
+  rag: Ragdoll | null = null;
+  readonly pose = new Pose();
+  /** Pose fantasma em mundo (alvo). */
+  readonly ghost = new WorldPose();
+  readonly prevGhost = new WorldPose();
+  /** Pose real em mundo (ragdoll ou fantasma) e a do passo anterior (interpolação no render). */
+  readonly body = new WorldPose();
+  readonly prevBody = new WorldPose();
+  readonly anim: AnimInput = newAnimInput();
+  state: BodyState = 'stand';
+  stateT = 0;
+  stateDur = 0;
+  // atributos
+  hp = 100;
+  bleed = 0;
+  stamina = 100;
+  staminaDelay = 0;
+  balance = 100;
+  stun = 0;
+  ring = 0;
+  dead = false;
+  onGround = true;
+  armorMass = 0;
+  /** 0..1 peso relativo da armadura (25 kg = 1) */
+  weight = 0;
+  // locomoção
+  gaitPhase = 0;
+  private lastFootU = [0, 0];
+  prevButtons = 0;
+  pressed = 0;
+  input: InputFrame | null = null;
+  readonly moveWorld = v3();
+  rollDir: 'f' | 'b' | 'l' | 'r' = 'f';
+  private readonly rollVel = v3();
+  private captured = new Pose();
+  /** Velocidade horizontal de empurrão (cambaleio) */
+  readonly push = v3();
+  /** Ossos decepados */
+  readonly severed = new Uint8Array(BONE_COUNT);
+  invulnerable = false;
+  /** Força dos motores pedida por efeitos (cambaleio, atordoamento). 1 = normal */
+  strengthMul = 1;
+  strengthRecover = 0;
+  /** Hooks do combate (F2) */
+  combat: unknown = null;
+  /** Velocidade de giro (rad/s) imposta pelo combate. */
+  turnRateMul = 1;
+  speedMul = 1;
+  lockTarget = -1;
+  killer = -1;
+  private readonly prevGhostPel = v3();
+  private readonly prevGhostRot = q4();
+  private ghostPrimed = false;
+  readonly ghostVel = v3();
+  readonly ghostAng = v3();
+  /** Pelve alvo em mundo (debug/render) */
+  readonly pelvisTarget = { pos: v3(), rot: q4() };
+  private host: KnightHost;
+  private updSettings: JoltNS.ExtendedUpdateSettings;
+  private gravity: JoltNS.Vec3;
+  private tmpVec: JoltNS.Vec3;
+  voice: number;
+
+  constructor(host: KnightHost, id: number, spawn: V3, yaw: number, loadout: string, name: string, voice = id) {
+    this.host = host;
+    this.id = id;
+    this.name = name;
+    this.voice = voice;
+    this.eq = Equipment.fromLoadout(loadout);
+    vCopy(this.pos, spawn);
+    this.yaw = yaw;
+    qFromYaw(this.yawQ, yaw);
+    const J = host.phys.J;
+    this.updSettings = new J.ExtendedUpdateSettings();
+    this.updSettings.mStickToFloorStepDown = new J.Vec3(0, -0.45, 0);
+    this.updSettings.mWalkStairsStepUp = new J.Vec3(0, 0.38, 0);
+    this.gravity = new J.Vec3(0, GRAVITY, 0);
+    this.tmpVec = new J.Vec3();
+    this.createCapsule();
+    this.refreshWeight();
+    this.anim.sword = GUARD_POSE;
+    this.buildGhost();
+    this.body.copy(this.ghost);
+    this.prevBody.copy(this.ghost);
+    this.createRagdoll();
+  }
+
+  get phys() { return this.host.phys; }
+
+  private createCapsule() {
+    const J = this.host.phys.J;
+    const s = new J.CharacterVirtualSettings();
+    s.mMass = 90;
+    s.mMaxSlopeAngle = 50 * DEG;
+    s.mMaxStrength = 300;
+    s.mShape = new J.RotatedTranslatedShapeSettings(new J.Vec3(0, 0.9, 0), new J.Quat(0, 0, 0, 1), new J.CapsuleShapeSettings(0.6, 0.3)).Create().Get();
+    s.mBackFaceMode = J.EBackFaceMode_CollideWithBackFaces;
+    s.mCharacterPadding = 0.02;
+    s.mPenetrationRecoverySpeed = 1;
+    s.mPredictiveContactDistance = 0.1;
+    s.mSupportingVolume = new J.Plane(new J.Vec3(0, 1, 0), -0.3);
+    this.char = new J.CharacterVirtual(s, new J.RVec3(this.pos.x, this.pos.y, this.pos.z), new J.Quat(0, 0, 0, 1), this.host.phys.system);
+    J.destroy(s);
+    this.host.charVsChar.Add(this.char);
+    this.char.SetCharacterVsCharacterCollision(this.host.charVsChar);
+  }
+
+  refreshWeight() {
+    this.armorMass = this.eq.armorMass();
+    this.weight = clamp(this.armorMass / 25, 0, 1.2);
+  }
+
+  createRagdoll() {
+    if (this.rag) return;
+    const w = this.eq.weapon;
+    const wt = w ? WEAPONS[w.type] : null;
+    this.rag = new Ragdoll(this.host.phys, {
+      groupId: this.id + 1,
+      extraMass: this.eq.massPerBone(),
+      sword: wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null,
+    }, this.ghost);
+    for (let i = 0; i < BONE_COUNT; i++) if (this.severed[i]) this.rag.detach(i, 1000 + this.id * 32 + i);
+  }
+
+  destroyRagdoll() {
+    if (!this.rag) return;
+    this.rag.dispose();
+    this.rag = null;
+  }
+
+  /** Arma atual tem duas mãos na empunhadura? */
+  twoHanded(): boolean {
+    const w = this.eq.weapon;
+    if (!w) return false;
+    const h = WEAPONS[w.type].hands;
+    return h >= 2 || (h > 1 && !this.anim.sprint);
+  }
+
+  // ---------------- passo ----------------
+  /** Antes do passo físico. */
+  preStep(input: InputFrame) {
+    this.input = input;
+    this.pressed = input.buttons & ~this.prevButtons;
+    this.prevButtons = input.buttons;
+    this.stateT += DT;
+    this.updateStats();
+    this.updateState(input);
+    this.moveCapsule(input);
+    this.buildGhost();
+    this.driveRagdoll();
+  }
+
+  private updateStats() {
+    if (this.dead) return;
+    // sangramento
+    if (this.bleed > 0) {
+      this.hp -= this.bleed * DT;
+      this.bleed = Math.max(0, this.bleed - DT * 0.05);
+    }
+    // stamina
+    this.staminaDelay = Math.max(0, this.staminaDelay - DT);
+    if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (20 - this.weight * 6) * DT);
+    // equilíbrio (zerado em pé = queda, decidida em updateState)
+    if (this.balance > 0 || this.state !== 'stand') this.balance = Math.min(100, this.balance + (28 + this.weight * 6) * DT);
+    this.stun = Math.max(0, this.stun - DT);
+    this.ring = Math.max(0, this.ring - DT);
+    // força dos motores volta
+    if (this.strengthMul < 1) this.strengthMul = Math.min(1, this.strengthMul + this.strengthRecover * DT);
+    if (this.hp <= 0 && !this.dead) this.die(this.killer, 'bleed', 'bleed');
+  }
+
+  useStamina(n: number) {
+    this.stamina = Math.max(0, this.stamina - n);
+    this.staminaDelay = 0.7;
+  }
+
+  private setState(s: BodyState, dur = 0) {
+    this.state = s;
+    this.stateT = 0;
+    this.stateDur = dur;
+  }
+
+  private legless(): boolean {
+    return !!(this.severed[B.ThighR] || this.severed[B.ShinR] || this.severed[B.ThighL] || this.severed[B.ShinL]);
+  }
+
+  private updateState(input: InputFrame) {
+    const k = this;
+    switch (k.state) {
+      case 'stand': {
+        if (k.balance <= 0) { k.fall(); break; }
+        if (k.legless()) { k.fall(2.5); break; }
+        if (k.pressed & BTN.ROLL && k.canAct() && k.stamina > 12) k.startRoll(input);
+        break;
+      }
+      case 'roll':
+        if (k.stateT >= k.stateDur) k.setState('stand');
+        k.invulnerable = k.stateT > 0.06 && k.stateT < 0.06 + clamp(0.24 - k.weight * 0.1, 0.1, 0.24);
+        break;
+      case 'down':
+        if (k.stateT >= k.stateDur && !k.dead && k.stun <= 0) {
+          if (k.legless()) { k.setState('crawl'); break; }
+          k.startGetup();
+        }
+        break;
+      case 'getup':
+        if (k.stateT >= k.stateDur) { k.setState('stand'); k.balance = Math.max(k.balance, 60); }
+        break;
+      case 'crawl':
+        break;
+      case 'dead':
+        break;
+    }
+    if (k.state !== 'roll') k.invulnerable = false;
+  }
+
+  /** Pode iniciar ação (não está caído, rolando ou levantando). */
+  canAct(): boolean {
+    return this.state === 'stand' && this.stun <= 0 && !this.dead;
+  }
+
+  startRoll(input: InputFrame) {
+    const mx = input.moveX, mz = input.moveZ;
+    const has = Math.hypot(mx, mz) > 0.2;
+    // direção no mundo
+    const cy = Math.cos(input.yaw), sy = Math.sin(input.yaw);
+    let wx: number, wz: number;
+    if (has) { wx = sy * mz - cy * mx; wz = cy * mz + sy * mx; } else { wx = -Math.sin(this.yaw); wz = -Math.cos(this.yaw); }
+    const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
+    // direção relativa ao corpo
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const along = wx * fx + wz * fz, side = wx * fz - wz * fx; // side > 0 = esquerda (+X local)
+    this.rollDir = Math.abs(along) >= Math.abs(side) ? (along >= 0 ? 'f' : 'b') : side > 0 ? 'l' : 'r';
+    const dur = 0.72 + this.weight * 0.3;
+    const dist = 2.7 - this.weight * 0.6;
+    vSet(this.rollVel, wx * dist / dur, 0, wz * dist / dur);
+    this.useStamina(16 + this.weight * 14);
+    this.setState('roll', dur);
+    this.host.emit({ type: 'roll', knight: this.id, pos: vCopy(v3(), this.pos) });
+    this.host.emit({ type: 'voice', knight: this.id, cat: 'effort', intensity: 0.5 });
+  }
+
+  fall(extra = 0) {
+    if (this.state === 'down' || this.state === 'dead') return;
+    this.setState('down', 1.3 + extra + this.weight * 0.3);
+    this.strengthMul = 0.04; this.strengthRecover = 0;
+    this.host.emit({ type: 'fall', knight: this.id, pos: vCopy(v3(), this.body.pos[B.Pelvis]) });
+  }
+
+  private startGetup() {
+    // de bruços ou de costas? frente do peito (+Z local) aponta para baixo = de bruços
+    const chestF = qRot(_v, this.body.rot[B.Chest], { x: 0, y: 0, z: 1 });
+    const prone = chestF.y < 0;
+    const head = this.body.pos[B.Head], pel = this.body.pos[B.Pelvis];
+    let hx = head.x - pel.x, hz = head.z - pel.z;
+    const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
+    this.yaw = prone ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
+    qFromYaw(this.yawQ, this.yaw);
+    // cápsula vai para a pelve
+    this.teleportCapsule(pel.x, this.pos.y, pel.z);
+    // captura a pose real como pose local relativa ao novo yaw
+    this.captureLocal(this.captured);
+    this.anim.prone = prone;
+    this.setState('getup', 1.45 + this.weight * 0.45);
+    this.strengthMul = 0.35; this.strengthRecover = 0.9;
+    this.host.emit({ type: 'getup', knight: this.id });
+  }
+
+  /** Converte a pose real (ragdoll) em rotações locais (referencial de yaw atual). */
+  captureLocal(out: Pose) {
+    const b = this.body;
+    qMul(out.rot[B.Pelvis], qConj(_q, this.yawQ), b.rot[B.Pelvis]);
+    for (let i = 1; i < BONE_COUNT; i++) {
+      qMul(out.rot[i], qConj(_q, b.rot[BONES[i].parent]), b.rot[i]);
+      qNorm(out.rot[i], out.rot[i]);
+    }
+    vSet(_v, b.pos[B.Pelvis].x - this.pos.x, b.pos[B.Pelvis].y - this.pos.y, b.pos[B.Pelvis].z - this.pos.z);
+    qRot(out.pelvis, qConj(_q, this.yawQ), _v);
+  }
+
+  teleportCapsule(x: number, y: number, z: number) {
+    vSet(this.pos, x, y, z);
+    this.ghostPrimed = false;
+    this.char.SetPosition(this.host.phys.rvec(x, y, z));
+  }
+
+  private moveCapsule(input: InputFrame) {
+    const k = this;
+    const J = k.host.phys.J;
+    // direção pedida no mundo (relativa à câmera)
+    const cy = Math.cos(input.yaw), sy = Math.sin(input.yaw);
+    const mx = clamp(input.moveX, -1, 1), mz = clamp(input.moveZ, -1, 1);
+    vSet(k.moveWorld, sy * mz - cy * mx, 0, cy * mz + sy * mx);
+    const mag = Math.min(1, Math.hypot(k.moveWorld.x, k.moveWorld.z));
+    const sprint = !!(input.buttons & BTN.SPRINT) && mag > 0.3 && k.stamina > 1 && k.state === 'stand' && k.turnRateMul >= 1;
+    k.anim.sprint = sprint;
+    let desired = 0;
+    let tx = 0, tz = 0;
+    if (k.state === 'stand' && !k.dead) {
+      const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight;
+      desired = (sprint ? run : walk) * mag * k.speedMul;
+      if (k.stun > 0) desired *= 0.35;
+      const limp = Math.max(k.anim.limpR, k.anim.limpL);
+      desired *= 1 - limp * 0.45;
+      if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
+      // andar para trás é mais lento
+      const back = tx * Math.sin(k.yaw) + tz * Math.cos(k.yaw);
+      if (back < -0.3) desired *= 0.72;
+      if (sprint) k.useStaminaSoft(9 * DT);
+      // giro: correndo vira para onde corre; senão encara a câmera (ou o alvo travado)
+      let targetYaw = input.yaw;
+      const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
+      if (lock && !lock.dead && lock !== k) targetYaw = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+      if (sprint) targetYaw = Math.atan2(tx, tz);
+      const rate = (sprint ? 6 : 8) * k.turnRateMul * (k.stun > 0 ? 0.4 : 1);
+      k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -rate * DT, rate * DT));
+    } else if (k.state === 'roll') {
+      const t = k.stateT / k.stateDur;
+      const prof = Math.pow(Math.sin(Math.PI * clamp(t * 1.05, 0, 1)), 0.6) * 1.28;
+      tx = k.rollVel.x; tz = k.rollVel.z; desired = prof;
+    } else if (k.state === 'crawl') {
+      desired = 0.35 * mag; if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
+      if (mag > 0.2) k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(Math.atan2(tx, tz) - k.yaw), -1.2 * DT, 1.2 * DT));
+    }
+    qFromYaw(k.yawQ, k.yaw);
+    // aceleração
+    const accel = k.state === 'roll' ? 60 : sprint ? 9 : 12;
+    const dvx = tx * desired + k.push.x, dvz = tz * desired + k.push.z;
+    k.vel.x = approach(k.vel.x, dvx, accel * DT);
+    k.vel.z = approach(k.vel.z, dvz, accel * DT);
+    k.push.x *= 0.85; k.push.z *= 0.85;
+    // gravidade
+    if (k.onGround) k.vel.y = Math.min(0, k.vel.y); else k.vel.y += GRAVITY * DT;
+    const tv = k.tmpVec;
+    tv.Set(k.vel.x, k.vel.y, k.vel.z);
+    k.char.SetLinearVelocity(tv);
+    k.char.ExtendedUpdate(DT, k.gravity, k.updSettings, k.host.phys.bpFilterChar, k.host.phys.objFilterChar, k.host.phys.bodyFilter, k.host.phys.shapeFilter, k.host.phys.iface.GetTempAllocator());
+    const p = k.char.GetPosition();
+    const nx = p.GetX(), ny = p.GetY(), nz = p.GetZ();
+    // velocidade real (após colisão)
+    k.vel.x = (nx - k.pos.x) / DT; k.vel.z = (nz - k.pos.z) / DT;
+    vSet(k.pos, nx, ny, nz);
+    k.onGround = k.char.GetGroundState() === J.EGroundState_OnGround;
+    if (k.onGround && k.vel.y < 0) k.vel.y = 0;
+    // fase da marcha
+    const sp = Math.hypot(k.vel.x, k.vel.z);
+    const run = smoothstep(2.2, 3.6, sp);
+    const stride = lerp(1.2, 2.3, run) * clamp(sp / lerp(1.6, 4.2, run), 0.4, 1.3);
+    if (k.state === 'crawl') k.gaitPhase += sp / 0.5 * Math.PI * 2 * DT;
+    else if (sp > 0.05) k.gaitPhase += (sp / stride) * Math.PI * 2 * DT;
+    k.emitFootsteps(sp);
+  }
+
+  private useStaminaSoft(n: number) { this.stamina = Math.max(0, this.stamina - n); this.staminaDelay = Math.max(this.staminaDelay, 0.4); }
+
+  private emitFootsteps(speed: number) {
+    if (this.state !== 'stand' || speed < 0.3) return;
+    const run = smoothstep(2.2, 3.6, speed);
+    const stanceFrac = lerp(0.62, 0.42, run);
+    for (let f = 0; f < 2; f++) {
+      const u = (((this.gaitPhase + f * Math.PI) / (Math.PI * 2)) % 1 + 1) % 1;
+      if (u < this.lastFootU[f] && u < stanceFrac) {
+        const foot = this.body.pos[f === 0 ? B.FootR : B.FootL];
+        this.host.emit({ type: 'footstep', knight: this.id, pos: vCopy(v3(), foot), surface: 'auto', heavy: this.weight * (0.6 + run * 0.6) });
+      }
+      this.lastFootU[f] = u;
+    }
+  }
+
+  /** Monta a pose fantasma a partir do estado. */
+  buildGhost() {
+    if (this.ghostPrimed) this.prevGhost.copy(this.ghost);
+    const a = this.anim;
+    a.state = this.state;
+    a.t = this.stateDur > 0 ? clamp(this.stateT / this.stateDur, 0, 1) : 0;
+    a.rollDir = this.rollDir;
+    // velocidade local
+    const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw);
+    a.localVel.x = this.vel.x * c + this.vel.z * s;
+    a.localVel.z = -this.vel.x * s + this.vel.z * c;
+    a.gaitPhase = this.gaitPhase;
+    a.pitch = this.input?.pitch ?? 0;
+    a.twoHanded = this.twoHanded();
+    const w = this.eq.weapon;
+    if (!w) a.sword = null;
+    else if (!this.combat) a.sword = a.sprint ? RUN_POSE : GUARD_POSE;
+    a.leftHandOffset = w ? -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45) : -0.1;
+    a.legless = this.legless();
+    if (this.state === 'getup') {
+      a.captured = this.captured;
+      a.capturedBlend = 1 - smoothstep(0, 0.3, a.t);
+    } else if (this.state === 'down' || this.state === 'dead') {
+      this.captureLocal(this.captured);
+      a.captured = this.captured; a.capturedBlend = 0;
+    } else { a.captured = null; a.capturedBlend = 0; }
+    animate(a, this.pose);
+    forwardKinematics(this.pose, this.pos, this.yawQ, this.ghost);
+    // velocidades do fantasma (feed-forward da pelve)
+    const gp = this.ghost.pos[B.Pelvis], gr = this.ghost.rot[B.Pelvis];
+    if (this.ghostPrimed) {
+      vSet(this.ghostVel, (gp.x - this.prevGhostPel.x) / DT, (gp.y - this.prevGhostPel.y) / DT, (gp.z - this.prevGhostPel.z) / DT);
+      const l = Math.hypot(this.ghostVel.x, this.ghostVel.y, this.ghostVel.z);
+      if (l > 9) vSet(this.ghostVel, this.ghostVel.x * 9 / l, this.ghostVel.y * 9 / l, this.ghostVel.z * 9 / l);
+      qMul(_q, gr, qConj(_q2, this.prevGhostRot));
+      qToRotVec(this.ghostAng, qNorm(_q, _q));
+      vSet(this.ghostAng, this.ghostAng.x / DT, this.ghostAng.y / DT, this.ghostAng.z / DT);
+      const la = Math.hypot(this.ghostAng.x, this.ghostAng.y, this.ghostAng.z);
+      if (la > 14) vSet(this.ghostAng, this.ghostAng.x * 14 / la, this.ghostAng.y * 14 / la, this.ghostAng.z * 14 / la);
+    } else { vSet(this.ghostVel, 0, 0, 0); vSet(this.ghostAng, 0, 0, 0); this.ghostPrimed = true; this.prevGhost.copy(this.ghost); }
+    vCopy(this.prevGhostPel, gp); qCopy(this.prevGhostRot, gr);
+  }
+
+  private driveRagdoll() {
+    const rag = this.rag;
+    if (!rag) return;
+    let strength = 1, pelvisDrive = 1, assist = 0;
+    switch (this.state) {
+      case 'stand': strength = this.strengthMul; pelvisDrive = clamp(this.strengthMul * 1.3, 0, 1); assist = 0.12 * this.strengthMul * this.strengthMul; break;
+      case 'roll': {
+        const t = this.stateT / this.stateDur;
+        strength = 0.9; pelvisDrive = 1; assist = 0.55 * (1 - smoothstep(0.85, 1, t)) + 0.15;
+        break;
+      }
+      case 'getup': {
+        const t = this.stateT / this.stateDur;
+        strength = lerp(0.35, 1, smoothstep(0, 0.6, t)) * Math.max(this.strengthMul, 0.35);
+        pelvisDrive = smoothstep(0.0, 0.45, t);
+        assist = smoothstep(0.05, 0.4, t) * 0.35 * (1 - smoothstep(0.85, 1, t));
+        break;
+      }
+      case 'crawl': strength = 0.55; pelvisDrive = 0.25; break;
+      case 'down': strength = 0.04; pelvisDrive = 0; break;
+      case 'dead': strength = 0; pelvisDrive = 0; break;
+    }
+    rag.strength = strength;
+    rag.pelvisDrive = pelvisDrive;
+    // em pé/rolando/levantando o chão é da cápsula: pernas animadas atravessam o estático
+    const upright = this.state === 'stand' || this.state === 'roll' || (this.state === 'getup' && this.stateT / this.stateDur > 0.55);
+    rag.setLegsOnStatic(!upright);
+    vCopy(this.pelvisTarget.pos, this.ghost.pos[B.Pelvis]);
+    qCopy(this.pelvisTarget.rot, this.ghost.rot[B.Pelvis]);
+    rag.setFriction(this.state === 'roll' ? 0.08 : this.state === 'getup' ? 0.9 : 0.6);
+    rag.drive(this.pose.rot, this.pelvisTarget, this.ghostVel, this.body, this.ghostAng);
+    rag.assistAll(this.ghost, this.prevGhost, assist, this.body);
+  }
+
+  /** Depois do passo físico. */
+  postStep() {
+    this.prevBody.copy(this.body);
+    if (this.rag) this.rag.read(this.body);
+    else this.body.copy(this.ghost);
+    const pel = this.body.pos[B.Pelvis];
+    if (!vIsFinite(pel)) {
+      // nunca deveria acontecer: reconstrói o ragdoll
+      this.destroyRagdoll(); this.body.copy(this.ghost); this.createRagdoll();
+      return;
+    }
+    // cambaleio/queda: a cápsula segue a pelve
+    const tgt = this.ghost.pos[B.Pelvis];
+    const dx = pel.x - tgt.x, dz = pel.z - tgt.z;
+    const off = Math.hypot(dx, dz);
+    if (this.state === 'down' || this.state === 'dead' || this.state === 'crawl') {
+      this.push.x = dx * 6; this.push.z = dz * 6;
+    } else if (off > 0.12 && this.state === 'stand') {
+      const k = clamp((off - 0.12) * 5, 0, 1) * (1.2 - this.strengthMul);
+      this.push.x += dx * 8 * k * DT * 60 * 0.1; this.push.z += dz * 8 * k * DT * 60 * 0.1;
+      // muito desequilibrado: perde equilíbrio
+      if (off > 0.55) this.balance -= 120 * DT;
+    }
+    // tronco muito inclinado: cai
+    if (this.state === 'stand') {
+      const up = qRot(_v2, this.body.rot[B.Chest], { x: 0, y: 1, z: 0 });
+      if (up.y < 0.35) this.balance = 0;
+    }
+  }
+
+  die(killer: number, cause: string, region: DeathRegion) {
+    if (this.dead) return;
+    this.dead = true;
+    this.hp = Math.min(this.hp, 0);
+    this.killer = killer;
+    this.setState('dead');
+    this.strengthMul = 0;
+    this.host.charVsChar.Remove(this.char);
+    this.host.emit({ type: 'death', knight: this.id, killer, cause, region, pos: vCopy(v3(), this.body.pos[B.Chest]) });
+    this.host.emit({ type: 'voice', knight: this.id, cat: 'death', intensity: 1 });
+  }
+
+  /** Altura da cabeça em relação à base da cápsula. */
+  headHeight(): number { return this.body.pos[B.Head].y - this.pos.y; }
+
+  dispose() {
+    this.destroyRagdoll();
+    this.host.charVsChar.Remove(this.char);
+    this.host.phys.J.destroy(this.char);
+  }
+
+  distanceTo(o: Knight): number { return vDistXZ(this.pos, o.pos); }
+}
+
+

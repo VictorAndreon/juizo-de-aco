@@ -1,5 +1,5 @@
 // Descrição de um mapa: compartilhada entre sim (colisores) e render (malhas). Puro dado.
-import type { Q4, V3 } from '../math';
+import type { Q4, V3 } from '../math.ts';
 
 export type SurfaceMat = 'stone' | 'cobble' | 'wood' | 'mud' | 'grass' | 'ash' | 'plaster' | 'metal' | 'dirt';
 

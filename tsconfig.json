@@ -10,6 +10,8 @@
     "noUnusedLocals": false,
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["node", "vite/client"],
     "noEmit": true,

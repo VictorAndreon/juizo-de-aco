@@ -12,7 +12,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
-import { PRESETS, type Preset, type PresetName } from './presets';
+import { PRESETS, type Preset, type PresetName } from './presets.ts';
 
 export type Backend = 'webgpu' | 'webgl2';
 

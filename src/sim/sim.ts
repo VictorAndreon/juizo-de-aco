@@ -1,12 +1,16 @@
 // A simulação: passo fixo de 60 Hz, determinística por seed, sem three.js. Roda no browser e no Node.
-import { DT } from './constants';
-import type { SimEvent } from './events';
-import { neutralInput, type InputFrame } from './input';
-import { q4, qCopy, v3, vCopy, type Q4, type V3 } from './math';
-import { loadJolt, L_DEBRIS, PhysicsWorld, type JBody } from './physics/jolt';
-import { Rng } from './rng';
-import type { WorldDef } from './world/types';
-import { sandboxWorld } from './world/arenas';
+import { DT } from './constants.ts';
+import type { SimEvent } from './events.ts';
+import { neutralInput, type InputFrame } from './input.ts';
+import { q4, qCopy, v3, vCopy, type Q4, type V3 } from './math.ts';
+import { loadJolt, L_DEBRIS, PhysicsWorld, type JBody } from './physics/jolt.ts';
+import { Rng } from './rng.ts';
+import type { WorldDef } from './world/types.ts';
+import { sandboxWorld } from './world/arenas.ts';
+import { Knight } from './knight/knight.ts';
+import type JoltNS from 'jolt-physics/wasm-compat';
+
+const NEUTRAL = neutralInput();
 
 export type SimMode = 'sandbox' | 'duel' | 'br';
 
@@ -37,6 +41,8 @@ export class Sim {
   /** Log de inputs por passo (para reproduzir bugs com seed + log). */
   readonly inputLog: InputFrame[][] = [];
   recordInputs = false;
+  readonly knights: Knight[] = [];
+  readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
   private nextId = 1;
 
   static async create(cfg: SimConfig): Promise<Sim> {
@@ -49,6 +55,7 @@ export class Sim {
     this.rng = new Rng(cfg.seed);
     this.phys = new PhysicsWorld();
     this.world = cfg.world ?? sandboxWorld();
+    this.charVsChar = new this.phys.J.CharacterVsCharacterCollisionSimple();
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
     this.phys.system.OptimizeBroadPhase();
     for (let i = 0; i < (cfg.testProps ?? 0); i++) {
@@ -73,10 +80,18 @@ export class Sim {
 
   emit(e: SimEvent) { this.events.push(e); }
 
+  addKnight(spawn: V3, yaw: number, loadout: string, name: string): Knight {
+    const k = new Knight(this, this.knights.length, spawn, yaw, loadout, name);
+    this.knights.push(k);
+    return k;
+  }
+
   step(inputs: InputFrame[] = []) {
     this.events = [];
     if (this.recordInputs) this.inputLog.push(inputs.map((i) => ({ ...i })));
+    for (let i = 0; i < this.knights.length; i++) this.knights[i].preStep(inputs[i] ?? NEUTRAL);
     this.phys.step(DT);
+    for (const k of this.knights) k.postStep();
     for (const p of this.props) {
       vCopy(p.prevPos, p.pos); qCopy(p.prevRot, p.rot);
       const bp = p.body.GetPosition(), br = p.body.GetRotation();
@@ -92,10 +107,18 @@ export class Sim {
     let h = 2166136261;
     const mix = (v: number) => { const i = Math.round(v * 1e5) | 0; h ^= i; h = Math.imul(h, 16777619); };
     for (const p of this.props) { mix(p.pos.x); mix(p.pos.y); mix(p.pos.z); mix(p.rot.x); mix(p.rot.w); }
+    for (const k of this.knights) {
+      mix(k.pos.x); mix(k.pos.z); mix(k.yaw); mix(k.hp); mix(k.stamina);
+      for (const p of k.body.pos) { mix(p.x); mix(p.y); mix(p.z); }
+    }
     return h >>> 0;
   }
 
   neutralInputs(n: number): InputFrame[] { return Array.from({ length: n }, () => neutralInput()); }
 
-  dispose() { this.phys.dispose(); }
+  dispose() {
+    for (const k of this.knights) k.dispose();
+    this.phys.J.destroy(this.charVsChar);
+    this.phys.dispose();
+  }
 }

@@ -1,0 +1,75 @@
+// Câmera em terceira pessoa sobre o ombro direito, com trava de alvo e colisão contra o cenário.
+import * as THREE from 'three/webgpu';
+
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _want = new THREE.Vector3(), _dir = new THREE.Vector3();
+
+export class ThirdPersonCam {
+  yaw = 0;
+  pitch = 0.12;
+  dist = 2.5;
+  shoulder = 0.48;
+  height = 0.22;
+  readonly pivot = new THREE.Vector3(0, 1.5, 0);
+  private readonly pos = new THREE.Vector3();
+  private primed = false;
+  private readonly ray = new THREE.Raycaster();
+  colliders: THREE.Object3D[] = [];
+  /** Tremor (0..1) somado por eventos. */
+  shake = 0;
+  private shakeT = 0;
+  private readonly cam: THREE.PerspectiveCamera;
+  constructor(cam: THREE.PerspectiveCamera) { this.cam = cam; }
+
+  /**
+   * @param focus ponto do jogador (peito, interpolado)
+   * @param lockPos alvo travado (peito) ou null
+   */
+  update(focus: THREE.Vector3, lockPos: THREE.Vector3 | null, dt: number, downed: boolean) {
+    // pivô suave (amortece o balanço do ragdoll)
+    const k = 1 - Math.exp(-dt * (downed ? 4 : 14));
+    if (!this.primed) { this.pivot.copy(focus); this.primed = true; } else this.pivot.lerp(focus, k);
+    if (lockPos) {
+      const dx = lockPos.x - this.pivot.x, dz = lockPos.z - this.pivot.z;
+      const wantYaw = Math.atan2(dx, dz);
+      let d = wantYaw - this.yaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      this.yaw += d * (1 - Math.exp(-dt * 8));
+      const dist = Math.hypot(dx, dz);
+      const wantPitch = Math.atan2(this.pivot.y - lockPos.y + 0.25, Math.max(dist, 1)) * 0.8 + 0.08;
+      this.pitch += (wantPitch - this.pitch) * (1 - Math.exp(-dt * 5));
+    }
+    _f.set(Math.sin(this.yaw) * Math.cos(this.pitch), -Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
+    // direita da câmera olhando para +Z é -X
+    _r.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const shoulder = downed ? 0 : this.shoulder;
+    const dist = downed ? this.dist + 0.4 : this.dist;
+    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height, 0));
+    const start = _want.clone();
+    _want.addScaledVector(_f, -dist);
+    // colisão com o cenário
+    if (this.colliders.length) {
+      _dir.subVectors(_want, start);
+      const len = _dir.length();
+      _dir.normalize();
+      this.ray.set(start, _dir);
+      this.ray.far = len + 0.2;
+      const hit = this.ray.intersectObjects(this.colliders, true)[0];
+      if (hit) _want.copy(start).addScaledVector(_dir, Math.max(0.3, hit.distance - 0.2));
+    }
+    _want.y = Math.max(_want.y, 0.25);
+    this.pos.copy(_want);
+    this.cam.position.copy(this.pos);
+    // tremor
+    if (this.shake > 0) {
+      this.shakeT += dt * 40;
+      const s = this.shake * this.shake * 0.05;
+      this.cam.position.x += Math.sin(this.shakeT * 1.3) * s;
+      this.cam.position.y += Math.sin(this.shakeT * 1.7 + 1) * s;
+      this.shake = Math.max(0, this.shake - dt * 2.5);
+    }
+    this.cam.lookAt(this.cam.position.x + _f.x, this.cam.position.y + _f.y, this.cam.position.z + _f.z);
+  }
+
+  zoomBy(steps: number) { this.dist = Math.max(1.6, Math.min(4.5, this.dist * (1 + steps * 0.1))); }
+}

@@ -1,13 +1,13 @@
 // Malhas do mapa estático (a partir do WorldDef) e dos objetos soltos da sim.
 import * as THREE from 'three/webgpu';
-import type { WorldDef } from '../sim/world/types';
-import type { Sim } from '../sim/sim';
-import { surfaceMaterial, worldBoxGeometry } from './materials';
+import type { WorldDef } from '../sim/world/types.ts';
+import type { Sim } from '../sim/sim.ts';
+import { surfaceMaterial, worldBoxGeometry } from './materials.ts';
 
 export class WorldView {
   readonly group = new THREE.Group();
   private propMeshes = new Map<number, THREE.Mesh>();
-  constructor(private scene: THREE.Scene) { scene.add(this.group); }
+  constructor(scene: THREE.Scene) { scene.add(this.group); }
 
   build(world: WorldDef) {
     for (const s of world.statics) {

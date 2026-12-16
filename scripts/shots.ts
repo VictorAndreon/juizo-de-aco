@@ -11,6 +11,7 @@ const presets = (args.find((a) => a.startsWith('--presets='))?.split('=')[1] ?? 
 /** Cenas fixas: nome -> query. Cada fase acrescenta as suas. */
 export const SCENES: Record<string, string> = {
   sandbox: 'scene=sandbox&shot=sandbox',
+  lineup: 'scene=sandbox&shot=lineup',
 };
 
 mkdirSync('shots', { recursive: true });

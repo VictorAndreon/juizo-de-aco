@@ -1,7 +1,7 @@
 // Materiais PBR a partir das texturas procedurais geradas (public/assets/gen).
 import * as THREE from 'three/webgpu';
 import { texture, uv, uniform, mix, float, vec3, positionWorld, normalWorld, abs, pow, max, normalMap, color } from 'three/tsl';
-import type { SurfaceMat } from '../sim/world/types';
+import type { SurfaceMat } from '../sim/world/types.ts';
 
 const loader = new THREE.TextureLoader();
 const cache = new Map<string, THREE.Texture>();

@@ -1,0 +1,19 @@
+{
+  "types": {
+    "dagger": { "name": "Adaga", "hands": 1, "bladeLength": 0.3, "bladeWidth": 0.03, "gripLength": 0.11, "guardWidth": 0.1, "mass": 0.45,
+      "speed": 1.35, "cut": 0.55, "thrust": 1.15, "blunt": 0.3, "decap": false, "stamina": 0.55, "durability": 60, "tier": 0 },
+    "arming": { "name": "Espada de armas", "hands": 1, "bladeLength": 0.78, "bladeWidth": 0.05, "gripLength": 0.12, "guardWidth": 0.2, "mass": 1.1,
+      "speed": 1.15, "cut": 1.0, "thrust": 0.95, "blunt": 0.6, "decap": false, "stamina": 0.8, "durability": 100, "tier": 1 },
+    "bastard": { "name": "Espada de mão e meia", "hands": 1.5, "bladeLength": 0.9, "bladeWidth": 0.048, "gripLength": 0.21, "guardWidth": 0.22, "mass": 1.4,
+      "speed": 1.05, "cut": 1.06, "thrust": 1.02, "blunt": 0.75, "decap": false, "stamina": 0.9, "durability": 110, "tier": 2 },
+    "longsword": { "name": "Espada longa", "hands": 2, "bladeLength": 0.98, "bladeWidth": 0.045, "gripLength": 0.27, "guardWidth": 0.24, "mass": 1.6,
+      "speed": 1.0, "cut": 1.12, "thrust": 1.12, "blunt": 0.85, "decap": false, "stamina": 1.0, "durability": 120, "tier": 3 },
+    "montante": { "name": "Montante", "hands": 2, "bladeLength": 1.32, "bladeWidth": 0.055, "gripLength": 0.42, "guardWidth": 0.4, "mass": 3.0,
+      "speed": 0.74, "cut": 1.45, "thrust": 1.0, "blunt": 1.25, "decap": true, "stamina": 1.45, "durability": 150, "tier": 4 }
+  },
+  "qualities": {
+    "rusty": { "name": "enferrujada", "sharp": 0.72, "durability": 0.6, "speed": 0.97, "weight": 1.0 },
+    "common": { "name": "comum", "sharp": 1.0, "durability": 1.0, "speed": 1.0, "weight": 0.25 },
+    "fine": { "name": "fina", "sharp": 1.25, "durability": 1.6, "speed": 1.03, "weight": 0.08 }
+  }
+}

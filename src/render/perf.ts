@@ -1,6 +1,6 @@
 // Autoajuste: na 1ª execução começa no Baixo, mede 10 s e sobe se sobrar folga. Resolução dinâmica segura os 60 fps.
-import { PRESET_ORDER, savePreset, savedPreset, type PresetName } from './presets';
-import type { Gfx } from './gfx';
+import { PRESET_ORDER, savePreset, savedPreset, type PresetName } from './presets.ts';
+import type { Gfx } from './gfx.ts';
 
 const BUDGET = 1000 / 60;
 
@@ -11,7 +11,9 @@ export class PerfTuner {
   private lastScaleChange = 0;
   private smoothed = BUDGET;
   onPresetChange?: (p: PresetName) => void;
-  constructor(private gfx: Gfx, firstRun = savedPreset() === null) {
+  private gfx: Gfx;
+  constructor(gfx: Gfx, firstRun = savedPreset() === null) {
+    this.gfx = gfx;
     this.tuning = firstRun;
   }
   get isTuning() { return this.tuning; }

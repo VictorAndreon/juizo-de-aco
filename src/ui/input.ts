@@ -1,0 +1,79 @@
+// Teclado + mouse (pointer lock) -> InputFrame do jogador. A câmera escreve yaw/pitch aqui.
+import { BTN, neutralInput, type InputFrame } from '../sim/input.ts';
+
+const KEYMAP: Record<string, number> = {
+  Space: BTN.ROLL, ShiftLeft: BTN.SPRINT, ShiftRight: BTN.SPRINT, KeyR: BTN.THRUST, KeyQ: BTN.KICK, KeyF: BTN.GRIP,
+  KeyE: BTN.INTERACT, KeyB: BTN.BANDAGE, KeyG: BTN.DROP,
+};
+
+export class PlayerInput {
+  readonly frame: InputFrame = neutralInput();
+  yaw = 0;
+  pitch = 0;
+  sensitivity = 0.0022;
+  invertY = false;
+  private keys = new Set<string>();
+  private mouse = 0;
+  private wheelSlot = -1;
+  /** Pedido de travar/destravar alvo (borda). */
+  lockToggle = false;
+  zoom = 0;
+  locked = false;
+  enabled = true;
+  private readonly el: HTMLElement;
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+    window.addEventListener('keydown', (e) => {
+      if (!this.enabled) return;
+      if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) this.lockToggle = true; }
+      if (e.code === 'Digit1') this.wheelSlot = 0;
+      if (e.code === 'Digit2') this.wheelSlot = 1;
+      if (e.code === 'Digit3') this.wheelSlot = 2;
+      if (e.code === 'Space') e.preventDefault();
+      this.keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => { this.keys.clear(); this.mouse = 0; });
+    el.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      if (!this.locked) { el.requestPointerLock?.(); }
+      if (e.button === 1) { e.preventDefault(); this.lockToggle = true; }
+      this.mouse |= 1 << e.button;
+    });
+    window.addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === el; });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.enabled || !this.locked) return;
+      this.yaw -= e.movementX * this.sensitivity;
+      this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch - e.movementY * this.sensitivity * (this.invertY ? -1 : 1)));
+    });
+    el.addEventListener('wheel', (e) => { this.zoom += Math.sign(e.deltaY); }, { passive: true });
+  }
+
+  /** Monta o InputFrame do passo atual. */
+  sample(lockTarget: number): InputFrame {
+    const f = this.frame;
+    const k = (c: string) => (this.keys.has(c) ? 1 : 0);
+    f.moveX = k('KeyD') - k('KeyA');
+    f.moveZ = k('KeyW') - k('KeyS');
+    const l = Math.hypot(f.moveX, f.moveZ);
+    if (l > 1) { f.moveX /= l; f.moveZ /= l; }
+    let b = 0;
+    for (const code of this.keys) b |= KEYMAP[code] ?? 0;
+    if (this.mouse & 1) b |= BTN.ATTACK;
+    if (this.mouse & 4) b |= BTN.GUARD;
+    if (!this.enabled) b = 0;
+    f.buttons = b;
+    f.yaw = this.yaw;
+    f.pitch = this.pitch;
+    f.lockTarget = lockTarget;
+    f.slot = this.wheelSlot;
+    this.wheelSlot = -1;
+    return f;
+  }
+
+  isDown(code: string) { return this.keys.has(code); }
+  get element() { return this.el; }
+}

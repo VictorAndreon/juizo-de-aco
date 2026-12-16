@@ -1,0 +1,33 @@
+// Conteúdo de jogo (data/*.json) com tipos.
+import weaponsJson from '../../data/weapons.json' with { type: 'json' };
+import armorJson from '../../data/armor.json' with { type: 'json' };
+import loadoutsJson from '../../data/loadouts.json' with { type: 'json' };
+import type { Region } from './skeleton.ts';
+
+export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante';
+export type QualityId = 'rusty' | 'common' | 'fine';
+export type LayerId = 'gambeson' | 'mail' | 'plate';
+export type Slot = 'helmet' | 'chest' | 'arms' | 'gauntlets' | 'legs';
+export type GapId = 'visor' | 'face' | 'throat' | 'armpit' | 'groin' | 'elbow' | 'kneeBack';
+
+export interface WeaponType {
+  name: string; hands: number; bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number; mass: number;
+  speed: number; cut: number; thrust: number; blunt: number; decap: boolean; stamina: number; durability: number; tier: number;
+}
+export interface Quality { name: string; sharp: number; durability: number; speed: number; weight: number }
+export interface Layer { name: string; cut: number; thrust: number; blunt: number; deflectCut: number; spark: boolean; severMul: number }
+export interface ArmorPiece {
+  name: string; slot: Slot; level: number; layer: LayerId; mass: number; integrity: number; closed?: boolean;
+  covers: Partial<Record<Region, { coverage: number; gaps: GapId[] }>>;
+}
+export interface GapDef { name: string; region: string; t: [number, number]; angle: [number, number]; side: string }
+export interface Loadout { pieces: string[]; weapon: WeaponTypeId; quality: QualityId }
+
+export const WEAPONS = weaponsJson.types as Record<WeaponTypeId, WeaponType>;
+export const QUALITIES = weaponsJson.qualities as Record<QualityId, Quality>;
+export const LAYERS = armorJson.layers as Record<LayerId, Layer>;
+export const PIECES = armorJson.pieces as unknown as Record<string, ArmorPiece>;
+export const GAPS = armorJson.gaps as unknown as Record<GapId, GapDef>;
+export const SLOTS = armorJson.slots as Slot[];
+export const SLOT_NAMES = armorJson.slotNames as Record<Slot, string>;
+export const LOADOUTS = loadoutsJson as Record<string, Loadout>;

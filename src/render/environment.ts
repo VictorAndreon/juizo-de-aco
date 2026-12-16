@@ -2,9 +2,9 @@
 import * as THREE from 'three/webgpu';
 import { uniform, positionWorld, normalize, mix, vec3, float, smoothstep, texture, vec2, time, max, color } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import type { Gfx } from './gfx';
-import type { LightDef } from '../sim/world/types';
-import { tex } from './materials';
+import type { Gfx } from './gfx.ts';
+import type { LightDef } from '../sim/world/types.ts';
+import { tex } from './materials.ts';
 
 export interface Weather {
   /** 0 = entardecer cinzento, 1 = noite de chuva. */
@@ -28,7 +28,9 @@ export class Environment {
   private csm: any = null;
   readonly fog: THREE.FogExp2;
 
-  constructor(private gfx: Gfx) {
+  private gfx: Gfx;
+  constructor(gfx: Gfx) {
+    this.gfx = gfx;
     const scene = gfx.scene;
     this.fog = new THREE.FogExp2(DUSK.fog, 0.018);
     scene.fog = this.fog;

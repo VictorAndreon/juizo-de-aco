@@ -1,0 +1,108 @@
+// Equipamento: 5 slots de armadura, 2 espadas + adaga, bandagens. Camadas por região para o dano.
+import { LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
+import { BONES, BONE_COUNT, REGIONS, type Region } from '../skeleton.ts';
+
+let uidCounter = 1;
+export function resetUids(n = 1) { uidCounter = n; }
+
+export interface WeaponItem { kind: 'weapon'; uid: number; type: WeaponTypeId; quality: QualityId; integrity: number }
+export interface ArmorItem {
+  kind: 'armor'; uid: number; piece: string;
+  /** Integridade por região coberta. <= 0 = quebrada naquela região (caiu do corpo). */
+  integrity: Partial<Record<Region, number>>;
+  /** Amassado visível 0..1 por região. */
+  dent: Partial<Record<Region, number>>;
+}
+export type Item = WeaponItem | ArmorItem | { kind: 'bandage'; uid: number };
+
+export function makeWeapon(type: WeaponTypeId, quality: QualityId = 'common'): WeaponItem {
+  return { kind: 'weapon', uid: uidCounter++, type, quality, integrity: WEAPONS[type].durability * QUALITIES[quality].durability };
+}
+export function makeArmor(piece: string): ArmorItem {
+  const def = PIECES[piece];
+  if (!def) throw new Error(`peça desconhecida: ${piece}`);
+  const integrity: Partial<Record<Region, number>> = {};
+  const dent: Partial<Record<Region, number>> = {};
+  for (const r of Object.keys(def.covers) as Region[]) { integrity[r] = def.integrity; dent[r] = 0; }
+  return { kind: 'armor', uid: uidCounter++, piece, integrity, dent };
+}
+
+export interface LayerHit { layer: LayerId; item: ArmorItem | null; def: ArmorPiece | null; coverage: number; gaps: GapId[] }
+
+export class Equipment {
+  readonly armor: Record<Slot, ArmorItem | null> = { helmet: null, chest: null, arms: null, gauntlets: null, legs: null };
+  readonly swords: (WeaponItem | null)[] = [null, null];
+  dagger: WeaponItem | null = null;
+  /** 0, 1 = espadas; 2 = adaga; -1 = desarmado */
+  active = 2;
+  bandages = 0;
+
+  static fromLoadout(name: string): Equipment {
+    const lo = LOADOUTS[name] ?? LOADOUTS.gambeson;
+    const e = new Equipment();
+    for (const p of lo.pieces) { const a = makeArmor(p); e.armor[PIECES[p].slot] = a; }
+    e.dagger = makeWeapon('dagger', 'common');
+    if (lo.weapon !== 'dagger') { e.swords[0] = makeWeapon(lo.weapon, lo.quality); e.active = 0; }
+    e.bandages = 2;
+    return e;
+  }
+
+  get weapon(): WeaponItem | null {
+    if (this.active === 2) return this.dagger;
+    if (this.active < 0) return null;
+    return this.swords[this.active] ?? null;
+  }
+
+  /** Camadas na região, de fora para dentro. O gibão está sempre por baixo. */
+  layersAt(region: Region): LayerHit[] {
+    const out: LayerHit[] = [];
+    for (const s of SLOTS) {
+      const it = this.armor[s];
+      if (!it) continue;
+      const def = PIECES[it.piece];
+      const cov = def.covers[region];
+      if (!cov) continue;
+      if ((it.integrity[region] ?? 0) <= 0) continue;
+      out.push({ layer: def.layer, item: it, def, coverage: cov.coverage, gaps: cov.gaps as GapId[] });
+    }
+    out.sort((a, b) => (a.layer === 'plate' ? 0 : a.layer === 'mail' ? 1 : 2) - (b.layer === 'plate' ? 0 : b.layer === 'mail' ? 1 : 2));
+    out.push({ layer: 'gambeson', item: null, def: null, coverage: 1, gaps: [] });
+    return out;
+  }
+
+  /** Massa de armadura por osso (kg), para a física. */
+  massPerBone(): number[] {
+    const m = new Array(BONE_COUNT).fill(0);
+    for (const s of SLOTS) {
+      const it = this.armor[s];
+      if (!it) continue;
+      const def = PIECES[it.piece];
+      const regions = (Object.keys(def.covers) as Region[]).filter((r) => (it.integrity[r] ?? 0) > 0);
+      if (!regions.length) continue;
+      const bones = BONES.map((b, i) => (regions.includes(b.region) ? i : -1)).filter((i) => i >= 0);
+      for (const b of bones) m[b] += def.mass / bones.length;
+    }
+    return m;
+  }
+
+  armorMass(): number { return this.massPerBone().reduce((a, b) => a + b, 0); }
+
+  /** Elmo fechado (abafa a voz). */
+  helmetClosed(): boolean {
+    const h = this.armor.helmet;
+    return !!h && !!PIECES[h.piece].closed && (h.integrity.head ?? 0) > 0;
+  }
+
+  /** Nível médio da armadura (0..4), para a IA e o HUD. */
+  armorLevel(): number {
+    let s = 0;
+    for (const sl of SLOTS) { const a = this.armor[sl]; if (a) s += PIECES[a.piece].level; }
+    return s / SLOTS.length;
+  }
+
+  regionLayerName(region: Region): LayerId {
+    return this.layersAt(region)[0].layer;
+  }
+}
+
+export { REGIONS, LAYERS };

@@ -1,0 +1,348 @@
+// Ragdoll ativo: um corpo Jolt por osso, juntas SwingTwist com motores de posição que perseguem a pose fantasma.
+// A pelve é carregada até o alvo (cápsula + animação) por uma mola de velocidade. Força 0 = ragdoll total.
+import type JoltNS from 'jolt-physics/wasm-compat';
+import { BONES, BONE_COUNT, B, GRIP_LOCAL } from '../skeleton.ts';
+import {
+  q4, qConj, qFromAxisAngle, qFromTo, qMul, qNorm, qRot, qToRotVec, v3, vAdd, vNorm, vSub, type Q4, type V3,
+} from '../math.ts';
+import { L_BODY, L_DEBRIS, L_LIMB, type JBody, type PhysicsWorld } from '../physics/jolt.ts';
+import type { WorldPose } from '../anim/pose.ts';
+import { DT } from '../constants.ts';
+
+export interface SwordShapeDef {
+  bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number; mass: number;
+}
+
+const _a = v3(), _b = v3(), _q = q4(), _q2 = q4(), _rv = v3(), _rv2 = v3();
+
+/** Cria a forma de uma cápsula entre a e b (referencial do osso). */
+function capsuleShape(J: any, a: V3, b: V3, r: number): JoltNS.ShapeSettings {
+  const d = vSub(v3(), b, a);
+  const len = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  const mid = v3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  const rot = qFromTo(q4(), v3(0, 1, 0), vNorm(v3(), d));
+  const inner = new J.CapsuleShapeSettings(Math.max(0.005, len / 2), r);
+  return new J.RotatedTranslatedShapeSettings(new J.Vec3(mid.x, mid.y, mid.z), new J.Quat(rot.x, rot.y, rot.z, rot.w), inner);
+}
+
+/** Forma da mão com a espada: punho fechado + lâmina + guarda + pomo, no referencial da mão (lâmina em +Z a partir do punho). */
+export function handSwordShape(J: any, sword: SwordShapeDef | null): JoltNS.ShapeSettings {
+  const hb = BONES[B.HandR];
+  const hand = capsuleShape(J, hb.capA, hb.capB, hb.radius);
+  if (!sword) return hand;
+  const cs = new J.StaticCompoundShapeSettings();
+  const g = GRIP_LOCAL;
+  cs.AddShape(new J.Vec3(0, 0, 0), new J.Quat(0, 0, 0, 1), hand, 0);
+  const bladeStart = 0.07;
+  const bl = sword.bladeLength;
+  // lâmina: caixa fina; meio a partir da guarda
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z + bladeStart + bl / 2), new J.Quat(0, 0, 0, 1),
+    new J.BoxShapeSettings(new J.Vec3(0.008, sword.bladeWidth / 2, bl / 2), 0.003), 0);
+  // guarda (cruz)
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z + 0.055), new J.Quat(0, 0, 0, 1),
+    new J.BoxShapeSettings(new J.Vec3(0.012, sword.guardWidth / 2, 0.012), 0.004), 0);
+  // pomo
+  cs.AddShape(new J.Vec3(g.x, g.y, g.z - sword.gripLength + 0.02), new J.Quat(0, 0, 0, 1), new J.SphereShapeSettings(0.028), 0);
+  return cs;
+}
+
+export interface RagdollOpts {
+  groupId: number;
+  /** Massa extra (armadura) por osso, kg. */
+  extraMass: number[];
+  sword: SwordShapeDef | null;
+}
+
+const LEG_BONES = [B.ThighR, B.ShinR, B.FootR, B.ThighL, B.ShinL, B.FootL];
+
+export class Ragdoll {
+  readonly bodies: JBody[] = [];
+  readonly constraints: (JoltNS.SwingTwistConstraint | null)[] = [];
+  /** Força do motor por osso (0..1), multiplicada pela força global. */
+  readonly boneStrength = new Float32Array(BONE_COUNT).fill(1);
+  /** Força global dos motores 0..1. */
+  strength = 1;
+  /** Força da mola da pelve 0..1. */
+  pelvisDrive = 1;
+  private lastMotorScale = new Float32Array(BONE_COUNT).fill(-1);
+  private readonly J: any;
+  readonly mass: number[] = [];
+  private tq: JoltNS.Quat;
+  private tv: JoltNS.Vec3;
+  private tv2: JoltNS.Vec3;
+  severed = new Uint8Array(BONE_COUNT);
+
+  private phys: PhysicsWorld;
+  readonly opts: RagdollOpts;
+  constructor(phys: PhysicsWorld, opts: RagdollOpts, pose: WorldPose) {
+    this.phys = phys; this.opts = opts;
+    const J = (this.J = phys.J);
+    this.tq = new J.Quat(); this.tv = new J.Vec3(); this.tv2 = new J.Vec3();
+    // 1) corpos na pose de repouso transladada para a posição da pelve atual (constraints são criadas no repouso)
+    const base = pose.pos[B.Pelvis];
+    const restPos: V3[] = [];
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const bd = BONES[i];
+      const p = bd.parent < 0 ? v3(base.x, base.y, base.z) : vAdd(v3(), restPos[bd.parent], bd.offset);
+      restPos.push(p);
+      const shapeSettings = i === B.HandR ? handSwordShape(J, opts.sword) : capsuleShape(J, bd.capA, bd.capB, bd.radius);
+      const shape = shapeSettings.Create().Get();
+      const cs = new J.BodyCreationSettings(shape, new J.RVec3(p.x, p.y, p.z), new J.Quat(0, 0, 0, 1), J.EMotionType_Dynamic, L_BODY);
+      const m = bd.mass + (opts.extraMass[i] ?? 0) + (i === B.HandR && opts.sword ? opts.sword.mass : 0);
+      this.mass.push(m);
+      cs.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+      cs.mMassPropertiesOverride.mMass = m;
+      cs.mFriction = 0.6;
+      cs.mRestitution = 0.05;
+      cs.mLinearDamping = 0.05;
+      cs.mAngularDamping = 0.15;
+      cs.mMaxAngularVelocity = 40;
+      cs.mMaxLinearVelocity = 60;
+      cs.mAllowSleeping = false; // cavaleiro vivo nunca dorme (dormir e acordar dá solavanco)
+      cs.mMotionQuality = i === B.HandR ? J.EMotionQuality_LinearCast : J.EMotionQuality_Discrete;
+      cs.mCollisionGroup = new J.CollisionGroup(phys.groupFilter, opts.groupId, i);
+      const body = phys.bi.CreateBody(cs);
+      J.destroy(cs);
+      phys.bi.AddBody(body.GetID(), J.EActivation_Activate);
+      phys.owners.set(body.GetID().GetIndexAndSequenceNumber(), { kind: 'knight', id: opts.groupId, part: i });
+      this.bodies.push(body);
+    }
+    // 2) juntas
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const bd = BONES[i];
+      if (!bd.joint) { this.constraints.push(null); continue; }
+      const jd = bd.joint;
+      const s = new J.SwingTwistConstraintSettings();
+      s.mSpace = J.EConstraintSpace_WorldSpace;
+      const jp = restPos[i];
+      s.mPosition1 = new J.RVec3(jp.x, jp.y, jp.z);
+      s.mPosition2 = new J.RVec3(jp.x, jp.y, jp.z);
+      const normalAxis = v3(
+        jd.twistAxis.y * jd.planeAxis.z - jd.twistAxis.z * jd.planeAxis.y,
+        jd.twistAxis.z * jd.planeAxis.x - jd.twistAxis.x * jd.planeAxis.z,
+        jd.twistAxis.x * jd.planeAxis.y - jd.twistAxis.y * jd.planeAxis.x,
+      );
+      const rc = qMul(q4(),
+        qFromAxisAngle(q4(), normalAxis.x, normalAxis.y, normalAxis.z, ((jd.centerNormalDeg ?? 0) * Math.PI) / 180),
+        qFromAxisAngle(q4(), jd.planeAxis.x, jd.planeAxis.y, jd.planeAxis.z, (jd.centerDeg * Math.PI) / 180));
+      const t1 = qRot(v3(), rc, jd.twistAxis), p1 = qRot(v3(), rc, jd.planeAxis);
+      s.mTwistAxis1 = new J.Vec3(t1.x, t1.y, t1.z);
+      s.mPlaneAxis1 = new J.Vec3(p1.x, p1.y, p1.z);
+      s.mTwistAxis2 = new J.Vec3(jd.twistAxis.x, jd.twistAxis.y, jd.twistAxis.z);
+      s.mPlaneAxis2 = new J.Vec3(jd.planeAxis.x, jd.planeAxis.y, jd.planeAxis.z);
+      // No Jolt, NormalHalfCone limita a rotação EM TORNO do eixo do plano (o twist gira no plano twist×normal)
+      // e PlaneHalfCone limita a rotação em torno do eixo normal. Aqui planeConeDeg = rotação em torno de planeAxis.
+      s.mNormalHalfConeAngle = (jd.planeConeDeg * Math.PI) / 180;
+      s.mPlaneHalfConeAngle = (jd.normalConeDeg * Math.PI) / 180;
+      s.mTwistMinAngle = (jd.twistMinDeg * Math.PI) / 180;
+      s.mTwistMaxAngle = (jd.twistMaxDeg * Math.PI) / 180;
+      s.mMaxFrictionTorque = 0.5;
+      s.mNumVelocityStepsOverride = 16;
+      s.mNumPositionStepsOverride = 4;
+      for (const ms of [s.mSwingMotorSettings, s.mTwistMotorSettings]) {
+        ms.mSpringSettings.mFrequency = jd.freq;
+        ms.mSpringSettings.mDamping = 1;
+        ms.mMaxTorqueLimit = jd.torque;
+        ms.mMinTorqueLimit = -jd.torque;
+      }
+      const c = J.castObject(s.Create(this.bodies[bd.parent], this.bodies[i]), J.SwingTwistConstraint) as JoltNS.SwingTwistConstraint;
+      J.destroy(s);
+      phys.system.AddConstraint(c);
+      c.SetSwingMotorState(J.EMotorState_Position);
+      c.SetTwistMotorState(J.EMotorState_Position);
+      this.constraints.push(c);
+    }
+    // 3) leva os corpos para a pose atual
+    this.teleport(pose);
+  }
+
+  /** Posiciona todos os corpos na pose dada, zerando velocidades (ou usando vel). */
+  teleport(pose: WorldPose, vel?: V3) {
+    const J = this.J;
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const p = pose.pos[i], r = pose.rot[i];
+      const id = this.bodies[i].GetID();
+      this.phys.bi.SetPositionAndRotation(id, this.phys.rvec(p.x, p.y, p.z), this.phys.quat(r), J.EActivation_Activate);
+      this.tv.Set(vel?.x ?? 0, vel?.y ?? 0, vel?.z ?? 0);
+      this.tv2.Set(0, 0, 0);
+      this.phys.bi.SetLinearAndAngularVelocity(id, this.tv, this.tv2);
+    }
+  }
+
+  /** Lê as transformações reais dos corpos. */
+  read(out: WorldPose) {
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const b = this.bodies[i];
+      const p = b.GetPosition(), r = b.GetRotation();
+      const o = out.pos[i], q = out.rot[i];
+      o.x = p.GetX(); o.y = p.GetY(); o.z = p.GetZ();
+      q.x = r.GetX(); q.y = r.GetY(); q.z = r.GetZ(); q.w = r.GetW();
+    }
+  }
+
+  linVel(i: number, out: V3): V3 {
+    const v = this.bodies[i].GetLinearVelocity();
+    out.x = v.GetX(); out.y = v.GetY(); out.z = v.GetZ();
+    return out;
+  }
+
+  /** Velocidade de um ponto (mundo) preso ao corpo i. */
+  pointVel(i: number, p: V3, out: V3): V3 {
+    const b = this.bodies[i];
+    const v = b.GetLinearVelocity(), w = b.GetAngularVelocity(), c = b.GetCenterOfMassPosition();
+    const rx = p.x - c.GetX(), ry = p.y - c.GetY(), rz = p.z - c.GetZ();
+    const wx = w.GetX(), wy = w.GetY(), wz = w.GetZ();
+    out.x = v.GetX() + wy * rz - wz * ry;
+    out.y = v.GetY() + wz * rx - wx * rz;
+    out.z = v.GetZ() + wx * ry - wy * rx;
+    return out;
+  }
+
+  /**
+   * Antes do passo físico: motores perseguem as rotações locais do fantasma; pelve vai ao alvo.
+   * @param local rotações locais da pose alvo (repouso = identidade)
+   * @param pelvisTarget transformação de mundo alvo da pelve
+   * @param feedVel velocidade de mundo da cápsula (feed-forward)
+   */
+  drive(local: Q4[], pelvisTarget: { pos: V3; rot: Q4 }, feedVel: V3, current: WorldPose, feedAng?: V3) {
+    const J = this.J;
+    const st = this.strength;
+    for (let i = 1; i < BONE_COUNT; i++) {
+      const c = this.constraints[i];
+      if (!c || this.severed[i]) continue;
+      const s = st * this.boneStrength[i];
+      // atualiza limites de torque só quando muda bastante (cada chamada WASM custa)
+      const scale = Math.round(s * 40) / 40;
+      if (scale !== this.lastMotorScale[i]) {
+        this.lastMotorScale[i] = scale;
+        const jd = BONES[i].joint!;
+        const tq = jd.torque * scale;
+        const sw = c.GetSwingMotorSettings(), tw = c.GetTwistMotorSettings();
+        sw.mMaxTorqueLimit = tq; sw.mMinTorqueLimit = -tq;
+        tw.mMaxTorqueLimit = tq; tw.mMinTorqueLimit = -tq;
+        const f = scale > 0.02 ? jd.freq * (0.35 + 0.65 * scale) : 1;
+        sw.mSpringSettings.mFrequency = f; tw.mSpringSettings.mFrequency = f;
+        const mode = scale > 0.01 ? J.EMotorState_Position : J.EMotorState_Off;
+        c.SetSwingMotorState(mode); c.SetTwistMotorState(mode);
+        // compensação de gravidade proporcional à força: músculo firme segura o peso; golpeado, o membro cede
+        this.phys.bi.SetGravityFactor(this.bodies[i].GetID(), 1 - 0.85 * scale);
+      }
+      if (scale > 0.01) {
+        const q = local[i];
+        this.tq.Set(q.x, q.y, q.z, q.w);
+        c.SetTargetOrientationBS(this.tq);
+      }
+    }
+    // pelve: mola de velocidade
+    const pd = this.pelvisDrive;
+    if (pd > 0.001) {
+      const body = this.bodies[B.Pelvis];
+      const cp = current.pos[B.Pelvis], cr = current.rot[B.Pelvis];
+      const k = 0.55; // fração do erro corrigida por passo
+      const lv = body.GetLinearVelocity(), av = body.GetAngularVelocity();
+      const tx = (pelvisTarget.pos.x - cp.x) * k / DT + feedVel.x;
+      const ty = (pelvisTarget.pos.y - cp.y) * k / DT + feedVel.y;
+      const tz = (pelvisTarget.pos.z - cp.z) * k / DT + feedVel.z;
+      const blend = Math.min(1, pd);
+      this.tv.Set(lv.GetX() + (tx - lv.GetX()) * blend, lv.GetY() + (ty - lv.GetY()) * blend, lv.GetZ() + (tz - lv.GetZ()) * blend);
+      // rotação
+      qMul(_q, pelvisTarget.rot, qConj(_q2, cr));
+      qNorm(_q, _q);
+      qToRotVec(_rv, _q);
+      const kr = 0.45;
+      const wx = (_rv.x * kr) / DT + (feedAng?.x ?? 0), wy = (_rv.y * kr) / DT + (feedAng?.y ?? 0), wz = (_rv.z * kr) / DT + (feedAng?.z ?? 0);
+      this.tv2.Set(av.GetX() + (wx - av.GetX()) * blend, av.GetY() + (wy - av.GetY()) * blend, av.GetZ() + (wz - av.GetZ()) * blend);
+      this.phys.bi.SetLinearAndAngularVelocity(body.GetID(), this.tv, this.tv2);
+    }
+  }
+
+  /**
+   * Assistência de corpo inteiro (mão de deus): cada corpo persegue sua transformação de mundo no fantasma.
+   * Usada em manobras que os motores locais sozinhos não fazem (cambalhota, levantar).
+   */
+  assistAll(ghost: WorldPose, prevGhost: WorldPose, gain: number, current: WorldPose) {
+    if (gain <= 0.001) return;
+    const k = 0.35, kr = 0.3;
+    for (let i = 1; i < BONE_COUNT; i++) {
+      if (this.severed[i]) continue;
+      const b = this.bodies[i];
+      const cp = current.pos[i], gp = ghost.pos[i], pp = prevGhost.pos[i];
+      const lv = b.GetLinearVelocity(), av = b.GetAngularVelocity();
+      const tx = ((gp.x - cp.x) * k + (gp.x - pp.x)) / DT, ty = ((gp.y - cp.y) * k + (gp.y - pp.y)) / DT, tz = ((gp.z - cp.z) * k + (gp.z - pp.z)) / DT;
+      this.tv.Set(lv.GetX() + (tx - lv.GetX()) * gain, lv.GetY() + (ty - lv.GetY()) * gain, lv.GetZ() + (tz - lv.GetZ()) * gain);
+      qMul(_q, ghost.rot[i], qConj(_q2, current.rot[i]));
+      qToRotVec(_rv, qNorm(_q, _q));
+      qMul(_q, ghost.rot[i], qConj(_q2, prevGhost.rot[i]));
+      qToRotVec(_rv2, qNorm(_q, _q));
+      const wx = (_rv.x * kr + _rv2.x) / DT, wy = (_rv.y * kr + _rv2.y) / DT, wz = (_rv.z * kr + _rv2.z) / DT;
+      this.tv2.Set(av.GetX() + (wx - av.GetX()) * gain, av.GetY() + (wy - av.GetY()) * gain, av.GetZ() + (wz - av.GetZ()) * gain);
+      this.phys.bi.SetLinearAndAngularVelocity(b.GetID(), this.tv, this.tv2);
+    }
+  }
+
+  /** Impulso num ponto de um corpo. */
+  impulse(i: number, p: V3, imp: V3) {
+    this.tv.Set(imp.x, imp.y, imp.z);
+    this.phys.bi.AddImpulse(this.bodies[i].GetID(), this.tv, this.phys.rvec(p.x, p.y, p.z));
+  }
+
+  /** Assistência de mundo num corpo: puxa a velocidade em direção a um alvo (usado nas mãos para golpes precisos). */
+  assist(i: number, target: V3, targetRot: Q4 | null, gain: number, current: WorldPose) {
+    if (gain <= 0 || this.severed[i]) return;
+    const b = this.bodies[i];
+    const cp = current.pos[i];
+    const lv = b.GetLinearVelocity();
+    const k = 0.5;
+    const tx = ((target.x - cp.x) * k) / DT, ty = ((target.y - cp.y) * k) / DT, tz = ((target.z - cp.z) * k) / DT;
+    this.tv.Set(lv.GetX() + (tx - lv.GetX()) * gain, lv.GetY() + (ty - lv.GetY()) * gain, lv.GetZ() + (tz - lv.GetZ()) * gain);
+    const av = b.GetAngularVelocity();
+    if (targetRot) {
+      qMul(_q, targetRot, qConj(_q2, current.rot[i]));
+      qToRotVec(_rv, qNorm(_q, _q));
+      const kr = 0.45;
+      this.tv2.Set(av.GetX() + ((_rv.x * kr) / DT - av.GetX()) * gain, av.GetY() + ((_rv.y * kr) / DT - av.GetY()) * gain, av.GetZ() + ((_rv.z * kr) / DT - av.GetZ()) * gain);
+    } else this.tv2.Set(av.GetX(), av.GetY(), av.GetZ());
+    this.phys.bi.SetLinearAndAngularVelocity(b.GetID(), this.tv, this.tv2);
+  }
+
+  /** Remove o ragdoll do mundo. */
+  dispose() {
+    for (const c of this.constraints) if (c) this.phys.system.RemoveConstraint(c);
+    for (const b of this.bodies) this.phys.removeBody(b);
+    this.bodies.length = 0;
+  }
+
+  /** Converte um corpo em destroço solto (desmembramento): desliga a junta e muda de grupo/camada. */
+  detach(bone: number, newGroup: number) {
+    const J = this.J;
+    const c = this.constraints[bone];
+    if (c) { this.phys.system.RemoveConstraint(c); this.constraints[bone] = null; }
+    this.severed[bone] = 1;
+    const b = this.bodies[bone];
+    this.phys.bi.SetObjectLayer(b.GetID(), L_DEBRIS);
+    this.phys.bi.SetCollisionGroup(b.GetID(), new J.CollisionGroup(this.phys.groupFilter, newGroup, bone));
+  }
+
+  /** Pernas animadas (em pé) não colidem com o estático; caído, colidem. */
+  legsOnStatic = true;
+  setLegsOnStatic(on: boolean) {
+    if (on === this.legsOnStatic) return;
+    this.legsOnStatic = on;
+    for (const i of LEG_BONES) {
+      if (this.severed[i]) continue;
+      this.phys.bi.SetObjectLayer(this.bodies[i].GetID(), on ? L_BODY : L_LIMB);
+    }
+  }
+
+  private friction = 0.6;
+  setFriction(f: number) {
+    if (f === this.friction) return;
+    this.friction = f;
+    for (let i = 0; i < BONE_COUNT; i++) if (!this.severed[i]) this.phys.bi.SetFriction(this.bodies[i].GetID(), f);
+  }
+
+  setGravityFactor(f: number) {
+    for (const b of this.bodies) this.phys.bi.SetGravityFactor(b.GetID(), f);
+  }
+}
+

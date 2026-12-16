@@ -1,6 +1,6 @@
 // Eventos que a sim emite a cada passo. Render, áudio e UI só reagem a eles (nunca mudam a sim).
-import type { V3 } from './math';
-import type { Region } from './skeleton';
+import type { V3 } from './math.ts';
+import type { Region } from './skeleton.ts';
 
 export type StrikeKind = 'cut' | 'thrust' | 'blunt' | 'kick';
 

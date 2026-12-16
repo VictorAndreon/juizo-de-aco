@@ -1,6 +1,6 @@
 // Mapas pequenos: sandbox de testes e o pátio do castelo (duelo).
-import { q4, qFromYaw, v3 } from '../math';
-import type { StaticBox, WorldDef } from './types';
+import { q4, qFromYaw, v3 } from '../math.ts';
+import type { StaticBox, WorldDef } from './types.ts';
 
 const box = (x: number, y: number, z: number, hx: number, hy: number, hz: number, mat: StaticBox['mat'], tag: string, yaw = 0): StaticBox =>
   ({ pos: v3(x, y, z), half: v3(hx, hy, hz), rot: yaw ? qFromYaw(q4(), yaw) : q4(), mat, tag });

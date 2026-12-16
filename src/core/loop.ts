@@ -1,5 +1,5 @@
 // Loop de passo fixo: a sim roda a 60 Hz; o render interpola com alpha.
-import { DT } from '../sim/constants';
+import { DT } from '../sim/constants.ts';
 
 export class FixedLoop {
   private acc = 0;
@@ -11,10 +11,11 @@ export class FixedLoop {
   paused = false;
   maxStepsPerFrame = 5;
   simMs = 0;
-  constructor(
-    private readonly stepFn: () => void,
-    private readonly renderFn: (alpha: number, frameDt: number, rawMs: number) => void,
-  ) {}
+  private readonly stepFn: () => void;
+  private readonly renderFn: (alpha: number, frameDt: number, rawMs: number) => void;
+  constructor(stepFn: () => void, renderFn: (alpha: number, frameDt: number, rawMs: number) => void) {
+    this.stepFn = stepFn; this.renderFn = renderFn;
+  }
   start() {
     if (this.running) return;
     this.running = true;

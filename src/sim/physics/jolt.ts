@@ -1,8 +1,8 @@
 // Carregamento do Jolt (WASM embutido: funciona igual no browser e no Node) e o mundo físico da sim.
 import initJolt from 'jolt-physics/wasm-compat';
 import type JoltNS from 'jolt-physics/wasm-compat';
-import { DT, GRAVITY, PHYSICS_SUBSTEPS } from '../constants';
-import type { Q4, V3 } from '../math';
+import { DT, GRAVITY, PHYSICS_SUBSTEPS } from '../constants.ts';
+import type { Q4, V3 } from '../math.ts';
 
 export type Jolt = typeof JoltNS;
 export type JBody = JoltNS.Body;
@@ -26,7 +26,8 @@ export const L_BODY = 1; // partes dos ragdolls
 export const L_DEBRIS = 2; // membros decepados, armas e peças soltas
 export const L_CHAR = 3; // cápsulas CharacterVirtual (só colidem com o estático)
 export const L_PROBE = 4; // consultas de sweep contra corpos
-const NUM_LAYERS = 5;
+export const L_LIMB = 5; // pernas de cavaleiro em pé: animadas, não tocam o estático (o chão é da cápsula)
+const NUM_LAYERS = 6;
 
 export interface RayHit { fraction: number; bodyId: number; point: V3 }
 
@@ -66,6 +67,10 @@ export class PhysicsWorld {
     objFilter.EnableCollision(L_DEBRIS, L_DEBRIS);
     objFilter.EnableCollision(L_CHAR, L_STATIC);
     objFilter.EnableCollision(L_PROBE, L_BODY);
+    objFilter.EnableCollision(L_LIMB, L_BODY);
+    objFilter.EnableCollision(L_LIMB, L_LIMB);
+    objFilter.EnableCollision(L_LIMB, L_DEBRIS);
+    objFilter.EnableCollision(L_PROBE, L_LIMB);
     const BP_STATIC = new Jm.BroadPhaseLayer(0);
     const BP_MOVING = new Jm.BroadPhaseLayer(1);
     const bpIface = new Jm.BroadPhaseLayerInterfaceTable(NUM_LAYERS, 2);
@@ -74,6 +79,7 @@ export class PhysicsWorld {
     bpIface.MapObjectToBroadPhaseLayer(L_DEBRIS, BP_MOVING);
     bpIface.MapObjectToBroadPhaseLayer(L_CHAR, BP_MOVING);
     bpIface.MapObjectToBroadPhaseLayer(L_PROBE, BP_MOVING);
+    bpIface.MapObjectToBroadPhaseLayer(L_LIMB, BP_MOVING);
     settings.mObjectLayerPairFilter = objFilter;
     settings.mBroadPhaseLayerInterface = bpIface;
     settings.mObjectVsBroadPhaseLayerFilter = new Jm.ObjectVsBroadPhaseLayerFilterTable(bpIface, 2, objFilter, NUM_LAYERS);

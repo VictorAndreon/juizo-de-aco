@@ -169,7 +169,7 @@ export class AudioEngine {
   /** Samples do freesound convertidos por `npm run assets` (se houver). */
   private async loadSamples() {
     try {
-      const r = await fetch('/assets/manifest.json');
+      const r = await fetch(`${import.meta.env.BASE_URL}assets/manifest.json`);
       if (!r.ok) return;
       const m = await r.json();
       const list: string[] = m.sounds ?? [];
@@ -177,7 +177,7 @@ export class AudioEngine {
         const cat = f.split('/').pop()!.split('__')[0];
         const key = SAMPLE_CATS[cat];
         if (!key) continue;
-        const data = await (await fetch('/assets/' + f)).arrayBuffer();
+        const data = await (await fetch(`${import.meta.env.BASE_URL}assets/${f}`)).arrayBuffer();
         const buf = await this.ctx!.decodeAudioData(data);
         if (!this.samples.has(key)) this.samples.set(key, []);
         this.samples.get(key)!.push(buf);

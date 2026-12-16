@@ -17,7 +17,7 @@ const CONTROLS: [string, string][] = [
   ['W A S D', 'andar'], ['Shift', 'correr'], ['Espaço', 'cambalhota na direção'],
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar)'],
   ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda; apertar na hora certa apara (parry)'],
-  ['Q', 'chute (quebra a guarda)'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado'],
+  ['Q', 'chute (quebra a guarda)'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
   ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
 
@@ -26,6 +26,7 @@ export class Menu {
   settings: Settings;
   onDuel: (s: Settings) => void = () => {};
   onTraining: (s: Settings) => void = () => {};
+  onBr: (s: Settings) => void = () => {};
   onPreset: (p: PresetName) => void = () => {};
   onSettings: (s: Settings) => void = () => {};
   private presetName: PresetName;
@@ -48,7 +49,7 @@ export class Menu {
           <button data-p="training">Campo de treino</button>
           <button data-p="options">Opções</button>
           <button data-p="controls">Controles</button>
-          <button disabled title="fase 6">Battle royale <em>em breve</em></button>
+          <button data-p="br">Battle royale</button>
           <button disabled title="fase 7">Online <em>em breve</em></button>
         </nav>
         <section class="panel" data-panel="duel">
@@ -59,6 +60,15 @@ export class Menu {
           <h3>Dificuldade</h3>
           <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, DIFFICULTIES[d].desc)).join('')}</div>
           <button class="go" data-a="fight">Lutar</button>
+        </section>
+        <section class="panel" data-panel="br">
+          <h3>Battle royale · o vale</h3>
+          <p>Dezesseis cavaleiros entram pela borda do vale só de gibão e adaga. Saqueie casas, carroças, acampamentos, o castelo — e os mortos.
+          A muralha de fogo fecha o vale até a torre. Só um sai andando.</p>
+          <h3>Dificuldade dos outros</h3>
+          <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, '')).join('')}</div>
+          <p class="hint"><kbd>E</kbd> revistar e saquear · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> trocar de arma · <kbd>G</kbd> largar · <kbd>B</kbd> enfaixar · morto, <kbd>Espaço</kbd> troca quem você assiste</p>
+          <button class="go" data-a="br">Entrar no vale</button>
         </section>
         <section class="panel" data-panel="training">
           <h3>Campo de treino</h3>
@@ -79,7 +89,7 @@ export class Menu {
           <table>${CONTROLS.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>
         </section>
       </div>
-      <div class="menu-foot">v0.1-duelo · F3 mostra o desempenho</div>`;
+      <div class="menu-foot">v0.2-br · F3 mostra o desempenho</div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
     r.addEventListener('click', (e) => this.click(e));
@@ -105,6 +115,7 @@ export class Menu {
     if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); return; }
     if (b.dataset.a === 'fight') this.onDuel(this.settings);
     if (b.dataset.a === 'train') this.onTraining(this.settings);
+    if (b.dataset.a === 'br') this.onBr(this.settings);
   }
 
   open(panel: string) {

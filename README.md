@@ -10,7 +10,7 @@ git checkout claude/clever-davinci-nlvxls
 npm install
 npm run dev
 ```
-Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
+Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?scene=br` (battle royale), `?scene=sandbox`, `?scene=vale` (câmera livre no vale: WASD, Shift, mouse), `?preset=baixo`, `?stats`, `?wx=0.8` (fixa o clima: 0 entardecer → 1 noite de chuva).
 
 ## Controles
 | Tecla | Ação |
@@ -25,6 +25,9 @@ Abra http://localhost:5173 (abre no menu). Atalhos por URL: `?scene=duel`, `?sce
 | E | executar quem está no chão ou atordoado |
 | B | enfaixar (estanca o sangue) |
 | Tab / botão do meio | travar no adversário |
+| E (battle royale) | revistar baú, armeiro, carroça, cadáver; pegar arma do chão |
+| 1 / 2 / 3 · G | trocar entre as duas espadas e a adaga · largar a arma |
+| Espaço (morto) | assistir outro cavaleiro |
 | Esc | pausa · F3 desempenho |
 
 ## Ferramentas

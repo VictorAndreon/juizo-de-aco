@@ -5,9 +5,9 @@ import { Biquad, OnePole, addMode, addNoiseBurst, fadeEdges, normalize, rng, sof
 export type SfxKind =
   | 'clash' | 'parry' | 'scrape' | 'dent' | 'flesh' | 'stab' | 'bone' | 'mail' | 'chop'
   | 'whoosh' | 'whooshHeavy' | 'stepMud' | 'stepStone' | 'stepWood' | 'stepWater' | 'fall' | 'kick' | 'roll' | 'clank' | 'drop'
-  | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell';
+  | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell' | 'creak';
 export const SFX_KINDS: SfxKind[] = ['clash', 'parry', 'scrape', 'dent', 'flesh', 'stab', 'bone', 'mail', 'chop', 'whoosh', 'whooshHeavy',
-  'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell'];
+  'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell', 'creak'];
 /** Sons em laço (ambiente). */
 export const LOOPS: SfxKind[] = ['fire', 'rain', 'wind'];
 
@@ -296,6 +296,25 @@ export function synthSfx(kind: SfxKind, seed: number): Float32Array {
           o[at + i] += (fs[0].run(src) + fs[1].run(src) * 0.7 + fs[2].run(src) * 0.4) * e;
         }
       }
+      break;
+    }
+    case 'creak': {
+      // tampa de baú / madeira velha: atrito gruda-solta (pulsos que excitam a tábua) + baque no fim
+      o = buf(0.9);
+      const dur = r2(R, 0.45, 0.65), f0 = r2(R, 380, 620);
+      let ph = 0;
+      for (let i = 0; i < dur * sr; i++) {
+        const t = i / sr;
+        ph += (28 + 55 * Math.sin(t / dur * Math.PI) + 12 * Math.sin(t * 31)) / sr;
+        if (ph >= 1) {
+          ph -= 1;
+          const a = 0.05 * Math.sin(t / dur * Math.PI) * r2(R, 0.6, 1.1);
+          addMode(o, sr, i, f0 * r2(R, 0.97, 1.03), a, 0.012);
+          addMode(o, sr, i, f0 * 2.7 * r2(R, 0.97, 1.03), a * 0.4, 0.008);
+        }
+      }
+      addNoiseBurst(o, sr, Math.floor(dur * sr), 0.05, 180, 1, 0.5, R, 0.002, 'lp');
+      addMode(o, sr, Math.floor(dur * sr), r2(R, 110, 150), 0.25, 0.08);
       break;
     }
     case 'bell': {

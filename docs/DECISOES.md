@@ -171,3 +171,46 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - **Som por área**: o reverb troca pela menor área que contém o ouvinte (pedra no castelo, aberto nos campos, abafado
   na floresta, vila); passo pela superfície real sob o pé (`surfaceAt`: estático, água, splat).
 - **Câmera livre do vale** (`scene=vale`): WASD/Shift voando rente ao chão, órbita até 400 m.
+
+## F6 Battle royale
+- **16 cavaleiros na borda do vale** (anel de spawns a ~385 m), cada um num lugar e com um nome sorteados pela seed.
+  Todos começam iguais: **gibão, adaga e 1 bandagem**. O que separa os vivos é o que acham — e de quem tiram.
+- **Muralha de fogo em 6 etapas** (espera → avanço): raios 520 → 300 → 190 → 110 → 55 → 22 → 0, ~8 min e 45 s até
+  fechar. O centro final é sorteado perto da frente do castelo (a torre é o último lugar seguro, não o pátio fechado).
+  Cada centro anda no máximo metade da redução do raio, com desvio lateral: o próximo círculo é sempre alcançável.
+- **Dano do fogo** cresce por etapa (1 → 10 por segundo) e com a profundidade (até 2× a 40 m da borda); fechado, 15/s.
+  Quem queima grita (`burn`) e pega fogo no corpo (chamas nos ossos). **O último que te feriu nos últimos
+  20 s leva o abate** de quem morre no fogo ("A jogou B no fogo") — empurrar para a muralha vale.
+- **Saque em tempo de mundo**: revistar trava o cavaleiro agachado por 0,7 s + 0,55 s por peça de armadura + 0,2 s por
+  arma (+0,3 s para abrir). Golpe que entra interrompe. Saquear é se expor — é o risco que dá sentido ao loot.
+- **Pega só o que melhora** (planTake): a melhor peça de cada encaixe se ganhar ≥ 8 pontos, as duas melhores espadas,
+  adaga se não tiver, bandagens até 5. O que você trocou **fica no recipiente** para o próximo. Um E faz tudo (sem
+  tela de inventário: o jogo é de espada, não de planilha).
+- **Onde está o quê** (`data/loot.json`): barris e carroças dão bandagens e lixo; casas e acampamentos dão peças
+  soltas; baús e armeiros do castelo dão placa e espadas boas; o tesouro da torre é o melhor do mapa. Qualidade
+  enferrujada/comum/fina muda dano, peso e integridade.
+- **Cadáveres** são recipientes: tudo que o morto vestia e carregava. Tirar a couraça de um morto é o caminho mais
+  rápido para a placa.
+- **Armas**: duas espadas no cinto + a adaga (1/2/3 troca; G larga). Pegar arma do chão com E.
+- **LOD de física**: no máximo ~4 ragdolls completos perto da câmera além dos obrigatórios (caído, mutilado, morrendo,
+  executado). Os outros andam só com a cápsula e a pose animada vira o colisor dos golpes (o acerto não depende do
+  ragdoll). O ragdoll nasce da pose atual com a velocidade da cápsula e só é desfeito parado e com erro de pose < 7 cm:
+  sem pulo visível. Cadáveres congelam quando assentam (ou 10 s depois).
+- **IA de BR por utilidade** sobre o bot de duelo: avalia a cada ~0,3 s fugir (vida baixa e inimigo mais forte perto),
+  lutar (perto, ou quem te feriu há pouco, ou alguém executável), enfaixar (longe do perigo), voltar para a zona
+  (a borda chegando), caçar (bem equipado ou no fim) e saquear (valor do saque × e^(−d/85)); anda contornando
+  estáticos e árvores, entra no pátio e na igreja pelo portão, corre com histerese de vigor, se desempaca.
+- **Morto, você assiste** quem te matou (2,5 s no seu corpo antes), Espaço troca. O resultado aparece 5,5 s depois
+  (dá para continuar assistindo) e de novo no fim: colocação, abates, tempo vivo, quem te matou e como, onde você
+  acertou (dano por região).
+- **Abates no canto**: "A decapitou B", "A executou B", "A jogou B no fogo", "B queimou na muralha", "B sangrou até a
+  morte (A)", senão "A matou B · estocada na garganta".
+- **HUD do BR**: de pé/abates no topo, tempo da muralha, seta e metros até a próxima zona quando você está fora dela
+  (laranja pulsando dentro do fogo), mapa no canto com o anel atual, o próximo tracejado e cruzes vermelhas onde
+  alguém morreu, o que E faz (apagado se não melhora nada), barra do saque, o cinto (1/2/3) e o que você pegou.
+- **Muralha no render**: cortina circular seguindo o chão, chamas em shader (ruído esticado, altura variando ao longo
+  do anel), fumaça escura por cima, brasas no trecho perto da câmera, uma luz laranja pulsando nesse trecho. O chão
+  de fora vira cinza com uma faixa de brasas na borda, as árvores carbonizam e a grama some — o vale queimado fica.
+- **Som**: rugido grave vindo do ponto mais perto do anel (mais alto dentro do fogo), sino três vezes a cada aviso,
+  tampa de baú rangendo, malha remexida no cadáver.
+- **Clima pela zona**: o progresso da muralha dirige o entardecer → noite de chuva; a última etapa é no escuro.

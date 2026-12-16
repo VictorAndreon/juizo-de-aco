@@ -27,6 +27,9 @@ export const SCENES: Record<string, string> = {
   'vila-chamas': 'scene=vale&shot=vale&ox=205&oz=-35&oh=1&oy=2.2&op=0.16&od=30&wx=0.55',
   floresta: 'scene=vale&shot=vale&ox=-230&oz=30&oh=1.5&oy=1&op=0.08&od=10&wx=0.2',
   'castelo-ruinas': 'scene=vale&shot=vale&ox=0&oz=205&oh=2&oy=3.3&op=0.2&od=34&wx=0.85',
+  // F6: battle royale
+  br: 'shot=br&seed=4&at=150',
+  'br-muralha': 'shot=br&seed=4&at=200&view=wall',
 };
 
 mkdirSync('shots', { recursive: true });

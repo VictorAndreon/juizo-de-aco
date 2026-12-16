@@ -372,6 +372,23 @@ export class AudioEngine {
     // chuva
     const rl = this.loops.get('rain');
     if (rl) rl.g.gain.setTargetAtTime(this.rain * 0.8, now, 0.5);
+    // muralha de fogo: rugido grave vindo do ponto mais próximo do anel
+    const br = sim.br;
+    if (br) {
+      let wl = this.loops.get('wall');
+      if (!wl) {
+        this.loop('wall', 'fire', 0, p);
+        wl = this.loops.get('wall')!;
+        wl.src.playbackRate.value = 0.55;
+        wl.pan!.refDistance = 14; wl.pan!.maxDistance = 400; wl.pan!.rolloffFactor = 0.8;
+      }
+      const z = br.zone.cur, dx = p.x - z.x, dz = p.z - z.z, d = Math.hypot(dx, dz) || 1;
+      const out = d > z.r;
+      const wx = out ? p.x : z.x + (dx / d) * z.r, wz = out ? p.z : z.z + (dz / d) * z.r;
+      this.setPos(wl.pan!, { x: wx, y: p.y + 3, z: wz });
+      const dist = Math.abs(d - z.r);
+      wl.g.gain.setTargetAtTime(dist < 260 ? 2.2 * Math.min(1, 30 / (dist + 10)) + (out ? 1.2 : 0) : 0, now, 0.3);
+    } else this.loops.get('wall')?.g.gain.setTargetAtTime(0, now, 0.2);
     // corvos e sino ao longe
     this.ambT.crow -= dt; this.ambT.bell -= dt;
     const far = (d: number) => { const a = Math.random() * Math.PI * 2; return { x: p.x + Math.cos(a) * d, y: p.y + 8, z: p.z + Math.sin(a) * d }; };
@@ -400,6 +417,17 @@ export class AudioEngine {
         case 'footstep': this.sfx(stepFor(e.surface), e.pos, (e.surface === 'water' ? 0.4 : 0.22) + e.heavy * 0.3, { send: 0.12, hrtf: false }); break;
         case 'disarm': { const k = sim.knights[e.knight]; if (k) this.sfx('drop', k.body.pos[B.HandR], 0.7, { delay: 0.45 }); break; }
         case 'voice': { const k = sim.knights[e.knight]; if (k && !(k.severed[B.Head] && e.cat !== 'choke')) this.voice(k, e.cat, e.intensity, listener); break; }
+        case 'loot': {
+          const k = sim.knights[e.knight];
+          if (!k) break;
+          const at = k.body.pos[B.Pelvis];
+          if (e.kind === 'corpse') this.sfx('mail', at, 0.45, { rate: 0.8 });
+          else if (e.kind !== 'weapon' && e.kind !== 'barrel' && e.kind !== 'cart') this.sfx('creak', at, 0.8, { send: 0.25 });
+          else this.sfx('stepWood', at, 0.5);
+          break;
+        }
+        case 'pickup': { const k = sim.knights[e.knight]; if (k) this.sfx(/Bandagem/.test(e.item) ? 'roll' : 'clank', k.body.pos[B.Chest], 0.35); break; }
+        case 'announce': for (let i = 0; i < 3; i++) this.sfx('bell', { x: listener.x + 60, y: listener.y + 20, z: listener.z + 90 }, 1.5, { delay: i * 1.6, hrtf: false, send: 0.6 }); break;
         case 'thunder': this.sfx('thunder', { x: listener.x, y: listener.y + 30, z: listener.z }, 1.4 * e.intensity, { delay: e.delay, hrtf: false, send: 0.5 }); break;
         default: break;
       }

@@ -118,3 +118,39 @@
 - Testes: `tests/mundo.test.ts` (vale determinístico pela seed; chão do Jolt = `heightAt` < 5 cm; cavaleiro de placa
   anda e rola no declive sem afundar; 16 spawns em chão válido; superfície água/pedra/madeira). 41 testes verdes.
 - Prints novos: `vale-*` (visão geral), `vila-chamas-*`, `floresta-*`, `castelo-ruinas-*`.
+- Bench nuvem do vale (`--map=valley`, nova linha de base, 16 cavaleiros na vila): Baixo p50 283 ms / p95 383 ms,
+  Ultra p50 1383 / p95 1583 (SwiftShader: só regressão). O timeout do bench headless subiu para 25 min.
+
+## F6 Battle royale
+- `src/sim/br/zone.ts`: muralha em 6 etapas (espera/avanço), centros sorteados que andam para o fim perto do castelo,
+  dano por etapa, avisos. `src/sim/br/loot.ts`: recipientes, sorteio pela tabela `data/loot.json` (bandagens, peças,
+  espadas, qualidade), o que pegar (`planTake`), valor do saque, tempo de revistar, itens de cadáver.
+- `src/sim/br/br.ts` (`BattleRoyale`): começo (gibão, adaga, 1 bandagem), fogo (dano, grito, abate para quem feriu
+  por último), colocação e abates pelos eventos de morte, cadáveres viram recipientes, fim com um de pé; E revista o
+  mais perto (recipiente, cadáver, arma no chão), o saque leva tempo e o golpe interrompe; troca de armadura e armas.
+- Vale: baús nas casas e na igreja, armeiros, baús e o tesouro da torre no castelo, carroças e barris da vila,
+  10 acampamentos com fogueira e baú, cercados com portão (pátio, igreja) para a IA, centro final da zona.
+- `src/sim/knight/lod.ts` (`PhysLod`): ragdolls completos só para quem precisa (caído, mutilado, morrendo) + os ~4 mais
+  importantes perto do foco; os outros andam de cápsula com a pose animada como colisor dos golpes; criação e
+  remoção sem pulo; cadáveres congelam. `hits.ts` não exige mais ragdoll. `Knight.teleport`, `freeze`,
+  `onArmorChanged` (peso, ragdoll), `selectWeapon` (1/2/3), `dropActive` (G).
+- `src/sim/world/obstacles.ts` (grade de estáticos e troncos) e `src/sim/ai/brbot.ts` (`BrBot`): IA por utilidade
+  (saquear, zona, caçar, fugir, lutar, enfaixar, vagar) usando o `DuelBot` para lutar; desvia de obstáculos, entra por
+  portões, se desempaca.
+- `src/game/match.ts`: modo `br` (16 na borda, nomes e dificuldades sorteados, espectar quem te matou ou o líder,
+  piloto automático de BR). Menu: Battle royale (dificuldade dos outros, Entrar no vale). `scene=br` na URL.
+- Render: `zonefx.ts` (muralha: chamas em shader numa cortina que segue o chão, fumaça, brasas, luz; chamas nos
+  corpos que queimam), chão de fora vira cinza com brasas na borda, árvores carbonizam, grama some; `lootview.ts`
+  (baús com tampa que abre, armeiros com as espadas que restam); toras nos acampamentos.
+- `src/ui/brhud.ts`: de pé/abates, muralha (tempo, seta e metros até a zona), mapa com anéis e mortes, o que E faz,
+  barra do saque, cinto 1/2/3, coletas, abates no canto, anúncios, espectador, resultado (colocação, abates, tempo
+  vivo, quem te matou e como, onde você acertou). Áudio: rugido da muralha, sino nos avisos, tampa rangendo (`creak`).
+- Teste `tests/br.test.ts`: BR headless de 16 bots (seed 3) termina com 1 vencedor antes de 15 min de jogo, sem NaN,
+  colocações 1..16, > 5 abates, > 10 saques, ≤ 12 ragdolls ativos, cadáveres congelados; saque (couraça troca a loriga,
+  a loriga fica no baú, peso sobe); fogo mata com causa `fire`. 44 testes verdes.
+- BR headless seed 1: vencedor aos 401 s de jogo, 29 s reais (~1,0–1,5 ms por passo com 16 cavaleiros), 23 saques
+  e 57 itens, no máximo 4 ragdolls ativos fora os obrigatórios.
+- Prints novos: `br-*` (do ombro, com HUD, espectando), `br-muralha-*` (a muralha de perto). `scripts/smoke-br.ts`:
+  menu → BR → andar, E, 3 → morrer no fogo (zona rápida) → resultado, sem erros no console.
+- Para depois: a base da muralha ainda clareia demais de perto; mapa do canto sem estradas; o bot às vezes empaca
+  em cerca baixa; não há animação de abrir o baú (só agachar).

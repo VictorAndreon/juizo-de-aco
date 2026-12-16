@@ -173,9 +173,11 @@ export class Match {
   /** O jogador passa a ser dirigido por um bot (vídeos, prints, modo demonstração). */
   autopilot(diff: Difficulty = 'campeao') {
     const p = this.player;
-    if (p && !this.bots[p.id]) this.bots[p.id] = new DuelBot(p, diff, this.cfg.seed * 2 + 1);
+    if (!p) return;
+    if (this.cfg.mode === 'br') this.brBots[p.id] ??= new BrBot(p, diff, this.cfg.seed * 2 + 1);
+    else if (!this.bots[p.id]) this.bots[p.id] = new DuelBot(p, diff, this.cfg.seed * 2 + 1);
   }
-  get autopiloted() { return !!(this.player && this.bots[this.player.id]); }
+  get autopiloted() { return !!(this.player && (this.bots[this.player.id] || this.brBots[this.player.id])); }
 
   /** O adversário do jogador no duelo (ou o primeiro outro cavaleiro). */
   get foe(): Knight | null {
@@ -221,7 +223,8 @@ export class Match {
       const killer = this.spectate < 0 && p.killer >= 0 && !sim.knights[p.killer].dead ? p.killer : -1;
       this.spectate = killer >= 0 ? killer : this.leader();
     }
-    if (br.over && br.winner >= 0 && p?.dead) this.spectate = br.winner;
+    if (!p && (this.spectate < 0 || sim.knights[this.spectate].dead)) this.spectate = this.leader();
+    if (br.over && br.winner >= 0 && (!p || p.dead)) this.spectate = br.winner;
     const f = p && !p.dead ? p.id : this.spectate;
     if (sim.lod) sim.lod.focus = f >= 0 ? [f] : [];
   }

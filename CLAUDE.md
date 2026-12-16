@@ -14,7 +14,7 @@ Diário por fase: `docs/DIARIO.md`. Assets: `docs/ASSETS.md`. Créditos: `docs/C
 - `npm run shots` (prints em `shots/`, Baixo e Ultra) · `npm run bench` (ms/quadro em `bench/`; `-- --headed` no PC com GPU)
 - `node scripts/video.ts <nome> "<query>" [s]` (clipe + quadros em `videos/`) · `npm run assets` · `npm run assets:fetch`
 - Parâmetros de URL: `scene=sandbox|duel|br|bench|menu|vale`, `map=valley|courtyard`, `wx=0..1` (clima), `preset=baixo|medio|alto|ultra`, `backend=webgl2|webgpu`,
-  `seed=N`, `stats` (abre o F3), `shot=<cena>`, `off=bloom,lut,...` (desliga nós de pós para depurar).
+  `seed=N`, `stats` (abre o F3), `shot=<cena>`, `allbots`/`zs=0.2` (BR só de bots / zona mais rápida), `off=bloom,lut,...` (desliga nós de pós para depurar).
 
 ## Arquitetura (regras)
 - `src/sim/`: simulação pura a 60 Hz, sem three.js/DOM/`Math.random` (teste garante). Roda em Node e no browser.

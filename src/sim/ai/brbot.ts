@@ -29,6 +29,13 @@ function inEnclosure(e: Enclosure, x: number, z: number, pad = 0): boolean {
   return Math.abs(lx) < e.hx + pad && Math.abs(lz) < e.hz + pad;
 }
 
+/** Posição relativa ao portão: t ao longo de fora(0)→dentro(1) e distância lateral à linha. */
+function gateLine(e: Enclosure, x: number, z: number): [number, number] {
+  const ax = e.gateIn.x - e.gateOut.x, az = e.gateIn.z - e.gateOut.z, L = Math.hypot(ax, az) || 1;
+  const dx = x - e.gateOut.x, dz = z - e.gateOut.z;
+  return [(dx * ax + dz * az) / (L * L), Math.abs(dx * az - dz * ax) / L];
+}
+
 export class BrBot {
   readonly k: Knight;
   readonly duel: DuelBot;
@@ -259,9 +266,11 @@ export class BrBot {
     for (const e of sim.world.enclosures ?? []) {
       const dIn = inEnclosure(e, tx, tz), meIn = inEnclosure(e, k.pos.x, k.pos.z, -0.5);
       if (dIn === meIn) continue;
-      const nearOut = Math.hypot(e.gateOut.x - k.pos.x, e.gateOut.z - k.pos.z), nearIn = Math.hypot(e.gateIn.x - k.pos.x, e.gateIn.z - k.pos.z);
-      if (dIn) { if (nearOut > 1.6 && !inEnclosure(e, k.pos.x, k.pos.z, 1.5)) { tx = e.gateOut.x; tz = e.gateOut.z; } else { tx = e.gateIn.x; tz = e.gateIn.z; } }
-      else { if (nearIn > 1.6 && nearOut > nearIn) { tx = e.gateIn.x; tz = e.gateIn.z; } else { tx = e.gateOut.x; tz = e.gateOut.z; } }
+      // no corredor do portão (linha fora→dentro) segue reto; fora dele vai primeiro à boca do lado em que está
+      const [t, perp] = gateLine(e, k.pos.x, k.pos.z);
+      const inLane = perp < 1 && t > -0.3 && t < 1.3;
+      const g = dIn ? (inLane ? e.gateIn : e.gateOut) : (inLane ? e.gateOut : e.gateIn);
+      tx = g.x; tz = g.z;
       break;
     }
     const want = Math.atan2(tx - k.pos.x, tz - k.pos.z);
@@ -289,9 +298,10 @@ export class BrBot {
       this.lastPos.x = k.pos.x; this.lastPos.z = k.pos.z;
       if (moved < 0.7 && k.state === 'stand') {
         this.stuck++;
-        this.side = this.side === 1 ? -1 : 1;
-        this.detourYaw = want + this.side * this.rng.range(1.1, 1.9);
-        this.detourUntil = this.tick + 40 + this.rng.int(40);
+        // mantém o lado por duas tentativas (contorna o obstáculo em vez de oscilar) e insiste mais a cada falha
+        if (this.stuck % 2 === 1) this.side = this.side === 1 ? -1 : 1;
+        this.detourYaw = want + this.side * this.rng.range(1.2, 1.9);
+        this.detourUntil = this.tick + 40 + this.rng.int(40) + Math.min(this.stuck, 5) * 20;
       } else if (moved > 2) this.stuck = Math.max(0, this.stuck - 1);
     }
   }

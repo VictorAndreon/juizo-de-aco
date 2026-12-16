@@ -63,7 +63,7 @@ function baseHeight(x: number, z: number, seed: number): number {
   const dr = Math.abs(z - riverZ(x, seed));
   h = Math.min(h, lerp(0.35, h, smoothstep(12, 70, dr)));
   // margens acima da água (o rio não alaga as baixadas em volta), depois o leito raso
-  h = Math.max(h, lerp(RIVER_LEVEL + 0.3, -1e3, smoothstep(26, 44, dr)));
+  h = Math.max(h, lerp(RIVER_LEVEL + 0.3, h, smoothstep(26, 44, dr)));
   h = lerp(RIVER_LEVEL - 0.9, h, smoothstep(3.5, 9, dr));
   // estradas: alisa (puxa para a média larga)
   const dRoad = roadDist(x, z);
@@ -240,10 +240,12 @@ export function valleyWorld(seed = 1): WorldDef {
     const cx = F.x + ox, cz = F.z + oz;
     for (let x = -hw; x < hw; x += 4) for (const z of [-hd, hd]) if (Math.abs(x) > 3 || z > 0) onGround(cx + x + 2, cz + z, 2, 0.45, 0.06, 'wood', 'fence');
     for (let z = -hd; z < hd; z += 4) for (const x of [-hw, hw]) onGround(cx + x, cz + z + 2, 0.06, 0.45, 2, 'wood', 'fence');
+    // a IA trata o campo como cercado: vão de x-2..x+6 no lado sul
+    enclosures.push({ x: cx, z: cz, yaw: 0, hx: hw, hz: hd, gateOut: { x: cx + 2, z: cz - hd - 2.5 }, gateIn: { x: cx + 2, z: cz - hd + 2.5 } });
   }
 
   // carroças abandonadas nos campos e acampamentos espalhados no anel do meio (saque perto de quem nasce na borda)
-  for (const [ox, oz] of [[-4, -26], [36, -24]] as const) {
+  for (const [ox, oz] of [[-4, -26], [52, -25]] as const) {
     const x = F.x + ox, z = F.z + oz, yaw = lrng.range(0, 3);
     onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', yaw);
     const [rx, rz] = local(x, z, yaw, 0, 1.5);

@@ -8,6 +8,7 @@ import { heightAt, slopeAt } from '../src/sim/world/terrain.ts';
 import { surfaceAt, waterDepth } from '../src/sim/world/surface.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { v3 } from '../src/sim/math.ts';
+import { Obstacles } from '../src/sim/world/obstacles.ts';
 
 function hashWorld(w: ReturnType<typeof valleyWorld>): number {
   let h = 2166136261;
@@ -105,5 +106,20 @@ describe('mundo (vale)', () => {
     expect(surfaceAt(world, c.x, c.y - 0.05, c.z)).toBe('stone');
     const plat = world.statics.find((s) => s.tag === 'platform')!;
     expect(surfaceAt(world, plat.pos.x, plat.pos.y + plat.half.y, plat.pos.z)).toBe('wood');
+  });
+  it('sem paredões no chão andável e todo cercado tem portão livre', () => {
+    // F8: o barranco do rio virava um degrau de 4 m onde a baixada ficava abaixo da margem
+    const t = world.terrain!;
+    let worst = 0;
+    for (let x = -400; x <= 400; x += 2) for (let z = -400; z <= 400; z += 2) {
+      if (Math.hypot(x, z) > 400) continue;
+      const h = heightAt(t, x, z);
+      worst = Math.max(worst, Math.abs(heightAt(t, x + 1, z) - h), Math.abs(heightAt(t, x, z + 1) - h));
+    }
+    expect(worst).toBeLessThan(0.8);
+    const obs = new Obstacles(world);
+    const encl = world.enclosures!;
+    expect(encl.length).toBeGreaterThanOrEqual(4); // pátio, igreja, dois campos
+    for (const e of encl) for (const g of [e.gateOut, e.gateIn]) expect(obs.blocked(g.x, g.z, heightAt(t, g.x, g.z), 0.4)).toBe(false);
   });
 });

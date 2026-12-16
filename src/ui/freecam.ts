@@ -36,8 +36,11 @@ export class FreeControl {
    * f chega com moveX/moveZ do teclado (relativos à câmera), yaw = yaw da câmera e os botões crus.
    * Sai com o yaw do corpo, o movimento no referencial dele e os botões (golpes podem esperar o giro).
    */
-  apply(f: InputFrame, me: FreeKnight | null) {
-    const cam = f.yaw;
+  apply(f: InputFrame, me: FreeKnight | null, aim: FreeAim | null = null) {
+    // com mira: o golpe vai para o ponto do centro da tela (corpo vira para ele, altura pela zona)
+    if (aim) f.pitch = aim.pitch;
+    const camYaw = f.yaw;
+    const cam = aim ? aim.yaw : camYaw;
     const raw = f.buttons;
     const pressed = raw & ~this.prev;
     this.prev = raw;
@@ -70,9 +73,15 @@ export class FreeControl {
     if (raw & (BTN.GUARD | AIM) || me.busy) this.aimT = Math.max(this.aimT, 0.15);
 
     if (this.aimT > 0) {
-      // lutando: encara a câmera e anda de lado (como o modo clássico)
+      // lutando: encara a mira e anda de lado (como o modo clássico); o teclado continua relativo à câmera
       this.aimT -= DT;
       f.yaw = cam;
+      if (cam !== camYaw) {
+        // mundo = frente*z + direita*x (direita de yaw é (-cos, sin)); reprojeta no referencial da mira
+        const wx = Math.sin(camYaw) * f.moveZ - Math.cos(camYaw) * f.moveX, wz = Math.cos(camYaw) * f.moveZ + Math.sin(camYaw) * f.moveX;
+        f.moveZ = wx * Math.sin(cam) + wz * Math.cos(cam);
+        f.moveX = -wx * Math.cos(cam) + wz * Math.sin(cam);
+      }
       // golpe apertado de costas: espera virar (pouco), senão sairia para o lado errado
       const err = Math.abs(wrapAngle(cam - me.yaw));
       if (pressed & AIM && err > FACE_OK) { this.pend |= pressed & AIM; this.pendT = FACE_WAIT; }
@@ -85,10 +94,60 @@ export class FreeControl {
     }
 
     // andando solto: o corpo vira para onde anda
-    const cy = Math.cos(cam), sy = Math.sin(cam);
+    const cy = Math.cos(camYaw), sy = Math.sin(camYaw);
     const wx = sy * mz - cy * mx, wz = cy * mz + sy * mx;
     const mag = Math.min(1, Math.hypot(wx, wz));
     if (mag > 0.05) { f.yaw = Math.atan2(wx, wz); f.moveZ = mag; f.moveX = 0; }
     else { f.yaw = me.yaw; f.moveX = 0; f.moveZ = 0; }
   }
+}
+
+/** Mira da câmera livre: para onde o corpo vira e a inclinação que escolhe a altura do golpe. */
+export interface FreeAim { yaw: number; pitch: number; zone: AimZone | null }
+export type AimZone = 'acima' | 'cabeca' | 'pescoco' | 'peito' | 'quadril' | 'pernas';
+
+/**
+ * Altura no corpo do alvo → inclinação do golpe (mesmos limiares do corte e da estocada na sim).
+ * u: 0 = pelve, 1 = cabeça.
+ */
+export function zoneOf(u: number): { zone: AimZone; pitch: number } {
+  if (u > 1.3) return { zone: 'acima', pitch: 0.62 }; // corte vertical, estocada no rosto
+  if (u > 0.86) return { zone: 'cabeca', pitch: 0.4 }; // corte alto, estocada no rosto
+  if (u > 0.68) return { zone: 'pescoco', pitch: 0.22 }; // corte alto, estocada na garganta
+  if (u > 0.2) return { zone: 'peito', pitch: 0 }; // corte no meio, estocada no peito
+  if (u > -0.3) return { zone: 'quadril', pitch: -0.18 }; // corte no meio, estocada na virilha
+  return { zone: 'pernas', pitch: -0.35 }; // corte baixo
+}
+
+export const ZONE_LABEL: Record<AimZone, string> = {
+  acima: 'por cima · corte vertical', cabeca: 'cabeça · corte alto', pescoco: 'pescoço · corte alto',
+  peito: 'peito · corte no meio', quadril: 'quadril · estocada na virilha', pernas: 'pernas · corte baixo',
+};
+
+/** O cavaleiro inimigo como uma coluna vertical: posição (x,z), y da pelve e da cabeça, e se ainda está de pé. */
+export interface AimBody { x: number; z: number; pelvisY: number; headY: number }
+
+/**
+ * Raio do centro da tela contra os corpos: o mais perto que o raio cruza (raio horizontal de 0,42 m) vira o alvo.
+ * Devolve o ponto e a altura relativa u, ou null.
+ */
+export function rayPick(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, bodies: AimBody[], maxT = 9):
+  { x: number; y: number; z: number; u: number; i: number } | null {
+  const hh = dx * dx + dz * dz;
+  if (hh < 1e-6) return null;
+  let best: { x: number; y: number; z: number; u: number; i: number } | null = null, bt = maxT;
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i];
+    const t = ((b.x - ox) * dx + (b.z - oz) * dz) / hh;
+    if (t <= 0 || t >= bt) continue;
+    const px = ox + dx * t, pz = oz + dz * t;
+    if (Math.hypot(px - b.x, pz - b.z) > 0.42) continue;
+    const y = oy + dy * t;
+    const span = Math.max(0.3, b.headY - b.pelvisY);
+    const u = (y - b.pelvisY) / span;
+    if (u < -1.4 || u > 1.6) continue; // passou por cima ou por baixo
+    bt = t;
+    best = { x: px, y, z: pz, u, i };
+  }
+  return best;
 }

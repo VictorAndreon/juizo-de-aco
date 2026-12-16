@@ -46,6 +46,7 @@ import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newT
 import { TourneyBanner } from './ui/tourneyui.ts';
 import { TeamHud, TEAM_NAMES } from './ui/teamhud.ts';
 import { NetClient } from './net/client.ts';
+import { rayPick, zoneOf, ZONE_LABEL, type AimBody } from './ui/freecam.ts';
 import { NET_PORT, type NetMode } from './net/proto.ts';
 
 declare global {
@@ -249,7 +250,9 @@ async function boot() {
   let audio: AudioEngine | null = null;
 
   const applySettings = (s: Settings) => {
-    input.sensitivity = 0.0022 * s.sensitivity;
+    hud.setSens(s.sensitivity);
+    // câmera livre gira mais devagar por padrão (o controle continua em Opções e na pausa)
+    input.sensitivity = (s.camMode !== 'classica' ? 0.0015 : 0.0022) * s.sensitivity;
     input.invertY = s.invertY;
     input.guardDir = s.guardMode === 'dir';
     input.freeCam = s.camMode !== 'classica';
@@ -565,6 +568,7 @@ async function boot() {
   hud.onRematch = rematch;
   hud.onMenu = () => void toMenu();
   hud.onResume = resume;
+  hud.onSens = (v) => menu.setSensitivity(v);
   applySettings(menu.settings);
 
   document.addEventListener('pointerlockchange', () => {
@@ -777,6 +781,9 @@ async function boot() {
     return best;
   };
   let tv: ReturnType<typeof threatView> = null;
+  let xhair: { label: string; on: boolean; reach: boolean } | null = null;
+  const aimBodies: AimBody[] = [];
+  const aimDir = new THREE.Vector3();
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
@@ -892,6 +899,31 @@ async function boot() {
     }
     if (wasCine && !cine.active) cineEndT = t;
 
+    // câmera livre: o centro da tela é a mira (o golpe vira para o ponto e a altura sai da parte do corpo)
+    const freeAimOn = input.freeCam && m.lockTarget < 0 && !!p && !p.dead && !cine.active && !useOrbit() && camK === p;
+    xhair = null;
+    input.aim = null;
+    if (freeAimOn) {
+      aimBodies.length = 0;
+      for (const o of sim.knights) {
+        if (o === p || o.dead || p!.isAlly(o) || (o.state !== 'stand' && o.state !== 'roll') || o.distanceTo(p!) > 9) continue;
+        const pe = o.body.pos[B.Pelvis], he = o.body.pos[B.Head];
+        aimBodies.push({ x: pe.x, z: pe.z, pelvisY: pe.y, headY: he.y });
+      }
+      gfx.camera.getWorldDirection(aimDir);
+      const c = gfx.camera.position;
+      const hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
+      if (hit) {
+        const z = zoneOf(hit.u);
+        input.aim = { yaw: Math.atan2(hit.x - p!.pos.x, hit.z - p!.pos.z), pitch: z.pitch, zone: z.zone };
+        const reach = Math.hypot(hit.x - p!.pos.x, hit.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
+        xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
+      } else {
+        const pt = input.pitch;
+        xhair = { label: pt > 0.55 ? 'corte vertical' : pt > 0.18 ? 'corte alto' : pt < -0.22 ? 'corte baixo' : 'corte no meio', on: false, reach: false };
+      }
+    }
+
     // HUD
     tv = null;
     if (hud.visible) {
@@ -907,7 +939,9 @@ async function boot() {
         }
       }
       if (!shown) hud.lockAt(null);
-      hud.aim(p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible ? m.inputs[p.id].pitch : null);
+      const hudOk = !!p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible;
+      hud.aim(hudOk && !xhair ? m.inputs[p!.id].pitch : null);
+      hud.crosshair(hudOk ? xhair : null);
       tv = threatView(p);
       hud.threat(tv, menu.settings.warn);
       const dirOn = input.picking() && !!p && !p.dead && p.state === 'stand' && !cine.active && !hud.endVisible && !brhud.resultVisible;

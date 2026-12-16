@@ -306,3 +306,7 @@
 - `src/ui/freecam.ts` (FreeControl) traduz o teclado para o InputFrame; `tests/livre.test.ts`: anda para o lado e vira,
   golpe de costas vira antes de sair, S + esquerdo rola para trás e corta, painel mostra o recuo. 84 testes.
 - Não vi no browser: conferir no PC a sensação do giro e da câmera (velocidade de giro é a da sim, 8 rad/s).
+- Ajustes pedidos depois de jogar: mira no centro da tela que mostra onde o golpe acerta (parte do corpo e golpe),
+  sensibilidade ~30% menor por padrão na câmera livre e controle com valor nas Opções e na pausa. Testes da mira em
+  `livre.test.ts` (raio acha cabeça e peito, limiares batem com os da sim, W segue a câmera enquanto o corpo vira para
+  a mira). 86 testes. Não vi no browser.

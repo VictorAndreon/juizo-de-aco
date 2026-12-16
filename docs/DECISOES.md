@@ -396,3 +396,11 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   - Câmera um pouco mais longe (3,1 m) e mais atrás do ombro (0,32 m). Opção Câmera: Livre / Clássica.
 - Por que na entrada e não na sim: os bots continuam iguais e a versão livre pode ir para o clássico como opção depois,
   sem mexer no determinismo.
+- **Mira no centro (pedido do dono):** na câmera livre, sem alvo travado, o centro da tela é a mira. Um raio da câmera
+  cruza os inimigos de pé (coluna de 0,42 m de raio até 9 m); a parte do corpo onde cai escolhe a altura do golpe
+  (acima da cabeça = corte vertical, cabeça = alto e estocada no rosto, pescoço = alto e garganta, peito = meio,
+  quadril = estocada na virilha, pernas = baixo) e o corpo vira para o ponto. Mira acende no inimigo e fica dourada ao
+  alcance (2,7 m armado). Sem ninguém na mira vale a inclinação da câmera, como antes. Substitui a régua de altura ao
+  lado do centro (que continua no modo travado e na clássica).
+- **Sensibilidade:** na câmera livre a base é 0,0015 rad por pixel (era 0,0022, ~30% menos), multiplicada pelo
+  controle (30% a 250%), que agora mostra o valor e também está na pausa.

@@ -1,6 +1,6 @@
 // Teclado + mouse (pointer lock) -> InputFrame do jogador. A câmera escreve yaw/pitch aqui.
 import { BTN, STANCE, neutralInput, withStance, type InputFrame } from '../sim/input.ts';
-import { FreeControl, type FreeKnight } from './freecam.ts';
+import { FreeControl, type FreeAim, type FreeKnight } from './freecam.ts';
 
 const KEYMAP: Record<string, number> = {
   Space: BTN.ROLL, ShiftLeft: BTN.SPRINT, ShiftRight: BTN.SPRINT, KeyR: BTN.THRUST, KeyQ: BTN.KICK, KeyF: BTN.GRIP,
@@ -31,6 +31,8 @@ export class PlayerInput {
   readonly free = new FreeControl();
   /** O main passa o cavaleiro do jogador antes de cada sample. */
   me: FreeKnight | null = null;
+  /** Mira do centro da tela (o main calcula a cada quadro); null = sem alvo na mira. */
+  aim: FreeAim | null = null;
   /** Guarda direcional ligada nas opções. */
   guardDir = false;
   /** O main avisa quando há alvo travado (aí o mouse escolhe o lado da guarda). */
@@ -105,7 +107,7 @@ export class PlayerInput {
     f.yaw = this.yaw;
     f.pitch = this.pitch;
     f.lockTarget = lockTarget;
-    if (this.freeCam && lockTarget < 0 && this.enabled) this.free.apply(f, this.me);
+    if (this.freeCam && lockTarget < 0 && this.enabled) this.free.apply(f, this.me, this.aim);
     else this.free.reset();
     f.slot = this.wheelSlot;
     this.wheelSlot = -1;

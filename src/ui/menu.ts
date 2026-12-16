@@ -161,7 +161,7 @@ export class Menu {
           <p class="hint">Baixo é o alvo de 60 quadros na GPU integrada. Sem escolha salva, o jogo mede e ajusta sozinho.</p>
           <h3>Som e mouse</h3>
           <label class="row">Volume <input type="range" min="0" max="1" step="0.05" data-s="volume"></label>
-          <label class="row">Sensibilidade <input type="range" min="0.3" max="2.5" step="0.05" data-s="sensitivity"></label>
+          <label class="row">Sensibilidade do mouse <input type="range" min="0.3" max="2.5" step="0.05" data-s="sensitivity"> <output class="sens-v"></output></label>
           <label class="row"><input type="checkbox" data-s="invertY"> Inverter o eixo vertical</label>
           <h3>Aviso de golpe</h3>
           <div class="cards">${card('warn', 'full', 'Completo', 'de onde vem e o anel do tempo do aparo')}${card('warn', 'dir', 'Só a direção', 'a seta, sem o anel')}${card('warn', 'off', 'Desligado', 'só os olhos')}</div>
@@ -186,7 +186,7 @@ export class Menu {
       const k = t.dataset.s as keyof Settings | undefined;
       if (!k) return;
       if (k === 'invertY') this.settings.invertY = t.checked;
-      else if (k === 'volume' || k === 'sensitivity') this.settings[k] = Number(t.value);
+      else if (k === 'volume' || k === 'sensitivity') { this.settings[k] = Number(t.value); this.refresh(); }
       else if (k === 'netName' || k === 'server') this.settings[k] = t.value.trim();
       saveSettings(this.settings);
       this.onSettings(this.settings);
@@ -254,6 +254,16 @@ export class Menu {
       if (i.type === 'checkbox') i.checked = !!this.settings[k];
       else i.value = String(this.settings[k]);
     }
+    const sv = this.root.querySelector('.sens-v');
+    if (sv) sv.textContent = `${Math.round(this.settings.sensitivity * 100)}%`;
+  }
+
+  /** Sensibilidade vinda de fora (pausa): salva e avisa como o controle do menu. */
+  setSensitivity(v: number) {
+    this.settings.sensitivity = Math.max(0.3, Math.min(2.5, v));
+    saveSettings(this.settings);
+    this.refresh();
+    this.onSettings(this.settings);
   }
 
   /** Mostra a escada e os botões do torneio conforme o salvo. */

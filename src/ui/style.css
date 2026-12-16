@@ -323,3 +323,17 @@ label.row input[type=text]:focus, .panel .n-code:focus { outline: none; border-c
 #hud .stance .s-top.foe { border-bottom-color: #e0503c; opacity: 0.95; }
 #hud .stance .s-left.foe { border-right-color: #e0503c; opacity: 0.95; }
 #hud .stance .s-right.foe { border-left-color: #e0503c; opacity: 0.95; }
+
+/* mira da câmera livre: centro da tela; acende no inimigo e fica dourada ao alcance */
+#hud .xhair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+#hud .xhair .xh-ring { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(232,220,196,0.45); transition: transform 0.08s, border-color 0.08s; }
+#hud .xhair .xh-dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: rgba(232,220,196,0.85); box-shadow: 0 0 2px #000; }
+#hud .xhair .xh-label { position: absolute; left: 0; top: 18px; transform: translateX(-50%); white-space: nowrap; font-size: 13.5px; font-style: italic; color: rgba(220,210,195,0.55); text-shadow: 0 1px 2px #000; }
+#hud .xhair.on .xh-ring { border-color: rgba(232,220,196,0.85); transform: scale(0.8); }
+#hud .xhair.on .xh-label { color: rgba(232,220,196,0.85); }
+#hud .xhair.reach .xh-ring { border-color: #e8b25c; box-shadow: 0 0 6px rgba(232,178,92,0.5); }
+#hud .xhair.reach .xh-dot { background: #e8b25c; }
+#hud .xhair.reach .xh-label { color: #f0d49a; }
+#hud .pause-sens { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 18px; font-size: 15px; color: var(--ink); }
+#hud .pause-sens input { width: 200px; }
+#hud .pause-sens output, #menu .sens-v { font: 13px var(--mono); color: var(--dim); min-width: 42px; }

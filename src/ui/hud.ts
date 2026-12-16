@@ -96,6 +96,8 @@ export class Hud {
   onRematch: () => void = () => {};
   onMenu: () => void = () => {};
   onResume: () => void = () => {};
+  /** Sensibilidade mudada na pausa. */
+  onSens: (v: number) => void = () => {};
   private endShown = false;
   private paused = false;
 
@@ -121,6 +123,7 @@ export class Hud {
       <div class="lock hidden"></div>
       <div class="stance hidden"><i class="s-left"></i><i class="s-top"></i><i class="s-right"></i></div>
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
+      <div class="xhair hidden"><i class="xh-ring"></i><i class="xh-dot"></i><span class="xh-label"></span></div>
       <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
       <div class="parry-flash"></div>
       <div class="ringen hidden"><b class="rg-title"></b><div class="rg-opts"></div><div class="rg-bar"><i></i></div></div>
@@ -133,11 +136,12 @@ export class Hud {
       <div class="pause hidden">
         <h1>Pausa</h1>
         <div class="end-buttons col"><button data-a="resume">Continuar</button><button data-a="rematch">Recomeçar o duelo</button><button data-a="menu">Menu principal</button></div>
+        <label class="pause-sens">Sensibilidade do mouse <input type="range" min="0.3" max="2.5" step="0.05"> <output></output></label>
         <p class="hint">Clique na tela para voltar a lutar.</p>
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
     this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
@@ -152,6 +156,8 @@ export class Hud {
       else if (a === 'menu') this.onMenu();
       else if (a === 'resume' || (e.target as HTMLElement).classList.contains('pause')) this.onResume();
     });
+    const sr = r.querySelector('.pause-sens input') as HTMLInputElement;
+    sr.addEventListener('input', () => { this.onSens(Number(sr.value)); this.setSens(Number(sr.value)); });
   }
 
   show(v: boolean) { this.visibleState = v; this.root.classList.toggle('hidden', !v); if (!v) { this.hideEnd(); this.setPaused(false); } }
@@ -191,6 +197,27 @@ export class Hud {
     if (x === null) { l.classList.add('hidden'); return; }
     l.classList.remove('hidden');
     l.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+  }
+
+  /** Mostra o valor atual no controle da pausa. */
+  setSens(v: number) {
+    const sr = this.root.querySelector('.pause-sens input') as HTMLInputElement;
+    sr.value = String(v);
+    (this.root.querySelector('.pause-sens output') as HTMLElement).textContent = `${Math.round(v * 100)}%`;
+  }
+
+  private lastX = '';
+  /** Mira no centro da tela (câmera livre): acende no inimigo, dourada ao alcance, com a parte do corpo e o golpe. */
+  crosshair(x: { label: string; on: boolean; reach: boolean } | null) {
+    const key = x ? `${x.label}|${x.on}|${x.reach}` : '';
+    if (key === this.lastX) return;
+    this.lastX = key;
+    const el = this.els.xhair;
+    el.classList.toggle('hidden', !x);
+    if (!x) return;
+    el.classList.toggle('on', x.on);
+    el.classList.toggle('reach', x.reach);
+    this.els['xh-label'].textContent = x.label;
   }
 
   private lastStance = '';

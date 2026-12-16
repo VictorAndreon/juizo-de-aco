@@ -81,3 +81,32 @@ describe('painel na câmera livre', () => {
     sim.dispose();
   });
 });
+
+describe('mira do centro da tela', () => {
+  it('o raio acha a parte do corpo e a zona escolhe a altura do golpe', async () => {
+    const { rayPick, zoneOf } = await import('../src/ui/freecam.ts');
+    const body = [{ x: 0, z: 5, pelvisY: 0.95, headY: 1.65 }];
+    const head = rayPick(0, 1.7, 0, 0, 0, 1, body)!;
+    expect(zoneOf(head.u).zone).toBe('cabeca');
+    const d = Math.hypot(1, 0.1);
+    const chest = rayPick(0, 1.7, 0, 0, -0.1 / d, 1 / d, body)!;
+    expect(zoneOf(chest.u).zone).toBe('peito');
+    expect(rayPick(1, 1.7, 0, 0, 0, 1, body)).toBeNull();
+    // limiares batem com os da sim: cabeça = corte alto e estocada no rosto; pernas = corte baixo
+    expect(zoneOf(1).pitch).toBeGreaterThan(0.31);
+    expect(zoneOf(1).pitch).toBeLessThan(0.55);
+    expect(zoneOf(-0.6).pitch).toBeLessThan(-0.22);
+  });
+
+  it('golpeando com mira, o corpo vira para o ponto mas o W continua andando para onde a câmera olha', async () => {
+    const fc = new FreeControl();
+    const f: InputFrame = { ...neutralInput(0), moveZ: 1, buttons: BTN.ATTACK };
+    fc.apply(f, { yaw: 0.4, state: 'stand', busy: false }, { yaw: 0.4, pitch: 0.22, zone: 'pescoco' });
+    expect(f.yaw).toBeCloseTo(0.4);
+    expect(f.pitch).toBeCloseTo(0.22);
+    // mesma conta da sim: mundo = frente*z + direita*x
+    const wx = Math.sin(f.yaw) * f.moveZ - Math.cos(f.yaw) * f.moveX, wz = Math.cos(f.yaw) * f.moveZ + Math.sin(f.yaw) * f.moveX;
+    expect(wx).toBeCloseTo(0);
+    expect(wz).toBeCloseTo(1);
+  });
+});

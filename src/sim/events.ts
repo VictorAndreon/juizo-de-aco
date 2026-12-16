@@ -21,6 +21,10 @@ export type SimEvent =
   | { type: 'kick'; knight: number; victim: number; pos: V3 }
   | { type: 'parry'; knight: number; victim: number; pos: V3; perfect: boolean }
   | { type: 'riposte'; knight: number; power: number }
+  /** agarrão: a mão pegou (grab) ou não (miss) */
+  | { type: 'grab'; knight: number; victim: number; pos: V3; ok: boolean }
+  /** desfecho do agarrão: técnica de quem segura (ok = funcionou) ou quem estava preso se soltou (break) */
+  | { type: 'grapple'; knight: number; victim: number; move: GrappleMove; ok: boolean; pos: V3 }
   | { type: 'stun'; knight: number; seconds: number }
   | { type: 'disarm'; knight: number; debris: number }
   | { type: 'death'; knight: number; killer: number; cause: string; region: Region | 'bleed' | 'fire' | 'none'; pos: V3 }
@@ -32,5 +36,7 @@ export type SimEvent =
   | { type: 'zone'; stage: number; radius: number; nextRadius: number; time: number }
   | { type: 'thunder'; delay: number; intensity: number }
   | { type: 'announce'; text: string };
+
+export type GrappleMove = 'throw' | 'disarm' | 'pommel' | 'shove' | 'break' | 'release';
 
 export type VoiceCat = 'effort' | 'painLight' | 'painHeavy' | 'agony' | 'choke' | 'death' | 'breath' | 'moan' | 'burn';

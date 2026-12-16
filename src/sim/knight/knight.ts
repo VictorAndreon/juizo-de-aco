@@ -13,6 +13,7 @@ import { Ragdoll } from './ragdoll.ts';
 import { Equipment, type WeaponItem } from './equipment.ts';
 import { WEAPONS } from '../data.ts';
 import { Combat } from '../combat/combat.ts';
+import { GRAP } from '../combat/grapple.ts';
 import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
 import type { SimEvent, VoiceCat } from '../events.ts';
@@ -120,6 +121,11 @@ export class Knight {
   burning = 0;
   /** sendo executado por (id) ou -1 */
   execBy = -1;
+  /** time (batalha em times) ou -1 = todos contra todos */
+  team = -1;
+  /** arremesso do agarrão ainda não aplicado no ragdoll (LOD cria o ragdoll depois) */
+  private readonly throwVel = v3();
+  private throwPending = false;
   /** tempo até o próximo gemido/respiração */
   private voiceT = 1;
   private readonly prevGhostPel = v3();
@@ -200,6 +206,7 @@ export class Knight {
       sword: this.swordDef(),
     }, this.body);
     if (withVel) this.rag.teleport(this.body, this.vel);
+    if (this.throwPending) this.applyThrow();
     if (this.combat.grip === 'mordschlag') this.rag.setSword(this.swordDef(), true);
     for (let i = 0; i < BONE_COUNT; i++) if (this.severed[i] && (i === 0 || !this.severed[BONES[i].parent])) this.rag.detach(i, 1000 + this.id * 32 + i);
   }
@@ -283,8 +290,9 @@ export class Knight {
     this.combat.update(input, this.pressed);
     // combate limita giro e passo
     const c = this.combat;
-    this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : 1;
-    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6 : c.guard ? 0.7 : 1;
+    this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : c.act === 'grab' || c.act === 'hold' ? 0.5 : 1;
+    this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? 0.5 : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6
+      : c.act === 'grab' ? 0.6 : c.act === 'hold' ? 0.3 : c.guard ? 0.7 : 1;
     this.moveCapsule(input);
     this.buildGhost();
     this.driveRagdoll();
@@ -372,7 +380,7 @@ export class Knight {
 
   /** Pode iniciar ação (não está caído, rolando ou levantando). */
   canAct(): boolean {
-    return this.state === 'stand' && this.stun <= 0 && !this.dead && this.execBy < 0;
+    return this.state === 'stand' && this.stun <= 0 && !this.dead && this.execBy < 0 && this.combat.act !== 'hold' && this.combat.act !== 'held';
   }
 
   startRoll(input: InputFrame) {
@@ -401,6 +409,29 @@ export class Knight {
     this.setState('down', 1.3 + extra + this.weight * 0.3);
     this.strengthMul = 0.04; this.strengthRecover = 0;
     this.host.emit({ type: 'fall', knight: this.id, pos: vCopy(v3(), this.body.pos[B.Pelvis]) });
+  }
+
+  /** Arremesso do agarrão: cai com o tronco indo para dir e as pernas varridas para o outro lado. */
+  thrown(dir: V3, speed: number) {
+    if (this.dead) return;
+    vSet(this.throwVel, dir.x * speed, 0, dir.z * speed);
+    this.throwPending = true;
+    this.fall(0.5);
+    if (this.rag) this.applyThrow();
+  }
+
+  private applyThrow() {
+    const rag = this.rag;
+    this.throwPending = false;
+    if (!rag) return;
+    const t = this.throwVel;
+    for (let i = 0; i < BONE_COUNT; i++) {
+      if (this.severed[i]) continue;
+      const leg = i === B.ThighR || i === B.ThighL || i === B.ShinR || i === B.ShinL || i === B.FootR || i === B.FootL;
+      const m = rag.mass[i];
+      const s = leg ? -0.55 : 1, up = leg ? 2.4 : 0.6;
+      rag.impulse(i, this.body.pos[i], { x: t.x * s * m, y: up * m, z: t.z * s * m });
+    }
   }
 
   private startGetup() {
@@ -462,7 +493,23 @@ export class Knight {
     let desired = 0;
     let tx = 0, tz = 0;
     const ex = k.combat.exec;
-    if (ex && k.state === 'stand') {
+    const hp = k.state === 'stand' && !k.dead ? k.combat.holdPartner() : null;
+    if (hp) {
+      // agarrados: os dois se encaram a um palmo; quem segura pode arrastar (devagar), quem é seguro vai junto
+      const dx = hp.pos.x - k.pos.x, dz = hp.pos.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+      const holder = k.combat.act === 'hold';
+      const pull = clamp((d - GRAP.dist) * 5, -1.5, 1.5) * (holder ? 0.35 : 0.65);
+      let vx = dx / d * pull, vz = dz / d * pull;
+      if (holder && mag > 0.2) { const walk = (1.75 - 0.3 * k.weight) * 0.4 * mag; vx += k.moveWorld.x / mag * walk; vz += k.moveWorld.z / mag * walk; }
+      else if (!holder) {
+        // segue quem arrasta
+        const o = hp.vel; vx += o.x * 0.9; vz += o.z * 0.9;
+      }
+      desired = Math.hypot(vx, vz);
+      if (desired > 1e-4) { tx = vx / desired; tz = vz / desired; }
+      const targetYaw = Math.atan2(dx, dz);
+      k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -6 * DT, 6 * DT));
+    } else if (ex && k.state === 'stand') {
       // execução: vai até o ponto de apoio e encara o alvo
       const sx = k.combat.execStand.x - k.pos.x, sz = k.combat.execStand.z - k.pos.z;
       const d = Math.hypot(sx, sz);
@@ -623,7 +670,7 @@ export class Knight {
       // a posição segue com folga (a física manda), a orientação da lâmina (gume) segue firme
       const ff = this.combat.act === 'mord' && this.combat.phase === 'strike' ? this.prevGhost : null;
       rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4), ff);
-      if (this.anim.twoHanded) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
+      if (this.anim.twoHanded && this.combat.grabAmt <= 0) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
     }
   }
 

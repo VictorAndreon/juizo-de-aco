@@ -44,5 +44,9 @@ if (!isMainThread) {
   for (const r of results) causes[r.cause] = (causes[r.cause] ?? 0) + 1;
   const summary = { n: results.length, avg, winsA, winsB, none: results.length - winsA - winsB, nan: results.filter((r) => r.nan).length, causes, sec: (performance.now() - t0) / 1000 };
   if (json) console.log(JSON.stringify({ summary, results }));
-  else console.log(`\n${summary.n} duelos em ${summary.sec.toFixed(0)} s | média ${avg.toFixed(1)} s | A ${winsA} × B ${winsB} (sem vencedor ${summary.none}) | NaN ${summary.nan}\ncausas: ${JSON.stringify(causes)}`);
+  const tech: Record<string, number> = {};
+  for (const r of results) for (const [k, v] of Object.entries(r.techs)) tech[k] = (tech[k] ?? 0) + v;
+  const grabs = results.reduce((s, r) => s + r.grabs, 0), grabbed = results.reduce((s, r) => s + r.grabbed, 0);
+  if (!json) console.log(`agarrões ${(grabs / results.length).toFixed(2)}/duelo (pegou ${grabbed}/${grabs}) técnicas ${JSON.stringify(tech)}`);
+  if (json) {} else console.log(`\n${summary.n} duelos em ${summary.sec.toFixed(0)} s | média ${avg.toFixed(1)} s | A ${winsA} × B ${winsB} (sem vencedor ${summary.none}) | NaN ${summary.nan}\ncausas: ${JSON.stringify(causes)}`);
 }

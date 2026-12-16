@@ -419,6 +419,20 @@ export class AudioEngine {
         case 'roll': this.sfx('roll', e.pos, 0.6); break;
         case 'getup': { const k = sim.knights[e.knight]; if (k) this.sfx('clank', k.body.pos[B.Pelvis], 0.35); break; }
         case 'footstep': this.sfx(stepFor(e.surface), e.pos, (e.surface === 'water' ? 0.4 : 0.22) + e.heavy * 0.3, { send: 0.12, hrtf: false }); break;
+        case 'grab': {
+          // mão de ferro no colarinho: chocalho da armadura; no vazio, só o ar
+          if (e.ok) { this.sfx('mail', e.pos, 0.7, { rate: 0.9, send: 0.2 }); this.sfx('clank', e.pos, 0.55, { rate: 0.85 }); }
+          else this.sfx('whoosh', e.pos, 0.3, { rate: 0.7 });
+          break;
+        }
+        case 'grapple': {
+          if (e.move === 'release') break;
+          if (e.move === 'break' || !e.ok) { this.sfx('clank', e.pos, 0.6, { rate: 1.1 }); this.sfx('mail', e.pos, 0.5); break; }
+          if (e.move === 'throw') { this.sfx('mail', e.pos, 0.9, { rate: 0.75 }); this.sfx('whooshHeavy', e.pos, 0.45, { rate: 0.7 }); }
+          else if (e.move === 'shove') this.sfx('kick', e.pos, 0.85, { send: 0.2 });
+          else if (e.move === 'disarm') this.sfx('clank', e.pos, 0.7, { rate: 1.2 });
+          break;
+        }
         case 'disarm': { const k = sim.knights[e.knight]; if (k) this.sfx('drop', k.body.pos[B.HandR], 0.7, { delay: 0.45 }); break; }
         case 'voice': { const k = sim.knights[e.knight]; if (k && !(k.severed[B.Head] && e.cat !== 'choke')) this.voice(k, e.cat, e.intensity, listener); break; }
         case 'loot': {

@@ -241,6 +241,8 @@ export class HitSystem {
     const bl = this.blades[a.id];
     if (!bl.ok || bl.maxSpd < 2.5) return;
     const c = a.combat;
+    // agarrados: a lâmina de um encostada no outro não conta (o pomo do agarrão é resolvido em grapple.ts)
+    if (c.holdId === v.id || (c.act === 'hold' && c.phase !== 'wind' && v.state === 'stand' && a.distanceTo(v) < 1.2)) return;
     const striking = c.striking || (c.act === 'thrust' && c.phase === 'recover' && c.t < 0.05);
     if (striking && c.hitVictims.has(v.id)) return;
     if (!striking && (c.pairCooldown.has(v.id) || bl.maxSpd < DMG.incidental.minSpeed || c.phase === 'wind' || c.act === 'parried')) return;
@@ -416,7 +418,9 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   v.hp -= res.damage;
   v.wounds[REGIONS.indexOf(region)] += res.damage;
   // golpe que fere interrompe a bandagem
-  if (res.damage > 2 && (v.combat.act === 'bandage' || v.combat.act === 'loot')) v.combat.interrupt();
+  const va = v.combat.act;
+  // golpe que encosta no armado do agarrão o corta (mesmo resvalando na placa)
+  if ((res.damage > 2 && (va === 'bandage' || va === 'loot' || va === 'grab' || va === 'hold' || va === 'held')) || (va === 'grab' && v.combat.phase === 'wind')) v.combat.interrupt();
   v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);
   // empurrão físico no osso
   if (v.rag && res.impulse > 0) {

@@ -3,7 +3,7 @@ import { BTN, neutralInput, type InputFrame } from '../sim/input.ts';
 
 const KEYMAP: Record<string, number> = {
   Space: BTN.ROLL, ShiftLeft: BTN.SPRINT, ShiftRight: BTN.SPRINT, KeyR: BTN.THRUST, KeyQ: BTN.KICK, KeyF: BTN.GRIP,
-  KeyE: BTN.INTERACT, KeyB: BTN.BANDAGE, KeyG: BTN.DROP,
+  KeyE: BTN.INTERACT, KeyB: BTN.BANDAGE, KeyG: BTN.DROP, KeyC: BTN.GRAB,
 };
 
 /** Trava o mouse no canvas (o Chrome novo devolve uma Promise que rejeita sem gesto do usuário). */

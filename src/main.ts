@@ -447,6 +447,17 @@ async function boot() {
         tp.shake = Math.min(1.2, tp.shake + 0.3);
         slow(0.05, 0.35);
       } else if (e.type === 'kick' && (e.knight === pid || e.victim === pid)) tp.shake = Math.min(1.2, tp.shake + 0.5);
+      else if (e.type === 'grab' && e.ok && (e.knight === pid || e.victim === pid)) {
+        // agarrão: tranco curto; quem foi pego vê vermelho
+        tp.shake = Math.min(1.2, tp.shake + 0.4);
+        slow(0.08, 0.3);
+        if (e.knight === pid) punch = Math.max(punch, 0.4); else redFlash = Math.min(1, redFlash + 0.2);
+      } else if (e.type === 'grapple' && e.ok && (e.knight === pid || e.victim === pid) && e.move !== 'release') {
+        const big = e.move === 'throw' || e.move === 'pommel';
+        tp.shake = Math.min(1.2, tp.shake + (big ? 0.8 : 0.45));
+        slow(big ? 0.22 : 0.1, big ? 0.14 : 0.25);
+        if (e.knight === pid) punch = Math.max(punch, big ? 0.8 : 0.45);
+      }
       if (e.type === 'hit' && e.victim === pid && !e.deflected && e.damage > 3) redFlash = Math.min(1, redFlash + e.damage / 40);
     }
     views.fx.onEvents(evq);
@@ -520,10 +531,14 @@ async function boot() {
   /** Golpe vindo no jogador para o aviso do HUD: linha, tempo até chegar e onde está o atacante na tela. */
   const threatView = (p: Knight | null) => {
     if (!p || p.dead || p.state !== 'stand' || cine.active || hud.endVisible || brhud.resultVisible || paused) return null;
-    const id = p.combat.threatId;
-    if (id < 0) return null;
+    let id = p.combat.threatId, grab = false;
+    if (id < 0) {
+      // agarrão armando perto: anel tracejado (dá tempo de recuar ou golpear)
+      for (const o of match.sim.knights) if (o !== p && !o.dead && o.combat.act === 'grab' && o.combat.phase === 'wind' && o.distanceTo(p) < 1.9) { id = o.id; grab = true; break; }
+      if (id < 0) return null;
+    }
     const a = match.sim.knights[id];
-    const eta = a.combat.impactEta();
+    const eta = grab ? Math.max(0, a.combat.dur - a.combat.t) : a.combat.impactEta();
     if (eta < 0 || eta > 1.2) return null;
     let x = window.innerWidth / 2, y = window.innerHeight / 2;
     const c = views.kv.bonePos(id, B.Chest);
@@ -531,7 +546,7 @@ async function boot() {
       thProj.copy(c).project(gfx.camera);
       if (thProj.z < 1 && Math.abs(thProj.x) < 0.95 && Math.abs(thProj.y) < 0.95) { x = (thProj.x * 0.5 + 0.5) * window.innerWidth; y = (-thProj.y * 0.5 + 0.5) * window.innerHeight; }
     }
-    return { x, y, eta, ...attackLine(a.combat) };
+    return { x, y, eta, grab, ...attackLine(a.combat) };
   };
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');

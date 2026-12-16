@@ -11,6 +11,7 @@ export const BTN = {
   BANDAGE: 1 << 8, // B: bandagem
   SWAP: 1 << 9, // troca de arma (roda / 1-2-3)
   DROP: 1 << 10, // larga a arma atual
+  GRAB: 1 << 11, // C: agarrar (luta de armadura: derrubar, desarmar, pomo no rosto, empurrar)
 } as const;
 
 export interface InputFrame {

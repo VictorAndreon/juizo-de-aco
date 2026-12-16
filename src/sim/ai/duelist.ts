@@ -6,6 +6,7 @@ import { clamp, wrapAngle } from '../math.ts';
 import { GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
 import { DMG } from '../combat/damage.ts';
 import { executable } from '../combat/execution.ts';
+import { grappleChance, type HoldMove } from '../combat/grapple.ts';
 import { Rng } from '../rng.ts';
 import { B, type Region } from '../skeleton.ts';
 import type { ActKind, Phase } from '../combat/combat.ts';
@@ -22,7 +23,7 @@ export const DIFFICULTIES: Record<Difficulty, DiffDef> = {
   carrasco: { name: 'Carrasco', desc: 'quase não erra', reaction: 0.13, error: 0.06 },
 };
 
-type TechKind = 'cut' | 'thrust' | 'mord' | 'kick';
+type TechKind = 'cut' | 'thrust' | 'mord' | 'kick' | 'grab';
 interface Tech {
   id: string; kind: TechKind; pitch: number;
   /** distância ideal (m) para a espada longa e tolerância */
@@ -43,6 +44,7 @@ const TECHS: Tech[] = [
   { id: 'virilha', kind: 'thrust', pitch: -0.3, dist: 1.66, tol: 0.06, region: 'groin', gap: 'groin' },
   { id: 'mordschlag', kind: 'mord', pitch: 0.3, dist: 1.18, tol: 0.1, region: 'head', gap: null },
   { id: 'chute', kind: 'kick', pitch: 0, dist: 1.05, tol: 0.2, region: 'torso', gap: null },
+  { id: 'agarrar', kind: 'grab', pitch: 0, dist: 0.95, tol: 0.2, region: 'torso', gap: null },
 ];
 
 /** O que o bot lembra de ver no inimigo em cada passo. */
@@ -62,7 +64,7 @@ export class DuelBot {
   diff: DiffDef;
   private readonly rng: Rng;
   /** Personalidade: agressividade, gosto por estocada, por chute e por finta. */
-  readonly style: { aggression: number; thrust: number; kick: number; feint: number };
+  readonly style: { aggression: number; thrust: number; kick: number; feint: number; grab: number };
   private readonly snaps: Snap[] = Array.from({ length: 64 }, newSnap);
   private tick = 0;
   private targetId = -1;
@@ -94,6 +96,11 @@ export class DuelBot {
   private wobble = 0;
   private gripCd = 0;
   private interactCd = 0;
+  /** agarrão: quando escolher a técnica (segurando), próximo aperto de luta (preso), esquiva do agarrão visto */
+  private holdAt = -1;
+  private struggleAt = -1;
+  private grabSeen = false;
+  private grabDodge = false;
   /** distância desejada no momento (depuração) */
   wantDist = 2;
   lastTech = '';
@@ -103,7 +110,7 @@ export class DuelBot {
     this.diff = typeof diff === 'string' ? DIFFICULTIES[diff] : diff;
     this.rng = new Rng((seed ^ Math.imul(k.id + 7, 0x9e3779b1)) >>> 0);
     const r = this.rng;
-    this.style = { aggression: r.range(0.35, 0.85), thrust: r.range(0.8, 1.25), kick: r.range(0.6, 1.4), feint: r.range(0.5, 1.5) };
+    this.style = { aggression: r.range(0.35, 0.85), thrust: r.range(0.8, 1.25), kick: r.range(0.6, 1.4), feint: r.range(0.5, 1.5), grab: r.range(0.5, 1.5) };
     this.circleDir = r.chance(0.5) ? 1 : -1;
     this.schedulePress();
   }
@@ -163,10 +170,38 @@ export class DuelBot {
     if (executable(target) && (k.eq.weapon || k.eq.dagger)) {
       this.script.length = 0;
       if (dist > 1.35) this.move(out, dist, 1.0, yawTo, 0);
-      else if (c.act === 'none' && this.interactCd <= 0) { out.buttons |= BTN.INTERACT; this.interactCd = 0.4; }
+      else if ((c.act === 'none' || (c.act === 'hold' && c.holdId < 0)) && this.interactCd <= 0) { out.buttons |= BTN.INTERACT; this.interactCd = 0.4; }
       return out;
     }
     if (c.act === 'exec') return out;
+
+    // ---------------- agarrão
+    if (c.act === 'held') {
+      // luta para se soltar: os bons apertam rápido e sem parar, os fracos demoram e cansam
+      out.lockTarget = target.id;
+      if (this.struggleAt < 0) this.struggleAt = this.tick + this.delayTicks + Math.round(this.rng.range(0, 0.15) / DT);
+      if (this.tick >= this.struggleAt && k.stamina > 8) {
+        out.buttons |= this.rng.chance(0.5) ? BTN.ATTACK : BTN.GUARD;
+        this.struggleAt = this.tick + Math.round((0.11 + this.diff.error * 0.3 + this.rng.range(0, 0.08)) / DT);
+      }
+      return out;
+    }
+    this.struggleAt = -1;
+    if (c.act === 'hold') {
+      this.script.length = 0;
+      if (c.phase === 'wind' && c.grapMove === null) {
+        if (this.holdAt < 0) this.holdAt = this.tick + Math.round((this.diff.reaction * 0.7 + this.rng.range(0.05, 0.3)) / DT);
+        if (this.tick >= this.holdAt) { out.buttons |= this.holdMove(target); this.holdAt = -1; }
+      }
+      return out;
+    }
+    this.holdAt = -1;
+    if (c.act === 'grab') return out;
+    // vê o agarrão vindo: recua (golpe também serve, mas recuar é o seguro)
+    if (s.act === 'grab' && s.phase === 'wind' && dist < 1.6) {
+      if (!this.grabSeen) { this.grabSeen = true; this.grabDodge = c.act === 'none' && this.rng.chance((1 - this.diff.error) * 0.8); }
+      if (this.grabDodge) { this.move(out, dist, 2.2, yawTo, 0); out.moveZ = -1; return out; }
+    } else this.grabSeen = false;
 
     // roteiro em curso (finta, golpe carregado)
     if (this.runScript(out)) {
@@ -256,7 +291,7 @@ export class DuelBot {
         if (err < p.tol + 0.3 && p.kind === 'thrust') { aimYaw = this.aimYaw(target, p); out.lockTarget = -1; out.yaw = aimYaw; }
         const aim = Math.abs(wrapAngle(aimYaw - k.yaw));
         if (err < p.tol && aim < (p.kind === 'thrust' ? 0.06 + this.diff.error * 0.08 : 0.2) && k.stamina > 12 && this.tick >= this.commitAt && this.rng.chance(0.4)) {
-          const feint = p.kind !== 'kick' && s.guard && this.rng.chance(0.2 * this.style.feint * (1 - this.diff.error * 0.5));
+          const feint = p.kind !== 'kick' && p.kind !== 'grab' && s.guard && this.rng.chance(0.2 * this.style.feint * (1 - this.diff.error * 0.5));
           if (feint) this.feint(out, p);
           else this.strike(out, p, this.chargeWanted(s));
           this.afterAttack();
@@ -383,13 +418,18 @@ export class DuelBot {
     if (riposte) open = Math.max(open, 0.85);
     let best: Tech | null = null, bv = -1;
     for (const tech of TECHS) {
-      if (w.type === 'dagger' && tech.kind !== 'thrust' && tech.kind !== 'kick') continue;
+      if (w.type === 'dagger' && tech.kind !== 'thrust' && tech.kind !== 'kick' && tech.kind !== 'grab') continue;
+      if (tech.kind === 'grab' && (riposte || k.severed[B.HandL])) continue;
       if (tech.kind === 'mord' && (w.type === 'dagger' || riposte)) continue;
       if (tech.gap && !t.eq.layersAt(tech.region).some((L) => L.gaps.includes(tech.gap!))) continue;
       let v: number;
       if (tech.kind === 'kick') {
         v = s.guard && dist < 2.2 ? 26 * this.style.kick : 5;
         if (k.stamina < 40) v *= 0.4;
+      } else if (tech.kind === 'grab') {
+        // contra quem se fecha na guarda, ou quem ficou aberto perto; pesado agarra melhor
+        v = (s.guard ? 22 : 6 + open * 14) * this.style.grab * (1 + (k.weight - t.weight) * 0.5);
+        if (k.stamina < 35 || t.combat.holdId >= 0) v *= 0.3;
       } else {
         const kind = tech.kind === 'mord' ? 'blunt' : tech.kind;
         const base = kind === 'cut' ? 30 * wt.cut * 1.45 : kind === 'thrust' ? 40 * wt.thrust * 1.35 : 24 * wt.blunt * DMG.mordschlag.mul * 1.5;
@@ -407,7 +447,7 @@ export class DuelBot {
         v *= tech.kind === 'mord' ? 0.85 : 1;
       }
       // abertura do inimigo (o chute ignora a guarda)
-      v *= tech.kind === 'kick' ? 1 : open;
+      v *= tech.kind === 'kick' || tech.kind === 'grab' ? 1 : open;
       // distância: preferir o que já está ao alcance
       v *= 1 / (1 + Math.abs(dist - tech.dist * scale) * 0.8);
       // variedade (não repete a mesma coisa)
@@ -436,9 +476,25 @@ export class DuelBot {
     if (s.stun > 0 || s.guardBreak > 0 || s.act === 'parried' || s.act === 'recoil') return 1;
     if (ATTACKS.has(s.act) && s.phase === 'recover') return 0.9;
     if (s.act === 'kick') return 0.85;
+    if (s.act === 'grab') return s.phase === 'recover' ? 1 : 0.85;
     if (s.stamina < 15) return 0.75;
     if (s.guard) return 0.2;
     return 0.45;
+  }
+
+  /** Segurando: escolhe a técnica pela chance e pelo que ela rende (derrubar e o pomo abrem a execução). */
+  private holdMove(t: Knight): number {
+    const k = this.k, e = this.diff.error;
+    const opts: [HoldMove, number, number][] = [
+      ['throw', BTN.ATTACK, 1.0], ['pommel', BTN.THRUST, k.eq.weapon || k.eq.dagger ? 0.95 : 0.5],
+      ['disarm', BTN.GUARD, t.eq.weapon && t.eq.weapon.type !== 'dagger' ? 0.8 : 0.1], ['shove', BTN.KICK, 0.35],
+    ];
+    let best = BTN.ATTACK, bv = -1;
+    for (const [m, btn, val] of opts) {
+      const v = grappleChance(k, t, m) * val * (1 + this.rng.gauss() * (0.15 + e * 0.5));
+      if (v > bv) { bv = v; best = btn; }
+    }
+    return best;
   }
 
   private afterAttack() {
@@ -466,12 +522,13 @@ export class DuelBot {
       case 'thrust': btn = BTN.THRUST; break;
       case 'mord': btn = BTN.ATTACK; break;
       case 'kick': btn = BTN.KICK; break;
+      case 'grab': btn = BTN.GRAB; break;
     }
     out.buttons = (out.buttons & ~BTN.GUARD) | btn;
     out.pitch = pitch;
     this.attackDist = t.dist * this.reachScale();
     this.aimTech = t;
-    if (charge && t.kind !== 'kick') { this.chargeUntil = this.tick + Math.round(this.rng.range(0.15, 0.5) / DT); this.chargeBtn = btn; }
+    if (charge && t.kind !== 'kick' && t.kind !== 'grab') { this.chargeUntil = this.tick + Math.round(this.rng.range(0.15, 0.5) / DT); this.chargeBtn = btn; }
     else this.chargeUntil = -1;
     // o roteiro mantém a altura do golpe durante o armado
     this.script.push({ tick: this.tick + 1, buttons: charge ? btn : 0, pitch, moveX: 0 });

@@ -62,6 +62,8 @@ export interface AnimInput {
   legless: boolean;
   /** pose da espada no referencial de yaw (execução) em vez do peito */
   swordInYaw: boolean;
+  /** agarrão: alvo da mão esquerda no referencial de yaw e quanto ela vai até ele (0 = na empunhadura/solta) */
+  grabL: V3; grabAmt: number;
   /** cabeça/ombros cortados etc. não afetam o fantasma */
 }
 
@@ -70,6 +72,7 @@ export function newAnimInput(): AnimInput {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
     sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
+    grabL: v3(), grabAmt: 0,
   };
 }
 
@@ -176,7 +179,7 @@ function upperBody(a: AnimInput, pose: Pose) {
 /** Braços por IK a partir da pose da espada. */
 function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   const chestP = wp.pos[B.Chest], chestR = wp.rot[B.Chest];
-  if (!a.sword) { freeArm(pose, 'R', a); freeArm(pose, 'L', a); return; }
+  if (!a.sword) { freeArm(pose, 'R', a); if (!grabArm(a, pose, wp, null)) freeArm(pose, 'L', a); return; }
   // ponto e direções no referencial de yaw
   if (a.swordInYaw) { vCopy(_p, a.sword.p); vCopy(_d, a.sword.d); vCopy(_e, a.sword.e); }
   else {
@@ -187,6 +190,7 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
   handFromBlade(_hand, _d, _e);
   solveArm(pose, wp, 'R', _p, _hand);
+  if (grabArm(a, pose, wp, a.twoHanded && !a.freeLeftArm ? _p : null)) return;
   if (a.twoHanded && !a.freeLeftArm) {
     // normal: mão esquerda abaixo no punho; meia-espada: no meio da lâmina; mordschlag: atrás da direita, na lâmina
     const off = a.grip === 'half' ? 0.48 : a.grip === 'mordschlag' ? 0.18 : a.leftHandOffset;
@@ -194,6 +198,21 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
     qCopy(_handL, _hand);
     solveArm(pose, wp, 'L', _w, _handL);
   } else freeArm(pose, 'L', a);
+}
+
+const GRAB_REST = v3(0.24, 0.98, 0.16);
+const GRAB_D = vNorm(v3(), v3(-0.9, -0.25, 0.35)), GRAB_E = v3(0, 0, 1);
+
+/** Mão esquerda no agarrão: da empunhadura (ou do lado do corpo) até o alvo. false = sem agarrão. */
+function grabArm(a: AnimInput, pose: Pose, wp: WorldPose, hilt: V3 | null): boolean {
+  if (a.grabAmt <= 0 || a.freeLeftArm) return false;
+  const off = a.grip === 'half' ? 0.48 : a.grip === 'mordschlag' ? 0.18 : a.leftHandOffset;
+  const base = hilt ? vAddScaled(_ank, hilt, _d, off) : vCopy(_ank, GRAB_REST);
+  const g = smoothstep(0, 1, a.grabAmt);
+  vSet(_hip, lerp(base.x, a.grabL.x, g), lerp(base.y, a.grabL.y, g), lerp(base.z, a.grabL.z, g));
+  handFromBlade(_handL, GRAB_D, GRAB_E);
+  solveArm(pose, wp, 'L', _hip, _handL);
+  return true;
 }
 
 function solveArm(pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot: Q4) {

@@ -184,3 +184,24 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 #hud .parry-flash.perfect.on { animation: parryflash 0.55s ease-out; }
 @keyframes parryflash { 0% { opacity: 1; } 100% { opacity: 0; } }
 .end-stats small { font-size: 0.55em; color: var(--dim); }
+
+/* agarrão: técnicas com a chance (segurando) ou a luta para se soltar (preso) */
+#hud .ringen { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); text-align: center; pointer-events: none;
+  padding: 8px 16px 10px; background: radial-gradient(ellipse at center, rgba(0,0,0,0.55), rgba(0,0,0,0) 75%); }
+#hud .ringen .rg-title { display: block; font-family: var(--font); font-weight: 400; font-size: 19px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: #d8b77a; text-shadow: 0 1px 3px #000; }
+#hud .ringen.held .rg-title { color: #e06a5a; animation: rg-pulse 0.5s ease-in-out infinite alternate; }
+#hud .ringen .rg-opts { display: flex; gap: 14px; justify-content: center; margin: 7px 0 6px; font-size: 15px; color: var(--ink); text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#hud .ringen .rg-opts kbd { margin-right: 5px; }
+#hud .ringen .rg-opts em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+#hud .ringen .rg-opts .good em { color: #b9d48a; }
+#hud .ringen .rg-opts .bad em { color: #d47a6a; }
+#hud .ringen .rg-bar { width: 240px; height: 3px; margin: 0 auto; background: rgba(255,255,255,0.12); }
+#hud .ringen .rg-bar i { display: block; height: 100%; width: 0; background: #d8b77a; }
+#hud .ringen.held .rg-bar { width: 280px; height: 5px; }
+#hud .ringen.held .rg-bar i { background: #e06a5a; }
+@keyframes rg-pulse { from { opacity: 0.75; } to { opacity: 1; } }
+/* agarrão armando: anel tracejado, sem seta */
+#hud .threat.grab .th-ring { border: 2px dashed rgba(232,178,92,0.9); }
+#hud .threat.grab .th-arc { display: none; }
+#hud .threat.grab .th-target { border-color: rgba(232,178,92,0.5); }

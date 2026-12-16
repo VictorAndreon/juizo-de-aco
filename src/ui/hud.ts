@@ -4,12 +4,24 @@ import { REGIONS, type Region } from '../sim/skeleton.ts';
 import { PIECES, SLOTS } from '../sim/data.ts';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import type { Knight } from '../sim/knight/knight.ts';
-import type { SimEvent } from '../sim/events.ts';
+import type { GrappleMove, SimEvent } from '../sim/events.ts';
+import { breakAt, grappleChance, type HoldMove } from '../sim/combat/grapple.ts';
+import { clamp } from '../sim/math.ts';
+
+/** Avisos do agarrão: [quem segurou e deu certo, deu errado, quem foi seguro e deu certo, deu errado]. */
+const GRAPPLE_TOAST: Record<GrappleMove, [string, string, string, string]> = {
+  throw: ['Derrubou!', 'Ele firmou os pés', 'Derrubado!', 'Firmou os pés'],
+  disarm: ['Arrancou a espada dele!', 'Ele não largou a espada', 'Torceram a espada da sua mão', 'Segurou a espada'],
+  pommel: ['Pomo no rosto!', 'Ele desviou o rosto', 'Pomo no rosto', 'Desviou do pomo'],
+  shove: ['Empurrou!', 'Ele não saiu do lugar', 'Empurrado', 'Aguentou o empurrão'],
+  break: ['Ele se soltou', 'Ele se soltou', 'Se soltou!', 'Se soltou!'],
+  release: ['', '', '', ''],
+};
 import { deathText, type KnightStats, type MatchResult } from '../game/match.ts';
 import { DMG } from '../sim/combat/damage.ts';
 
 /** Golpe vindo na direção do jogador, como o HUD o mostra (posição de tela do atacante, linha e tempo até chegar). */
-export interface ThreatView { x: number; y: number; h: 'high' | 'mid' | 'low'; side: number; thrust: boolean; eta: number }
+export interface ThreatView { x: number; y: number; h: 'high' | 'mid' | 'low'; side: number; thrust: boolean; eta: number; grab?: boolean }
 export type WarnMode = 'full' | 'dir' | 'off';
 
 /** Formas da silhueta (vista de frente; a direita do cavaleiro fica à esquerda de quem olha). viewBox 0 0 100 212. */
@@ -78,6 +90,7 @@ export class Hud {
   private foeSil = new Silhouette('foe');
   private els: Record<string, HTMLElement> = {};
   private toastT = 0;
+  private rgKey = '';
   private visibleState = false;
   onRematch: () => void = () => {};
   onMenu: () => void = () => {};
@@ -108,6 +121,7 @@ export class Hud {
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
       <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
       <div class="parry-flash"></div>
+      <div class="ringen hidden"><b class="rg-title"></b><div class="rg-opts"></div><div class="rg-bar"><i></i></div></div>
       <div class="toast"></div>
       <div class="end hidden">
         <h1></h1><h2></h2>
@@ -121,9 +135,10 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'parry-flash', 'ringen', 'rg-title', 'rg-opts']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
+    this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
     this.els.foe = r.querySelector('.hud-foe') as HTMLElement;
     this.els.foeName = r.querySelector('.foe-name') as HTMLElement;
     this.els.foeHp = r.querySelector('.foe-hp i') as HTMLElement;
@@ -164,6 +179,7 @@ export class Hud {
       this.els.foeName.textContent = diff ? `${foe.name} · ${DIFFICULTIES[diff].name}` : foe.name;
       this.els.foeHp.style.width = `${Math.max(0, foe.hp)}%`;
     }
+    this.ringen(me);
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.els.toast.classList.remove('on'); }
   }
 
@@ -201,7 +217,7 @@ export class Hud {
     const ang = t.thrust ? 0 : t.h === 'high' ? (t.side === 0 ? -90 : t.side > 0 ? -140 : -40) : t.h === 'low' ? (t.side > 0 ? 140 : 40) : t.side > 0 ? 180 : 0;
     const win = t.eta <= DMG.parry.window, perfect = t.eta <= DMG.parry.perfect;
     const scale = 1 + Math.min(2.4, (t.eta / DMG.parry.window) * 1.15);
-    const state = perfect ? 'perfect' : win ? 'win' : 'wind';
+    const state = t.grab ? 'grab' : perfect ? 'perfect' : win ? 'win' : 'wind';
     const key = `${t.x.toFixed(0)},${t.y.toFixed(0)},${ang},${state},${t.thrust ? 1 : 0},${t.h},${mode},${scale.toFixed(2)}`;
     if (key === this.lastThreat) return;
     this.lastThreat = key;
@@ -226,7 +242,34 @@ export class Hud {
     this.toastT = sec;
   }
 
-  /** Avisos do jogador: parry, guarda quebrada, fresta, desarme. */
+  /** Painel do agarrão: segurando, as técnicas com a chance de cada uma e o tempo; preso, a luta para se soltar. */
+  private ringen(me: Knight | null) {
+    const c = me?.combat;
+    const p = c?.holdPartner() ?? null;
+    let key = '', html = '', title = '', fill = 0, cls = '';
+    if (me && c && p && c.act === 'hold' && c.phase === 'wind') {
+      const opt = (k: string, name: string, m: HoldMove) => {
+        const ch = Math.round(grappleChance(me, p, m) * 100);
+        return `<span class="${ch < 35 ? 'bad' : ch > 70 ? 'good' : ''}"><kbd>${k}</kbd>${name} <em>${ch}%</em></span>`;
+      };
+      html = opt('Esq', 'derrubar', 'throw') + opt('Dir', 'desarmar', 'disarm') + opt('R', 'pomo', 'pommel') + opt('Q', 'empurrar', 'shove');
+      title = 'Segurando'; key = 'h' + html; fill = 1 - c.t / c.dur; cls = 'hold';
+    } else if (me && c && p && c.act === 'held') {
+      title = 'Agarrado! Aperte tudo para se soltar'; key = 'v'; fill = c.struggle / breakAt(p, me); cls = 'held';
+    }
+    const el = this.els.ringen;
+    el.classList.toggle('hidden', !key);
+    if (!key) { this.rgKey = ''; return; }
+    if (key !== this.rgKey) {
+      this.rgKey = key;
+      this.els['rg-title'].textContent = title;
+      this.els['rg-opts'].innerHTML = html;
+      el.classList.toggle('held', cls === 'held');
+    }
+    this.els.rgFill.style.width = `${Math.round(clamp(fill, 0, 1) * 100)}%`;
+  }
+
+  /** Avisos do jogador: parry, guarda quebrada, fresta, desarme, agarrão. */
   onEvents(events: SimEvent[], player: number) {
     if (!this.visibleState || player < 0) return;
     for (const e of events) {
@@ -235,6 +278,9 @@ export class Hud {
       else if (e.type === 'hit' && e.attacker === player && e.riposte && e.damage > 4) this.toast(e.gap ? 'Resposta na fresta!' : 'Resposta!');
       else if (e.type === 'hit' && e.victim === player && e.riposte && e.damage > 4) this.toast('Levou a resposta');
       else if (e.type === 'hit' && e.attacker === player && e.gap && e.damage > 8) this.toast('Na fresta!');
+      else if (e.type === 'grab' && e.knight === player && !e.ok) this.toast('Agarrou o vento: aberto');
+      else if (e.type === 'grapple' && e.knight === player && e.move !== 'release') this.toast(GRAPPLE_TOAST[e.move][e.ok ? 0 : 1], 1.3);
+      else if (e.type === 'grapple' && e.victim === player && e.move !== 'release') this.toast(GRAPPLE_TOAST[e.move][e.ok ? 2 : 3], 1.3);
       else if (e.type === 'stagger' && e.knight === player && e.strength > 0.85) this.toast('Guarda quebrada');
       else if (e.type === 'disarm' && e.knight === player) this.toast('Desarmado: adaga');
       else if (e.type === 'disarm' && e.knight !== player) this.toast('Desarmou!');
@@ -256,7 +302,8 @@ export class Hud {
       <div><b>${s.hits}</b><span>golpes que entraram</span></div>
       <div><b>${s.gaps}</b><span>nas frestas</span></div>
       <div><b>${s.parries}${s.perfect ? ` <small>(${s.perfect} perf.)</small>` : ''}</b><span>aparos</span></div>
-      <div><b>${s.ripostes}</b><span>respostas que entraram</span></div>
+      <div><b>${s.ripostes}</b><span>respostas que entraram</span></div>${s.ringen ? `
+      <div><b>${s.ringen}</b><span>agarrões que deram certo</span></div>` : ''}
       <div><b>${Math.round(s.damage)}</b><span>dano feito</span></div>
       <div><b>${Math.round(o?.damage ?? 0)}</b><span>dano sofrido</span></div>`;
     e.classList.remove('hidden');

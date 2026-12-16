@@ -1,7 +1,8 @@
 // Controlador de combate de um cavaleiro: lê o InputFrame e produz a pose da espada, torção do tronco, chute e
 // assistência das mãos. Golpes: corte (7 direções), estocada, mordschlag, chute; guarda que se orienta pela ameaça;
 // parry no começo da guarda (perfeito se apertada em cima do golpe) e contra-golpe que sai do aparo; finta (guarda
-// durante o armado); carga segurando o botão.
+// durante o armado); carga segurando o botão. Agarrão (mão esquerda): trava os dois; quem segura escolhe a técnica,
+// quem é seguro luta para se soltar (grapple.ts decide o desfecho).
 import { DT } from '../constants.ts';
 import { BTN, type InputFrame } from '../input.ts';
 import { clamp, lerp, smoothstep, v3, vCopy, vSet, type V3 } from '../math.ts';
@@ -11,9 +12,10 @@ import { CUTS, cutPose, cutTwist, guardPose, mordPose, newSwordPose, pickCut, th
 import { DMG } from './damage.ts';
 import { B } from '../skeleton.ts';
 import type { Knight } from '../knight/knight.ts';
+import { GRAP, breakAt, grabTarget, resolveHoldMove, type HoldMove } from './grapple.ts';
 import { EXEC, armpitSide, chooseKind, execKill, execPose, execStandoff, execTarget, findExecVictim, stanceDir, type ExecState } from './execution.ts';
 
-export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage' | 'loot';
+export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage' | 'loot' | 'grab' | 'hold' | 'held';
 export type Phase = 'wind' | 'strike' | 'recover';
 
 /** Repouso: ponta para a frente e para baixo, fora da linha central (só a guarda ativa cobre o corpo). */
@@ -25,9 +27,15 @@ const MORD_GUARD: SwordPose = swordPose(v3(-0.1, 0.1, 0.22), v3(0.1, 0.85, 0.4),
 /** Enfaixando: espada baixa, ponta no chão, ao lado do corpo. */
 const BANDAGE_POSE: SwordPose = swordPose(v3(-0.22, -0.42, 0.12), v3(-0.2, -0.9, 0.35), v3(0, 0, 1));
 export const BANDAGE = { dur: 2.4, keep: 0.15 };
+/** Segurando: espada numa mão, baixa ao lado; pomo armado (para trás do ombro) e pomo no rosto. */
+const HOLD_POSE: SwordPose = swordPose(v3(-0.26, -0.36, 0.16), v3(-0.25, -0.75, 0.6), v3(0.2, -0.6, -0.75));
+const POMMEL_WIND: SwordPose = swordPose(v3(-0.3, 0.12, -0.02), v3(-0.25, 0.55, -1), v3(-1, 0, 0));
+const POMMEL_HIT: SwordPose = swordPose(v3(-0.04, 0.26, 0.5), v3(-0.35, 0.45, -1), v3(-1, 0, 0));
+/** Botões que quem está preso aperta para se soltar. */
+const STRUGGLE = BTN.ATTACK | BTN.THRUST | BTN.GUARD | BTN.KICK | BTN.GRAB | BTN.ROLL;
 
 const _tmp = newSwordPose();
-const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9 };
+const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9, grab: 10, hold: 11, held: 12 };
 const CUT_IDX: Record<CutDir, number> = { hr: 0, hl: 1, mr: 2, ml: 3, lr: 4, ll: 5, v: 6 };
 
 export class Combat {
@@ -86,6 +94,18 @@ export class Combat {
   crouch = 0;
   /** pose da arma no referencial de yaw (execução), não no do peito */
   swordInYaw = false;
+  /** agarrão: quem eu seguro (act 'hold') ou quem me segura (act 'held'); -1 nenhum */
+  holdId = -1;
+  /** técnica em curso segurando (null = esperando a escolha) */
+  grapMove: HoldMove | null = null;
+  private grapDone = false;
+  /** apertos de quem está preso (cada um tira chance da técnica; os bastantes soltam) */
+  struggle = 0;
+  /** estava aberto (golpeando, se recuperando) quando foi pego */
+  grabOpened = false;
+  /** mão esquerda no agarrão: alvo no referencial de yaw e quanto vale (0..1) */
+  readonly grabL = v3();
+  grabAmt = 0;
 
   constructor(k: Knight) {
     this.k = k;
@@ -108,6 +128,7 @@ export class Combat {
 
   /** Interrompe a ação (golpe recebido, queda). */
   interrupt() {
+    if (this.act === 'hold' || this.act === 'held') this.releaseHold();
     if (this.act === 'exec') this.finishExec();
     if (this.act === 'bandage') this.k.host.emit({ type: 'bandage', knight: this.k.id, done: false });
     if (this.act === 'loot') { this.end(); this.crouch = 0; this.k.host.cancelLoot?.(this.k); }
@@ -179,8 +200,23 @@ export class Combat {
     this.guardBreak = Math.max(0, this.guardBreak - DT);
     for (const [id, c] of this.pairCooldown) { if (c <= DT) this.pairCooldown.delete(id); else this.pairCooldown.set(id, c - DT); }
     const can = k.state === 'stand' && k.stun <= 0 && !k.dead;
+    // preso: só luta para se soltar (atordoado, nem isso)
+    if (this.act === 'held') {
+      if (!this.holdPartner() || k.state !== 'stand' || k.dead) this.freeFromHold();
+      else {
+        this.guard = false;
+        if (k.stun <= 0 && pressed & STRUGGLE) this.struggleOnce();
+        if (this.act === 'held') {
+          this.t += DT;
+          this.step(input);
+          this.applyAnim();
+          return;
+        }
+        pressed = 0; // o aperto que soltou não vira golpe
+      }
+    }
     if (!can) {
-      if (k.state !== 'stand' || this.act === 'exec') { this.interrupt(); this.guard = false; }
+      if (k.state !== 'stand' || this.act === 'exec' || this.act === 'grab' || this.act === 'hold') { this.interrupt(); this.guard = false; }
       this.handAssist = 0;
       this.torsoYaw = this.torsoPitch = this.lunge = 0;
       this.restPose(input);
@@ -192,9 +228,15 @@ export class Combat {
     if (pressed & BTN.GUARD) this.guardT = 0;
     this.guardT += DT;
     // finta: guarda durante o armado cancela o golpe
-    if (pressed & BTN.GUARD && this.act !== 'none' && this.phase === 'wind' && this.act !== 'kick' && this.act !== 'exec') { k.useStamina(5); this.end(); }
+    if (pressed & BTN.GUARD && this.act !== 'none' && this.phase === 'wind' && this.act !== 'kick' && this.act !== 'exec' && this.act !== 'hold') { k.useStamina(5); this.end(); }
+    // agarrão: segurando, escolhe a técnica; livre, estende a mão
+    if (this.act === 'hold') this.holdUpdate(pressed);
+    else if (pressed & BTN.GRAB && this.act === 'none' && !k.severed[B.HandL] && !k.severed[B.ForearmL] && this.cost(GRAP.cost)) {
+      this.start('grab', 'wind', GRAP.wind);
+      k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: 0.45 });
+    }
     // execução; sem vítima, saque (battle royale)
-    if (pressed & BTN.INTERACT && this.act === 'none' && !this.tryExecute()) k.host.interact?.(k);
+    if (pressed & BTN.INTERACT && (this.act === 'none' || (this.act === 'hold' && this.grapDone)) && !this.tryExecute() && this.act === 'none') k.host.interact?.(k);
     // troca de arma (1/2/3) e largar a da mão (G)
     if (input.slot >= 0 && this.act === 'none' && input.slot !== k.eq.active) k.selectWeapon(input.slot);
     if (pressed & BTN.DROP && this.act === 'none') k.dropActive();
@@ -216,7 +258,7 @@ export class Combat {
         else this.startCut(input);
       } else if (pressed & BTN.THRUST && this.grip !== 'mordschlag') this.startThrust(input.pitch);
     }
-    if (pressed & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && this.act !== 'parried' && this.act !== 'recoil' && this.act !== 'exec'))) {
+    if (pressed & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord' || this.act === 'kick' || this.act === 'bandage' || this.act === 'loot')))) {
       if (this.cost(16)) { this.start('kick', 'strike', 0.66 + k.weight * 0.08); this.kickHit = false; this.kick = 0; }
     }
     this.guard = guardHeld && this.act === 'none';
@@ -231,8 +273,134 @@ export class Combat {
         if (this.charge >= DMG.charge.maxSec) k.staminaDelay = Math.max(k.staminaDelay, 0.3);
       } else this.t += DT;
     }
+    // técnica do agarrão: o desfecho no meio do movimento
+    if (this.act === 'hold' && this.phase === 'strike' && !this.grapDone && this.t >= this.dur * GRAP.at) {
+      this.grapDone = true;
+      const v = this.holdPartner();
+      this.holdId = -1;
+      resolveHoldMove(k, v, this.grapMove!);
+    }
     this.step(input);
     this.applyAnim();
+  }
+
+  /** Parceiro do agarrão (quem eu seguro ou quem me segura), se a pegada ainda vale dos dois lados. */
+  holdPartner(): Knight | null {
+    if (this.holdId < 0 || (this.act !== 'hold' && this.act !== 'held')) return null;
+    const p = this.k.host.knights[this.holdId];
+    if (!p || p.dead) return null;
+    const pc = p.combat;
+    if (pc.holdId !== this.k.id || pc.act !== (this.act === 'hold' ? 'held' : 'hold')) return null;
+    return p;
+  }
+
+  /** Foi agarrado por h: larga o que fazia e fica preso. */
+  seize(h: Knight) {
+    const k = this.k;
+    this.grabOpened = this.act !== 'none';
+    if (this.act === 'exec') this.finishExec();
+    if (this.act === 'bandage') k.host.emit({ type: 'bandage', knight: k.id, done: false });
+    if (this.act === 'loot') k.host.cancelLoot?.(k);
+    if (this.act === 'grab') this.grabAmt = 0;
+    this.start('held', 'wind', 0);
+    this.holdId = h.id;
+    this.struggle = 0;
+    this.kick = 0; this.charge = 0; this.crouch = 0;
+    this.guard = false;
+    this.riposte = 0;
+    this.hitVictims.clear();
+  }
+
+  /** Solto (técnica resolvida, escapou ou quem segurava largou). */
+  freeFromHold() {
+    this.holdId = -1;
+    if (this.act === 'held') this.end();
+  }
+
+  /** Quem segurava perdeu a pegada: a técnica que estava saindo não resolve. */
+  lostHold() {
+    this.holdId = -1;
+    if (this.act !== 'hold') return;
+    if (this.phase === 'wind') this.end(); else this.grapDone = true;
+  }
+
+  /** Larga o agarrão dos dois lados (interrupção). */
+  private releaseHold() {
+    const p = this.holdPartner();
+    if (p) {
+      if (this.act === 'hold') p.combat.freeFromHold(); else p.combat.lostHold();
+      const h = this.act === 'hold' ? this.k : p, v = this.act === 'hold' ? p : this.k;
+      this.k.host.emit({ type: 'grapple', knight: h.id, victim: v.id, move: 'release', ok: false, pos: vCopy(v3(), v.body.pos[B.Chest]) });
+    }
+    this.holdId = -1;
+  }
+
+  /** Segurando: confere a pegada, espera a escolha (botões viram técnicas) e solta no fim do tempo. */
+  private holdUpdate(pressed: number) {
+    const k = this.k;
+    if (this.holdId < 0 || this.grapDone) return;
+    const v = this.holdPartner();
+    if (!v || v.state !== 'stand' || k.distanceTo(v) > 1.5) { if (v) v.combat.freeFromHold(); this.lostHold(); return; }
+    if (this.phase !== 'wind') return;
+    const m: HoldMove | null = pressed & BTN.ATTACK ? 'throw' : pressed & BTN.GUARD ? 'disarm' : pressed & BTN.THRUST ? 'pommel' : pressed & BTN.KICK ? 'shove' : null;
+    if (m) {
+      this.grapMove = m;
+      this.next('strike', GRAP.moveDur[m]);
+      k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: m === 'throw' ? 0.95 : 0.7 });
+    } else if (this.t >= this.dur) this.releaseHold();
+  }
+
+  /** Preso: um aperto de luta. Custa vigor; os bastantes soltam e tiram o prumo de quem segurava. */
+  private struggleOnce() {
+    const k = this.k;
+    const h = this.holdPartner();
+    if (!h || k.stamina < GRAP.struggleCost) return;
+    k.useStamina(GRAP.struggleCost);
+    this.struggle++;
+    const dx = h.pos.x - k.pos.x, dz = h.pos.z - k.pos.z, l = Math.hypot(dx, dz) || 1;
+    k.hitReact(v3(dx / l, 0, dz / l), 0.3);
+    if (this.struggle < breakAt(h, k)) return;
+    this.freeFromHold();
+    h.combat.lostHold();
+    h.stagger(0.4, v3(-dx / l, 0, -dz / l));
+    k.push.x -= dx / l * 1.5; k.push.z -= dz / l * 1.5;
+    k.host.emit({ type: 'grapple', knight: h.id, victim: k.id, move: 'break', ok: false, pos: vCopy(v3(), k.body.pos[B.Chest]) });
+    k.host.emit({ type: 'voice', knight: k.id, cat: 'effort', intensity: 0.9 });
+  }
+
+  /** Fim do armado do agarrão: pega quem está ao alcance ou fica aberto. */
+  private grabConnect() {
+    const k = this.k;
+    const v = grabTarget(k);
+    const c = k.body.pos[B.Chest];
+    if (!v) {
+      k.host.emit({ type: 'grab', knight: k.id, victim: -1, pos: vCopy(v3(), c), ok: false });
+      this.next('recover', GRAP.whiff);
+      return;
+    }
+    this.start('hold', 'wind', GRAP.hold);
+    this.holdId = v.id;
+    this.grapMove = null;
+    this.grapDone = false;
+    v.combat.seize(k);
+    const vc = v.body.pos[B.Chest];
+    k.host.emit({ type: 'grab', knight: k.id, victim: v.id, pos: v3((c.x + vc.x) / 2, (c.y + vc.y) / 2, (c.z + vc.z) / 2), ok: true });
+  }
+
+  /** Ponto do mundo no referencial de yaw deste cavaleiro (origem nos pés). */
+  private toYaw(o: V3, wx: number, wy: number, wz: number): V3 {
+    const k = this.k;
+    const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw);
+    const dx = wx - k.pos.x, dz = wz - k.pos.z;
+    return vSet(o, dx * cy - dz * sy, wy - k.pos.y, dx * sy + dz * cy);
+  }
+
+  /** Alvo da mão esquerda no colarinho do outro (a frente do peito dele, virada para mim). */
+  private collar(o: V3, other: Knight, up = 0.12): V3 {
+    const k = this.k;
+    const ch = other.body.pos[B.Chest];
+    const dx = k.pos.x - other.pos.x, dz = k.pos.z - other.pos.z, l = Math.hypot(dx, dz) || 1;
+    return this.toYaw(o, ch.x + dx / l * 0.2, ch.y + up, ch.z + dz / l * 0.2);
   }
 
   private startCut(input: InputFrame) {
@@ -294,7 +462,7 @@ export class Combat {
   private step(input: InputFrame) {
     const k = this.k;
     const tgt = this.target;
-    let assist = 0, yaw = 0, pitch = 0, lunge = 0, chase = 22;
+    let assist = 0, yaw = 0, pitch = 0, lunge = 0, chase = 22, grab = 0;
     const u = this.dur > 0 ? clamp(this.t / this.dur, 0, 1) : 1;
     switch (this.act) {
       case 'none':
@@ -374,6 +542,71 @@ export class Combat {
         pitch = -8 * Math.sin(Math.PI * u);
         if (u >= 1) { this.kick = 0; this.end(); }
         break;
+      case 'grab': {
+        // estende a mão esquerda no colarinho de quem está à frente (ou no vazio)
+        lerpSword(tgt, this.from, HOLD_POSE, smoothstep(0, 1, Math.min(1, u * 2)));
+        if (this.phase === 'wind') {
+          const v = grabTarget(k, GRAP.reach + 0.4);
+          if (v) this.collar(this.grabL, v); else vSet(this.grabL, 0.06, 1.3, 0.78);
+          grab = smoothstep(0, 1, u);
+          yaw = -15 * u; pitch = 8 * u; lunge = 0.18 * u; chase = 26;
+          if (u >= 1) this.grabConnect();
+        } else {
+          // errou: braço estendido, aberto
+          grab = 1 - smoothstep(0.3, 1, u);
+          yaw = -15 * (1 - u); pitch = 8 * (1 - u); lunge = 0.18 * (1 - u);
+          if (u >= 1) this.end();
+        }
+        break;
+      }
+      case 'hold': {
+        const v = this.holdPartner();
+        grab = 1; chase = 20;
+        if (this.phase === 'wind') {
+          lerpSword(tgt, this.from, HOLD_POSE, smoothstep(0, 0.4, u * 4));
+          if (v) this.collar(this.grabL, v);
+          yaw = -10; pitch = 6;
+          break;
+        }
+        // técnica: o movimento leva a mão (e o corpo); depois do desfecho a mão solta
+        const m = this.grapMove!;
+        const s = smoothstep(0, GRAP.at, u);
+        if (v) {
+          if (m === 'disarm') {
+            const hr = v.body.pos[B.HandR];
+            this.toYaw(this.grabL, hr.x, hr.y, hr.z);
+          } else this.collar(this.grabL, v);
+          if (m === 'throw') { this.grabL.x -= 0.4 * s; this.grabL.y -= 0.25 * s; this.grabL.z -= 0.1 * s; }
+          else if (m === 'disarm') { this.grabL.x += 0.15 * s; this.grabL.y -= 0.2 * s; this.grabL.z -= 0.1 * s; }
+          else if (m === 'shove') { this.grabL.y -= 0.1 * s; this.grabL.z += 0.3 * s; }
+        }
+        if (this.grapDone) grab = 1 - smoothstep(GRAP.at, 1, u);
+        if (m === 'pommel') {
+          // pomo armado para trás do ombro e no rosto
+          if (u < 0.25) lerpSword(tgt, HOLD_POSE, POMMEL_WIND, smoothstep(0, 0.25, u));
+          else if (u < GRAP.at) lerpSword(tgt, POMMEL_WIND, POMMEL_HIT, smoothstep(0.25, GRAP.at, u));
+          else lerpSword(tgt, POMMEL_HIT, HOLD_POSE, smoothstep(GRAP.at + 0.1, 1, u));
+          yaw = u < 0.25 ? 12 * smoothstep(0, 0.25, u) : lerp(12, -14, smoothstep(0.25, GRAP.at, u)) * (1 - smoothstep(0.6, 1, u));
+          pitch = 6 + 6 * Math.sin(Math.PI * u);
+          assist = u < 0.7 ? 0.35 : 0; chase = 48;
+        } else {
+          lerpSword(tgt, this.from, HOLD_POSE, 1);
+          const arc = Math.sin(Math.PI * u);
+          if (m === 'throw') { yaw = -10 - 35 * arc; pitch = 6 + 14 * arc; lunge = 0.22 * arc; }
+          else if (m === 'shove') { yaw = -10 + 18 * arc; pitch = 6 + 16 * arc; lunge = 0.32 * arc; }
+          else { yaw = -10 + 12 * arc; pitch = 6 + 10 * arc; }
+        }
+        if (u >= 1) this.end();
+        break;
+      }
+      case 'held': {
+        // preso: espada baixa, tronco para trás, mão esquerda no braço de quem segura
+        lerpSword(tgt, this.from, HOLD_POSE, smoothstep(0, 0.15, this.t));
+        const h = this.holdPartner();
+        if (h) this.collar(this.grabL, h, -0.08);
+        grab = 0.7; yaw = 8; pitch = -7; chase = 16;
+        break;
+      }
       case 'recoil':
         lerpSword(tgt, this.from, this.baseGuard(input), smoothstep(0, 1, u));
         chase = 14;
@@ -431,6 +664,8 @@ export class Combat {
     // saída: persegue o alvo (rápido no golpe, suave na guarda)
     if (this.hitstop <= 0) lerpSword(this.out, this.out, tgt, 1 - Math.exp(-DT * chase));
     this.handAssist = assist;
+    this.grabAmt += (grab - this.grabAmt) * (1 - Math.exp(-DT * 16));
+    if (this.grabAmt < 0.01 && grab === 0) this.grabAmt = 0;
     const kk = 1 - Math.exp(-DT * 18);
     this.torsoYaw += (yaw - this.torsoYaw) * kk;
     this.torsoPitch += (pitch - this.torsoPitch) * kk;
@@ -529,6 +764,8 @@ export class Combat {
     a.torsoRoll = 0;
     a.lunge = this.lunge;
     a.kick = this.act === 'kick' ? this.kick : 0;
+    a.grabL = this.grabL;
+    a.grabAmt = this.k.severed[B.HandL] || this.k.severed[B.ForearmL] ? 0 : this.grabAmt;
   }
 
   /** Posição alvo da ponta (debug/IA). */

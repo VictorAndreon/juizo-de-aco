@@ -157,7 +157,7 @@ export class Hud {
   get endVisible() { return this.endShown; }
 
   /** Atualiza barras e silhuetas (todo quadro; o DOM só muda quando o valor muda). */
-  update(dt: number, me: Knight | null, foe: Knight | null, diff: Difficulty | null) {
+  update(dt: number, me: Knight | null, foe: Knight | null, diff: string | null) {
     if (!this.visibleState) return;
     if (me) {
       this.self.update(me);
@@ -176,7 +176,7 @@ export class Hud {
     this.els.foe.classList.toggle('hidden', !foe);
     if (foe) {
       this.foeSil.update(foe);
-      this.els.foeName.textContent = diff ? `${foe.name} · ${DIFFICULTIES[diff].name}` : foe.name;
+      this.els.foeName.textContent = diff ? `${foe.name} · ${diff}` : foe.name;
       this.els.foeHp.style.width = `${Math.max(0, foe.hp)}%`;
     }
     this.ringen(me);
@@ -293,6 +293,7 @@ export class Hud {
     const won = res.winner === player;
     const e = this.els.end;
     e.classList.toggle('won', won);
+    e.classList.remove('champion');
     e.querySelector('h1')!.textContent = won ? 'Vitória' : res.winner < 0 ? 'Ninguém sai andando' : 'Morto';
     e.querySelector('h2')!.textContent = won ? `O adversário: ${deathText(res.cause, res.region)}` : `Você: ${deathText(res.cause, res.region)}`;
     const s = stats[player], o = stats.find((_, i) => i !== player);
@@ -306,8 +307,18 @@ export class Hud {
       <div><b>${s.ringen}</b><span>agarrões que deram certo</span></div>` : ''}
       <div><b>${Math.round(s.damage)}</b><span>dano feito</span></div>
       <div><b>${Math.round(o?.damage ?? 0)}</b><span>dano sofrido</span></div>`;
+    e.querySelector('.end-buttons [data-a="rematch"]')!.innerHTML = 'Revanche <kbd>R</kbd>';
     e.classList.remove('hidden');
     this.endShown = true;
+  }
+
+  /** Torneio: troca o título, a linha de baixo e o botão principal da tela de fim. */
+  endTourney(title: string, sub: string, next: string, champion = false) {
+    const e = this.els.end;
+    e.querySelector('h1')!.textContent = title;
+    if (sub) e.querySelector('h2')!.textContent = sub;
+    e.querySelector('.end-buttons [data-a="rematch"]')!.innerHTML = `${next} <kbd>R</kbd>`;
+    e.classList.toggle('champion', champion);
   }
 
   hideEnd() { this.els.end.classList.add('hidden'); this.endShown = false; }

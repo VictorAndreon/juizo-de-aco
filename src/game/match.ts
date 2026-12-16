@@ -15,6 +15,7 @@ import type { SimEvent } from '../sim/events.ts';
 import type { WorldDef } from '../sim/world/types.ts';
 import { heightAt } from '../sim/world/terrain.ts';
 import { LessonRun, lessonById } from './lessons.ts';
+import { championById, championDiff, championName } from './tourney.ts';
 
 export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br' | 'lesson';
 
@@ -44,6 +45,8 @@ export interface MatchCfg {
   zoneScale?: number;
   /** treino guiado: id da lição (modo 'lesson') */
   lesson?: string;
+  /** torneio: id do campeão (duelo; manda na armadura, no nome, na dificuldade e no estilo do adversário) */
+  champion?: string;
 }
 
 export interface KnightStats { hits: number; damage: number; gaps: number; parries: number; perfect: number; ripostes: number; ringen: number; blocks: number; severs: number; taken: number }
@@ -172,8 +175,11 @@ export class Match {
       const oy = near ? (sp[0].pos.y + sp[1].pos.y) / 2 : 0;
       const nc = near ? { x: (sp[0].pos.x + sp[1].pos.x) / 2, z: (sp[0].pos.z + sp[1].pos.z) / 2 } : { x: 0, z: 0 };
       this.player = sim.addKnight(near ? { x: nc.x, y: oy, z: nc.z - 0.8 } : sp[0].pos, near ? 0 : sp[0].yaw, lo(cfg.loadout), 'Você');
-      const foe = sim.addKnight(near ? { x: nc.x, y: oy, z: nc.z + 0.85 } : sp[1].pos, near ? Math.PI : sp[1].yaw, lo(cfg.foe), cfg.mode === 'duel' ? botName : 'Boneco');
-      if (cfg.mode === 'duel' || cfg.ai === 'bot') this.bots[foe.id] = new DuelBot(foe, cfg.difficulty, cfg.seed * 2 + 2);
+      const champ = cfg.mode === 'duel' && cfg.champion ? championById(cfg.champion) : undefined;
+      const foe = sim.addKnight(near ? { x: nc.x, y: oy, z: nc.z + 0.85 } : sp[1].pos, near ? Math.PI : sp[1].yaw, lo(champ?.loadout ?? cfg.foe),
+        champ ? championName(champ) : cfg.mode === 'duel' ? botName : 'Boneco');
+      if (champ) this.bots[foe.id] = new DuelBot(foe, championDiff(champ), cfg.seed * 2 + 2, champ.style);
+      else if (cfg.mode === 'duel' || cfg.ai === 'bot') this.bots[foe.id] = new DuelBot(foe, cfg.difficulty, cfg.seed * 2 + 2);
       if (cfg.foe2) sim.addKnight({ x: 2.2, y: 0, z: 1.2 }, -2.2, lo(cfg.foe2), 'Boneco 2');
     }
     for (const k of sim.knights) {

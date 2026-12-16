@@ -41,6 +41,8 @@ import { attackLine } from './sim/combat/combat.ts';
 import { AudioEngine } from './audio/engine.ts';
 import { Match, LOADOUT_INFO, type MatchCfg } from './game/match.ts';
 import { grabPilot } from './game/grabpilot.ts';
+import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newTourney, parseTourney, type TourneyState } from './game/tourney.ts';
+import { TourneyBanner } from './ui/tourneyui.ts';
 
 declare global {
   interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match } }
@@ -173,7 +175,7 @@ async function boot() {
   const demo = params.get('demo');
   const auto = params.has('auto');
   let seed = Number(params.get('seed') ?? (shot || demo ? 1 : (Date.now() % 9973)));
-  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' ? 'duel' : 'sandbox');
+  let scene: Scene = (params.get('scene') as Scene | null) ?? (shot === 'menu' || (!shot && !demo) ? 'menu' : shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'torneio' ? 'duel' : 'sandbox');
   if (shot === 'castelo') scene = 'menu';
   if (shot === 'br') scene = 'br';
   if (shot === 'treino') scene = 'lesson';
@@ -186,6 +188,22 @@ async function boot() {
   const hud = new Hud();
   const brhud = new BrHud();
   const lessonHud = new LessonHud();
+  const banner = new TourneyBanner();
+  // torneio: salvo no navegador (continua de onde parou); `inTourney` = a luta atual é do torneio
+  const T_KEY = 'juizo.tourney', T_BEST = 'juizo.tourney.best';
+  const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* modo privado */ } } };
+  let tourney: TourneyState | null = parseTourney(store.get(T_KEY));
+  let tBest = Number(store.get(T_BEST)) || 0;
+  let inTourney = false;
+  /** textos da tela de fim desta luta do torneio */
+  let tEnd: [string, string, string, boolean] | null = null;
+  const saveTourney = () => {
+    store.set(T_KEY, JSON.stringify(tourney));
+    if (tourney) { tBest = Math.max(tBest, tourney.stage); store.set(T_BEST, String(tBest)); }
+    menu.setTourney(tourney, tBest);
+  };
+  menu.setTourney(tourney, tBest);
   // replay da morte: poses desenhadas dos últimos segundos; ao morrer (fora a execução, que já tem a câmera dela),
   // repete o golpe em câmera lenta de outro ângulo
   const replayBuf = new ReplayBuffer(BONE_COUNT, 5);
@@ -285,7 +303,9 @@ async function boot() {
     const names = Object.keys(LOADOUT_INFO).filter((n) => n !== 'gambeson');
     const foe = params.get('foe') ?? (s.foe === 'random' ? names[(sd * 5 + 1) % names.length] : s.foe);
     const diff = (params.get('diff') as Difficulty | null) ?? s.difficulty;
-    return { mode: 'duel', seed: sd, loadout: params.get('loadout') ?? s.loadout, foe, difficulty: diff in DIFFICULTIES ? diff : 'cavaleiro', ai: 'bot' };
+    const champion = params.get('champion') ?? undefined;
+    return { mode: 'duel', seed: sd, loadout: params.get('loadout') ?? s.loadout, foe, difficulty: diff in DIFFICULTIES ? diff : 'cavaleiro', ai: 'bot',
+      champion: champion && championById(champion) ? champion : undefined };
   };
   const sandboxCfg = (): MatchCfg => ({
     mode: shot === 'lineup' ? 'lineup' : 'sandbox', seed,
@@ -309,6 +329,7 @@ async function boot() {
 
   const toMenu = async () => {
     scene = 'menu';
+    inTourney = false; banner.hide();
     brhud.show(false);
     paused = false; loop.paused = false; hud.setPaused(false); hud.show(false);
     input.enabled = false; input.clear();
@@ -319,6 +340,8 @@ async function boot() {
   };
   const startDuel = async (cfg: MatchCfg) => {
     scene = 'duel';
+    inTourney = !!cfg.champion;
+    banner.hide();
     menu.show(false); hud.show(true); hud.hideEnd(); hud.setPaused(false);
     paused = false; loop.paused = false;
     input.enabled = true; input.clear();
@@ -358,7 +381,19 @@ async function boot() {
     seed++;
     await load(lessonCfg(id));
   };
+  const tourneyBout = async () => {
+    if (!tourney || tourney.over) { tourney = newTourney(tourney?.loadout ?? menu.settings.loadout); saveTourney(); }
+    const c = currentChampion(tourney)!;
+    seed++;
+    await startDuel({ mode: 'duel', seed, loadout: tourney.loadout, foe: c.loadout, difficulty: 'campeao', ai: 'bot', champion: c.id });
+    banner.show(c, tourney.stage, tourney.chances);
+  };
   const rematch = () => {
+    if (scene === 'duel' && inTourney) {
+      // depois de vencer o chefe, R volta ao menu; senão a próxima luta (ou a mesma, se perdeu)
+      if (tourney?.won) void toMenu(); else void tourneyBout();
+      return;
+    }
     if (scene === 'br') { seed++; void startBr({ ...(lastBr ?? brCfg(menu.settings, seed)), seed }); return; }
     if (lastDuel) void startDuel({ ...lastDuel, seed: lastDuel.seed + 1 });
   };
@@ -382,6 +417,10 @@ async function boot() {
   };
 
   menu.onDuel = (s) => { seed++; void startDuel(duelCfg(s, seed)); };
+  menu.onTourney = (fresh) => {
+    if (fresh || !tourney || tourney.over) { tourney = newTourney(menu.settings.loadout); saveTourney(); }
+    void tourneyBout();
+  };
   menu.onTraining = () => void startTraining();
   menu.onLesson = (id) => void startLesson(id);
   menu.onBr = (s) => { seed++; void startBr(brCfg(s, seed)); };
@@ -705,7 +744,8 @@ async function boot() {
 
     // HUD
     if (hud.visible) {
-      const diff = m.cfg.mode === 'duel' ? m.cfg.difficulty : null;
+      const ch = m.cfg.champion ? championById(m.cfg.champion) : undefined;
+      const diff = m.cfg.mode !== 'duel' ? null : ch ? (ch.boss ? null : championDiff(ch).name) : DIFFICULTIES[m.cfg.difficulty].name;
       hud.update(dt, camK, scene === 'br' ? brFoe(camK) : m.foe, diff);
       let shown = false;
       if (m.lockTarget >= 0 && !cine.active) {
@@ -726,11 +766,25 @@ async function boot() {
     }
 
     // fim da partida
-    if (m.result && endAt < 0) endAt = t;
+    if (m.result && endAt < 0) {
+      endAt = t;
+      // torneio: conta na hora (sair antes da tela de fim não apaga a derrota)
+      tEnd = null;
+      const cid = m.cfg.champion;
+      if (scene === 'duel' && inTourney && cid && tourney && !tourney.over && cid === currentChampion(tourney)?.id) {
+        const c = championById(cid)!, won = !!p && m.result.winner === p.id;
+        tourney = afterBout(tourney, won);
+        saveTourney();
+        const next = currentChampion(tourney);
+        tEnd = tourney.won ? ['Campeão', `${c.name} caiu. O torneio é seu.`, 'Menu', true]
+          : won ? ['Vitória', '', `Próximo: ${next!.name}`, false]
+          : tourney.over ? ['Fim do torneio', '', 'Recomeçar o torneio', false]
+          : ['Morto', '', `Lutar de novo (${tourney.chances === 0 ? 'última chance' : `${tourney.chances} sobrando`})`, false];
+      }
+    }
     if (m.result && scene === 'duel' && !hud.endVisible && !cine.active && !replay && replayDue < 0 && t - endAt > 2.4 && (cineEndT < 0 || t - cineEndT > 1.2) && !shot) {
       hud.showEnd(m.result, p?.id ?? -1, m.stats, m.result.at);
-      input.enabled = false; input.clear();
-      if (document.pointerLockElement) document.exitPointerLock();
+      if (tEnd) hud.endTourney(...tEnd);
     }
     if (m.result && scene === 'menu' && t - endAt > 5 && !shot) { seed++; void load(menuCfg(seed)); return; }
     // BR: resultado alguns segundos depois de morrer (dá para continuar assistindo) e de novo no fim
@@ -746,6 +800,7 @@ async function boot() {
         if (document.pointerLockElement) document.exitPointerLock();
       }
     }
+    if (shot !== 'torneio') banner.update(dt);
     // treino guiado: painel; concluída, a próxima lição entra sozinha (a última volta ao menu)
     if (m.lesson) {
       const L = m.lesson, i = LESSONS.indexOf(L.def), last = i === LESSONS.length - 1;
@@ -797,6 +852,9 @@ async function boot() {
     hud.show(true);
     await load(cfg);
     input.enabled = !auto;
+    // ?champion=<id>: luta avulsa contra um campeão do torneio (não conta no torneio salvo)
+    const ch = cfg.champion ? championById(cfg.champion) : undefined;
+    if (ch) banner.show(ch, CHAMPIONS.indexOf(ch), 3);
   } else if (scene === 'bench') {
     const mp = params.get('map');
     await load({ mode: 'bench', seed, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle', map: mp === 'courtyard' || mp === 'valley' ? mp : undefined });
@@ -976,7 +1034,7 @@ async function boot() {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino' || shot === 'torneio';
   loop.start();
 }
 

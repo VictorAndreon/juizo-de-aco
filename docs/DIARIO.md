@@ -225,3 +225,12 @@
   dispara na morte fora da execução, câmera em órbita, efeitos a 0,35×, Espaço pula. Sem nada gravado não há replay
   (a tela de fim não fica presa esperando).
 - Sem Chromium nesta sessão de novo: conferir no PC morrendo num duelo (`?scene=duel&diff=campeao`).
+
+## Torneio
+- `data/tourney.json` (campeões e chances) e `src/game/tourney.ts` (estado puro: `newTourney`, `afterBout`,
+  `parseTourney`). `DuelBot` aceita `style` fixo (`BotStyle`); `MatchCfg.champion` põe armadura, nome, dificuldade e
+  estilo do campeão no adversário.
+- UI: `src/ui/tourneyui.ts` (faixa de apresentação, escada do menu), menu → Torneio, `Hud.endTourney` (títulos e
+  botão da tela de fim). `?scene=duel&champion=juiz` abre uma luta avulsa contra um campeão (não conta no salvo).
+- Teste `tests/torneio.test.ts` (escada coerente, chances, salvo, campeão aplicado na partida).
+- Print `torneio` (faixa do Juiz no começo da luta) para o PC; sem Chromium na nuvem.

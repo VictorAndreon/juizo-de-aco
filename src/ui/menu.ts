@@ -5,6 +5,8 @@ import { DIFFICULTY_ORDER, LOADOUT_INFO } from '../game/match.ts';
 import { PRESETS, type PresetName } from '../render/presets.ts';
 import type { WarnMode } from './hud.ts';
 import { LESSONS } from '../game/lessons.ts';
+import { CHAMPIONS, TOURNEY_CHANCES, type TourneyState } from '../game/tourney.ts';
+import { ladderHtml } from './tourneyui.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode }
 const KEY = 'juizo.settings';
@@ -32,6 +34,8 @@ export class Menu {
   onTraining: (s: Settings) => void = () => {};
   onLesson: (id: string) => void = () => {};
   onBr: (s: Settings) => void = () => {};
+  /** torneio: `fresh` começa outro (com a armadura escolhida); senão continua o salvo */
+  onTourney: (fresh: boolean) => void = () => {};
   onPreset: (p: PresetName) => void = () => {};
   onSettings: (s: Settings) => void = () => {};
   private presetName: PresetName;
@@ -51,6 +55,7 @@ export class Menu {
         <p class="tag">Só um sai do pátio andando.</p>
         <nav class="main">
           <button data-p="duel">Duelo</button>
+          <button data-p="tourney">Torneio</button>
           <button data-p="training">Treino</button>
           <button data-p="options">Opções</button>
           <button data-p="controls">Controles</button>
@@ -65,6 +70,18 @@ export class Menu {
           <h3>Dificuldade</h3>
           <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, DIFFICULTIES[d].desc)).join('')}</div>
           <button class="go" data-a="fight">Lutar</button>
+        </section>
+        <section class="panel" data-panel="tourney">
+          <h3>Torneio · o pátio</h3>
+          <p>${CHAMPIONS.length} campeões, um de cada vez, do moço ao Juiz de Aço. A vida volta inteira a cada luta.
+          Perder repete a mesma luta ${TOURNEY_CHANCES} vezes no torneio inteiro; na derrota seguinte, acabou.</p>
+          <ol class="ladder"></ol>
+          <p class="t-status"></p>
+          <div class="t-gear">
+            <h3>Sua armadura e arma (para o torneio todo)</h3>
+            <div class="cards">${lo.map((k) => card('loadout', k, LOADOUT_INFO[k].name, LOADOUT_INFO[k].desc)).join('')}</div>
+          </div>
+          <div class="row-go"><button class="go" data-a="tcont">Continuar</button><button class="go" data-a="tnew">Começar</button></div>
         </section>
         <section class="panel" data-panel="br">
           <h3>Battle royale · o vale</h3>
@@ -127,6 +144,8 @@ export class Menu {
     if (b.dataset.a === 'train') this.onTraining(this.settings);
     if (b.dataset.a === 'lesson') this.onLesson(b.dataset.l!);
     if (b.dataset.a === 'br') this.onBr(this.settings);
+    if (b.dataset.a === 'tcont') this.onTourney(false);
+    if (b.dataset.a === 'tnew') this.onTourney(true);
   }
 
   open(panel: string) {
@@ -146,6 +165,25 @@ export class Menu {
       if (i.type === 'checkbox') i.checked = !!this.settings[k];
       else i.value = String(this.settings[k]);
     }
+  }
+
+  /** Mostra a escada e os botões do torneio conforme o salvo. */
+  setTourney(t: TourneyState | null, best: number) {
+    const q = <T extends HTMLElement>(sel: string) => this.root.querySelector(`[data-panel="tourney"] ${sel}`) as T;
+    q('.ladder').innerHTML = ladderHtml(t, best);
+    const live = !!t && !t.over;
+    const cont = q<HTMLButtonElement>('[data-a="tcont"]'), fresh = q<HTMLButtonElement>('[data-a="tnew"]');
+    cont.classList.toggle('hidden', !live);
+    if (live) cont.textContent = `Continuar · luta ${t!.stage + 1}`;
+    fresh.textContent = live ? 'Recomeçar' : t?.won ? 'Outro torneio' : 'Começar';
+    fresh.classList.toggle('quiet', live);
+    // a armadura só se escolhe ao começar; no meio do torneio fica a de antes
+    q('.t-gear').classList.toggle('hidden', live);
+    const lo = t ? LOADOUT_INFO[t.loadout]?.name ?? t.loadout : '';
+    q('.t-status').textContent = !t ? (best > 0 ? `Melhor até aqui: venceu ${best} de ${CHAMPIONS.length}.` : '')
+      : t.won ? `Campeão do torneio, de ${lo}.`
+      : t.over ? `Caiu na luta ${t.stage + 1}. Melhor até aqui: venceu ${best} de ${CHAMPIONS.length}.`
+      : `Em andamento, de ${lo}: ${t.stage} vencido${t.stage === 1 ? '' : 's'}, ${t.chances === 0 ? 'nenhuma chance sobrando' : `${t.chances} chance${t.chances > 1 ? 's' : ''} sobrando`}.`;
   }
 
   setPreset(p: PresetName) { this.presetName = p; this.refresh(); }

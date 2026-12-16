@@ -13,6 +13,8 @@ import type { ActKind, Phase } from '../combat/combat.ts';
 import type { Knight } from '../knight/knight.ts';
 
 export type Difficulty = 'escudeiro' | 'cavaleiro' | 'campeao' | 'carrasco';
+/** Jeito de lutar: agressividade (0..1) e peso de cada técnica (1 = normal). */
+export interface BotStyle { aggression: number; thrust: number; kick: number; feint: number; grab: number }
 export interface DiffDef { name: string; desc: string; reaction: number; error: number }
 
 /** A dificuldade muda o tempo de reação (s) e o erro (0..1: mira, tempo do parry, leitura). */
@@ -64,7 +66,7 @@ export class DuelBot {
   diff: DiffDef;
   private readonly rng: Rng;
   /** Personalidade: agressividade, gosto por estocada, por chute e por finta. */
-  readonly style: { aggression: number; thrust: number; kick: number; feint: number; grab: number };
+  readonly style: BotStyle;
   private readonly snaps: Snap[] = Array.from({ length: 64 }, newSnap);
   private tick = 0;
   private targetId = -1;
@@ -105,12 +107,14 @@ export class DuelBot {
   wantDist = 2;
   lastTech = '';
 
-  constructor(k: Knight, diff: Difficulty | DiffDef, seed: number) {
+  /** `style` fixa o jeito de lutar (campeões do torneio); sem ele, a seed sorteia. */
+  constructor(k: Knight, diff: Difficulty | DiffDef, seed: number, style?: Partial<BotStyle>) {
     this.k = k;
     this.diff = typeof diff === 'string' ? DIFFICULTIES[diff] : diff;
     this.rng = new Rng((seed ^ Math.imul(k.id + 7, 0x9e3779b1)) >>> 0);
     const r = this.rng;
     this.style = { aggression: r.range(0.35, 0.85), thrust: r.range(0.8, 1.25), kick: r.range(0.6, 1.4), feint: r.range(0.5, 1.5), grab: r.range(0.5, 1.5) };
+    if (style) Object.assign(this.style, style);
     this.circleDir = r.chance(0.5) ? 1 : -1;
     this.schedulePress();
   }

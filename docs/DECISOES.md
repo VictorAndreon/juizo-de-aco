@@ -286,3 +286,23 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   a sim diz; a sim segue andando atrás (no BR os outros continuam lutando). A sim não sabe que existe replay.
 - **Fica de fora:** sangue e faíscas do momento (o efeito não é regravado; o que já está no chão aparece), membro
   decepado aparece cortado desde o começo do replay, som não repete.
+
+## Torneio
+- **Sete campeões no pátio, nesta ordem** (`data/tourney.json`): Dom Mendo, o Moço (malha, escudeiro, bate sem
+  pensar) → Sir Bertrand, o Paciente (duelista, cavaleiro, espera e estoca) → Dom Sancho, o Touro (bruto, cavaleiro,
+  chute e agarrão) → Sir Osric, a Agulha (placa completa, campeão, frestas) → Dom Afonso, o Lutador (duelista,
+  campeão, agarrão) → Sir Wulfstan, o Raposo (malha, carrasco, fintas) → **O Juiz de Aço** (placa completa, reação
+  0,10 s e erro 0,03, melhor que o carrasco; o estilo junta tudo).
+- **Cada campeão é a mesma IA de duelo** com dificuldade e `style` fixos (agressividade e peso de estocada, chute,
+  finta, agarrão); sem o `style`, a seed sorteia como antes. Nada novo na sim.
+- **Regras:** você escolhe a armadura uma vez, para o torneio todo. A vida volta inteira a cada luta. Perder repete a
+  mesma luta; 3 derrotas são perdoadas no torneio inteiro e a quarta encerra. Recomeçar no meio de uma luta (pausa)
+  não conta; sair depois de morrer conta (a derrota é registrada na hora).
+- **Salvo no navegador** (`juizo.tourney`, melhor marca em `juizo.tourney.best`): o menu mostra a escada (vencidos
+  riscados, o próximo com seta), "Continuar · luta n" e "Recomeçar".
+- **Apresentação:** faixa no alto no começo de cada luta (luta n de 7, nome, epíteto, armadura, uma linha sobre ele,
+  chances que sobram), some em 5 s. Tela de fim: "Próximo: …", "Lutar de novo (n sobrando)", "Fim do torneio" ou
+  "Campeão".
+- **Medido em Node** (bot campeão de duelista no lugar do jogador, 8 seeds cada): vence 7, 6, 6, 4, 5, 3 e 2 das 8.
+  Um bot carrasco vence de 7 a 9 de 10 contra os seis primeiros e 1 de 10 contra o Juiz. O Juiz é para ser difícil;
+  se ficar injusto na mão, os números dele estão no JSON.

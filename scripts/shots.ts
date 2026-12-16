@@ -30,6 +30,7 @@ export const SCENES: Record<string, string> = {
   derrubada: 'scene=duel&shot=derrubada&loadout=duelist&foe=fullplate&diff=campeao&seed=2',
   // treino guiado: painel da lição de aparo com o golpe do boneco chegando
   treino: 'shot=treino&lesson=aparo',
+  torneio: 'scene=duel&shot=torneio&champion=juiz&loadout=duelist&seed=3',
   // F5: o vale
   vale: 'scene=vale&shot=vale&ox=150&oz=-20&oh=0&oy=-0.6&op=0.16&od=235&wx=0.25',
   'vila-chamas': 'scene=vale&shot=vale&ox=205&oz=-35&oh=1&oy=2.2&op=0.16&od=30&wx=0.55',

@@ -237,3 +237,32 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 #replay .rp-label span { display: block; margin-top: 4px; font-family: var(--body); font-size: 14px; letter-spacing: 0.05em; text-transform: none;
   font-style: italic; color: var(--dim); }
 #ui:has(#replay:not(.hidden)) #hud, #ui:has(#replay:not(.hidden)) #brhud, #ui:has(#replay:not(.hidden)) #lesson { opacity: 0; }
+
+/* ---------- torneio ---------- */
+#tourney-intro { position: fixed; left: 50%; top: 16vh; transform: translateX(-50%); text-align: center; pointer-events: none;
+  min-width: 440px; padding: 18px 40px 20px; background: linear-gradient(90deg, transparent, rgba(0,0,0,0.72) 18%, rgba(0,0,0,0.72) 82%, transparent);
+  animation: tiin 0.6s ease-out; transition: opacity 1s; }
+#tourney-intro.hidden { display: none; }
+#tourney-intro.out { opacity: 0; }
+@keyframes tiin { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } }
+#tourney-intro .ti-n { font-size: 14px; font-style: italic; color: var(--dim); letter-spacing: 0.08em; }
+#tourney-intro .ti-name { font-family: var(--font); font-size: 40px; letter-spacing: 0.1em; margin-top: 4px; text-shadow: 0 2px 10px #000; }
+#tourney-intro .ti-title { font-family: var(--font); font-size: 17px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--steel); }
+#tourney-intro .ti-gear { font-size: 15px; color: var(--dim); margin-top: 10px; }
+#tourney-intro .ti-line { font-size: 18px; font-style: italic; margin-top: 6px; }
+#tourney-intro.boss .ti-name { color: #d9c9b0; font-size: 48px; }
+#tourney-intro.boss .ti-n { color: var(--blood-hi); }
+.panel .ladder { list-style: none; margin: 6px 0 14px; padding: 0; counter-reset: lad; }
+.panel .ladder li { counter-increment: lad; display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.06); color: var(--faint); }
+.panel .ladder li::before { content: counter(lad, upper-roman); width: 30px; font-family: var(--font); font-size: 13px; }
+.panel .ladder li b { font-family: var(--font); font-weight: 600; font-size: 15px; letter-spacing: 0.06em; }
+.panel .ladder li span { font-size: 13.5px; font-style: italic; }
+.panel .ladder li.seen { color: var(--dim); }
+.panel .ladder li.next { color: var(--ink); }
+.panel .ladder li.next b::after { content: ' ←'; color: var(--blood-hi); }
+.panel .ladder li.beaten b { text-decoration: line-through; text-decoration-color: var(--blood-hi); }
+.panel .ladder li.boss b { color: #c9b89c; }
+.panel .row-go { display: flex; gap: 10px; flex-wrap: wrap; }
+.go.quiet { background: rgba(0,0,0,0.35); border-color: rgba(255,255,255,0.22); box-shadow: none; }
+.go.quiet:hover { background: rgba(60,10,10,0.5); }
+.end.champion h1 { color: #ead3a0; text-shadow: 0 3px 0 #000, 0 0 50px rgba(255,190,90,0.35); }

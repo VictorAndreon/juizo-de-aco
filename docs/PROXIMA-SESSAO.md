@@ -12,10 +12,10 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
   no PC): a sessão que fechou o agarrão não tinha Chromium na nuvem.
 - **Treino guiado: pronto** (9 lições, `src/game/lessons.ts`; DECISOES "Treino guiado"). Print `treino` para o PC.
 - **Replay da morte: pronto** (`src/render/replay.ts`; DECISOES "Replay da morte"). Conferir no browser do PC.
+- **Torneio: pronto** (7 campeões em `data/tourney.json`; DECISOES "Torneio"). Print `torneio` para o PC.
 - Leia: `CLAUDE.md`, `docs/DESIGN.md`, `docs/DECISOES.md`, `docs/DIARIO.md`, `README.md`.
 
 ## Próximos (planos combinados com o dono, nesta ordem)
-- **Torneio:** escada de campeões com nome, armadura e estilo próprios (dificuldade e `style` do `DuelBot`), chefe final.
 - **Batalha em times:** 4×4 a 8×8, cores de time. `Knight.team` já existe (-1 = todos contra todos; `grabTarget` já
   ignora aliados). Falta: aliados fora de `trackThreat`, `HitSystem`, IA de BR/duelo e mira; HUD e resultado por time.
 - **Online (F7):** servidor Node autoritativo com a mesma sim, WebSocket, predição do próprio cavaleiro e interpolação

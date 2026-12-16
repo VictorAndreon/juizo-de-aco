@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       # sem os sons baixados: manifesto vazio (o jogo usa os sons sintetizados)
-      - run: test -f public/assets/manifest.json || echo '{"sounds":[]}' > public/assets/manifest.json
+      - run: mkdir -p public/assets && (test -f public/assets/manifest.json || echo '{"sounds":[]}' > public/assets/manifest.json)
       # gera as texturas e compila com o caminho do site (https://<dono>.github.io/<repo>/)
       - run: npm run build -- --base=/${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3

@@ -11,9 +11,10 @@ import type { LobbyState } from '../net/client.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string;
   /** guarda: 'auto' segue o golpe sozinha; 'dir' o jogador escolhe o lado com o mouse. keys: painel de teclas à direita ('on'/'off') */ guardMode: string; keys: string;
+  /** câmera: 'livre' (o cavaleiro vira para onde anda) ou 'classica' (sempre encara a câmera) */ camMode: string;
   /** online: nome, servidor (vazio = o desta página) e modo da sala */ netName: string; server: string; netMode: string }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on', camMode: 'livre' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -25,12 +26,14 @@ const CONTROLS: [string, string][] = [
   ['Botão esquerdo', 'cortar (a altura da câmera escolhe alto/meio/baixo; A/D escolhe o lado; segure para carregar). Apertado durante um golpe fica guardado e sai no encaixe do combo'],
   ['Shift + esquerdo / R', 'investida: correndo, o golpe sai com passo longo e mais força (gasta mais fôlego)'],
   ['Espaço e logo esquerdo / R', 'golpe saindo do rolamento: mais rápido que o normal'],
+  ['Mouse (câmera livre)', 'gira a câmera em volta; o cavaleiro vira para onde anda e, ao golpear ou guardar, vira para onde a câmera olha'],
+  ['S + esquerdo', 'recuo com corte: rola para trás e corta saindo do rolamento'],
   ['Guarda direcional (opção)', 'com o alvo travado, puxe o mouse para cima, esquerda ou direita: a guarda fica desse lado e o corte sai de lá (sem alvo, a guarda volta a ser automática)'],
   ['R', 'estocada (a altura da câmera mira: rosto, garganta, peito, virilha)'], ['Botão direito', 'guarda (vai sozinha para a linha do golpe que vem); apertar logo antes do golpe chegar apara — em cima da hora é perfeito'],
   ['Botão esquerdo / R depois do aparo', 'contra-golpe: sai rápido e mais forte enquanto o outro está aberto'],
   ['Q', 'chute (quebra a guarda)'],
   ['C', 'agarrar (vence a guarda; golpe no armado vence o agarrão). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
-  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
+  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo (modo duelo: anda de lado encarando o outro)'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
 
 export class Menu {
@@ -162,6 +165,8 @@ export class Menu {
           <label class="row"><input type="checkbox" data-s="invertY"> Inverter o eixo vertical</label>
           <h3>Aviso de golpe</h3>
           <div class="cards">${card('warn', 'full', 'Completo', 'de onde vem e o anel do tempo do aparo')}${card('warn', 'dir', 'Só a direção', 'a seta, sem o anel')}${card('warn', 'off', 'Desligado', 'só os olhos')}</div>
+          <h3>Câmera</h3>
+          <div class="cards">${card('camMode', 'livre', 'Livre', 'gira solta; o cavaleiro vira para onde anda e encara a câmera ao golpear')}${card('camMode', 'classica', 'Clássica', 'o cavaleiro sempre encara a câmera')}</div>
           <h3>Guarda</h3>
           <div class="cards">${card('guardMode', 'auto', 'Automática', 'vai sozinha para a linha do golpe que vem')}${card('guardMode', 'dir', 'Direcional', 'travado no alvo, o mouse escolhe cima, esquerda ou direita')}</div>
           <h3>Painel de teclas</h3>
@@ -172,7 +177,7 @@ export class Menu {
           <table>${CONTROLS.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>
         </section>
       </div>
-      <div class="menu-foot">v0.2-br · F3 mostra o desempenho${location.hostname.endsWith('github.io') ? ' · <a href="./livre/">versão de câmera livre →</a>' : ''}</div>`;
+      <div class="menu-foot">câmera livre · v0.2-br · F3 mostra o desempenho${location.hostname.endsWith('github.io') ? ' · <a href="../">← versão clássica</a>' : ''}</div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
     r.addEventListener('click', (e) => this.click(e));

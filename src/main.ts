@@ -191,6 +191,7 @@ async function boot() {
   const menu = new Menu(gfx.preset.name);
   const hud = new Hud();
   const keyhints = new KeyHints();
+  const meInfo = { yaw: 0, state: 'stand', busy: false };
   const brhud = new BrHud();
   const lessonHud = new LessonHud();
   const banner = new TourneyBanner();
@@ -251,6 +252,9 @@ async function boot() {
     input.sensitivity = 0.0022 * s.sensitivity;
     input.invertY = s.invertY;
     input.guardDir = s.guardMode === 'dir';
+    input.freeCam = s.camMode !== 'classica';
+    // câmera livre: um pouco mais longe e mais atrás do ombro, para ver em volta
+    tp.dist = input.freeCam ? 3.1 : 2.5; tp.shoulder = input.freeCam ? 0.32 : 0.48;
     keyhints.enabled = s.keys !== 'off';
     audio?.setVolume(s.volume);
   };
@@ -316,7 +320,7 @@ async function boot() {
       if (p && (auto || scene === 'menu')) match.autopilot('campeao');
       // no duelo começa travado no adversário (Tab solta)
       const foe = match.foe;
-      if ((scene === 'duel' || scene === 'lesson') && foe) match.lockTarget = foe.id;
+      if ((scene === 'lesson' || (scene === 'duel' && !input.freeCam)) && foe) match.lockTarget = foe.id;
       lessonHud.show(!!match.lesson);
       replayBuf.clear(); endReplay(); replayDue = -1;
       lessonNext = false;
@@ -608,6 +612,7 @@ async function boot() {
       }
       if (m.lockTarget >= 0 && m.sim.knights[m.lockTarget].dead) m.lockTarget = -1;
       input.targetLocked = m.lockTarget >= 0;
+      if (p) { meInfo.yaw = p.yaw; meInfo.state = p.state; meInfo.busy = p.combat.act !== 'none'; input.me = meInfo; } else input.me = null;
       frame = input.sample(m.lockTarget);
       if (demo) demoInput(demo, m.simT, p, frame);
     }
@@ -915,7 +920,7 @@ async function boot() {
     }
     // painel de teclas: o que o jogador pode fazer agora
     const khOn = hud.visible && !!p && !cine.active && !hud.endVisible && !brhud.resultVisible && !paused && !replay && input.enabled;
-    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0 } : null);
+    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0, freeCam: input.freeCam } : null);
 
     // fim da partida
     if (m.result && endAt < 0) {

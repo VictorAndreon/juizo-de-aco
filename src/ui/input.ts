@@ -1,5 +1,6 @@
 // Teclado + mouse (pointer lock) -> InputFrame do jogador. A câmera escreve yaw/pitch aqui.
 import { BTN, STANCE, neutralInput, withStance, type InputFrame } from '../sim/input.ts';
+import { FreeControl, type FreeKnight } from './freecam.ts';
 
 const KEYMAP: Record<string, number> = {
   Space: BTN.ROLL, ShiftLeft: BTN.SPRINT, ShiftRight: BTN.SPRINT, KeyR: BTN.THRUST, KeyQ: BTN.KICK, KeyF: BTN.GRIP,
@@ -25,6 +26,11 @@ export class PlayerInput {
   zoom = 0;
   locked = false;
   enabled = true;
+  /** Câmera livre (opção): sem alvo travado, o cavaleiro vira para onde anda. */
+  freeCam = true;
+  readonly free = new FreeControl();
+  /** O main passa o cavaleiro do jogador antes de cada sample. */
+  me: FreeKnight | null = null;
   /** Guarda direcional ligada nas opções. */
   guardDir = false;
   /** O main avisa quando há alvo travado (aí o mouse escolhe o lado da guarda). */
@@ -99,13 +105,15 @@ export class PlayerInput {
     f.yaw = this.yaw;
     f.pitch = this.pitch;
     f.lockTarget = lockTarget;
+    if (this.freeCam && lockTarget < 0 && this.enabled) this.free.apply(f, this.me);
+    else this.free.reset();
     f.slot = this.wheelSlot;
     this.wheelSlot = -1;
     return f;
   }
 
   /** Solta tudo (ao pausar/voltar: o clique que trava o mouse não vira golpe). */
-  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; }
+  clear() { this.keys.clear(); this.mouse = 0; this.lockToggle = false; this.zoom = 0; this.stance = STANCE.top; this.flickX = this.flickY = 0; this.free.reset(); }
 
   isDown(code: string) { return this.keys.has(code); }
   get element() { return this.el; }

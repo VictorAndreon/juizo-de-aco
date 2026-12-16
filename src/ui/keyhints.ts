@@ -16,6 +16,8 @@ export interface HintCtx {
   loot: InteractHint | null;
   guardDir: boolean;
   locked: boolean;
+  /** câmera livre: mostra o recuo com corte e o travar como modo duelo */
+  freeCam?: boolean;
 }
 
 /** Lista de linhas pela prioridade da situação (exportada para teste). */
@@ -54,12 +56,13 @@ export function keyRows(c: HintCtx): Row[] {
       add('Esq', c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)');
       if (me.anim.sprint || fd > 2.4) add('Shift+Esq', 'investida');
       add('R', 'estocada');
+      if (c.freeCam && !c.locked) add('S+Esq', 'recuo com corte');
     }
     if (c.guardDir && c.locked) add('Mouse', 'puxe ↑ ← → para pôr a guarda');
     else add('Dir', 'guarda');
     if (c.foe!.combat.guard && fd < 2.6) add('Q', 'chute quebra a guarda');
     if (fd < 1.8) add('C', 'agarrar');
-    if (!c.locked) add('Tab', 'travar no alvo');
+    if (!c.locked) add('Tab', c.freeCam ? 'travar (modo duelo)' : 'travar no alvo');
   } else {
     if (c.loot) add('E', c.loot.label, c.loot.useful);
     if (me.bleed > 0.05 && me.eq.bandages > 0) add('B', 'enfaixar', me.bleed > 1);

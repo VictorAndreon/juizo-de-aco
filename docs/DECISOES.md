@@ -379,3 +379,20 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   da postura (cima = vertical). Três cunhas em volta do alvo: a minha acesa, a do golpe que vem em vermelho. Sem alvo
   travado volta à guarda automática. A postura vai em 2 bits livres de `buttons` (`STANCE_SHIFT = 12`), então passa
   pela rede e pelo replay sem mudar o formato. Os bots não usam (postura 0 = automática).
+
+## Versão de câmera livre (branch `claude/versao-livre`, Pages em /livre/)
+- Pedido do dono: câmera mais livre e personagem que vira e anda solto, no jeito dos jogos de ação de mundo aberto
+  (referência principal: Black Desert e o sucessor Crimson Desert; câmera e trava como nos jogos de ação em terceira
+  pessoa). A versão clássica continua na raiz do Pages e no branch `main`/`claude/clever-davinci-nlvxls`.
+- O que mudou, só na entrada (`src/ui/freecam.ts`, a sim é a mesma, então rede e replay não mudam):
+  - Sem alvo travado, a câmera gira solta e o WASD é relativo a ela; o cavaleiro vira para onde anda e, parado, fica
+    virado para onde estava (não encara mais a câmera o tempo todo).
+  - Golpe, estocada, chute ou agarrão: vira para onde a câmera olha e fica assim 0,7 s (anda de lado, como no clássico).
+    Apertado de costas, o golpe espera o giro (até 0,35 s ou 0,55 rad de erro) para não sair para o lado errado.
+  - Segurando a guarda, encara a câmera.
+  - S + esquerdo: recuo com corte (rola para trás e solta o corte do rolamento quando volta de pé).
+  - Tab/botão do meio trava no alvo e volta ao modo duelo (anda de lado encarando o outro). No duelo não começa
+    travado; no treino sim (as lições contam com isso).
+  - Câmera um pouco mais longe (3,1 m) e mais atrás do ombro (0,32 m). Opção Câmera: Livre / Clássica.
+- Por que na entrada e não na sim: os bots continuam iguais e a versão livre pode ir para o clássico como opção depois,
+  sem mexer no determinismo.

@@ -298,3 +298,11 @@
 - Depois: painel com símbolos maiores (17 px, teclas 15 px) e ícone de mouse no lugar de "Esq"/"Dir" (botão aceso),
   também nas opções do agarrão. Branch `main` criado igual à versão atual. O Pages passa a publicar a versão clássica
   na raiz e a de câmera livre (branch `claude/versao-livre`) em `/livre/`; o menu no Pages tem o link entre as duas.
+
+## Versão de câmera livre
+- Pesquisa: controles do Black Desert (guias só mostram ícones) e do Crimson Desert (WASD, mouse gira a câmera, botão
+  do meio trava, golpes por tecla + clique como Shift+esquerdo e Espaço+esquerdo). Daqui: câmera solta, corpo vira
+  para onde anda, golpe sai para onde a câmera olha, trava opcional, comandos de uma tecla + clique.
+- `src/ui/freecam.ts` (FreeControl) traduz o teclado para o InputFrame; `tests/livre.test.ts`: anda para o lado e vira,
+  golpe de costas vira antes de sair, S + esquerdo rola para trás e corta, painel mostra o recuo. 84 testes.
+- Não vi no browser: conferir no PC a sensação do giro e da câmera (velocidade de giro é a da sim, 8 rad/s).

@@ -358,7 +358,7 @@ async function boot() {
     return { mode: 'duel', seed: sd, loadout: params.get('loadout') ?? s.loadout, foe, difficulty: diff in DIFFICULTIES ? diff : 'cavaleiro', ai: 'bot',
       champion: champion && championById(champion) ? champion : undefined };
   };
-  const sandboxCfg = (): MatchCfg => ({
+  const sandboxCfg = (mounted = false): MatchCfg => ({
     mode: shot === 'lineup' ? 'lineup' : 'sandbox', seed,
     loadout: params.get('loadout') ?? (shot || demo ? 'fullplate' : menu.settings.loadout),
     foe: params.get('foe') ?? 'duelist',
@@ -367,6 +367,7 @@ async function boot() {
     ai: (params.get('ai') ?? (shot === 'impact' ? 'guard' : shot || demo ? 'idle' : 'guard')) as DummyMode | 'bot',
     near: shot === 'impact' || shot === 'exec' || demo === 'f2' || demo === 'f3',
     testProps: (shot && shot !== 'sandbox') || demo ? 0 : undefined,
+    ...(mounted || params.has('mounted') ? { map: 'tiltyard' as const, mounted: true, testProps: 0 } : {}),
   });
 
   const brCfg = (s: Settings, sd: number): MatchCfg => {
@@ -412,14 +413,14 @@ async function boot() {
     lastBr = cfg;
     await load(cfg);
   };
-  const startTraining = async () => {
+  const startTraining = async (mounted = false) => {
     scene = 'sandbox';
     menu.show(false); hud.show(true); hud.hideEnd();
     paused = false; loop.paused = false;
     input.enabled = true; input.clear();
     lockPointer(canvas);
     seed++;
-    await load(sandboxCfg());
+    await load(sandboxCfg(mounted));
   };
   const lessonCfg = (id: string): MatchCfg => {
     const d = lessonById(id) ?? LESSONS[0];
@@ -566,13 +567,13 @@ async function boot() {
     if (document.pointerLockElement !== canvas) lockPointer(canvas);
   };
 
-  menu.onDuel = (s) => { seed++; void startDuel(duelCfg(s, seed)); };
+  menu.onDuel = (s, mounted) => { seed++; void startDuel({ ...duelCfg(s, seed), ...(mounted ? { map: 'tiltyard' as const, mounted: true } : {}) }); };
   menu.onTeam = (s) => { seed++; void startTeam(teamCfg(s, seed)); };
   menu.onTourney = (fresh) => {
     if (fresh || !tourney || tourney.over) { tourney = newTourney(menu.settings.loadout); saveTourney(); }
     void tourneyBout();
   };
-  menu.onTraining = () => void startTraining();
+  menu.onTraining = (_s, mounted) => void startTraining(mounted);
   menu.onLesson = (id) => void startLesson(id);
   menu.onBr = (s) => { seed++; void startBr(brCfg(s, seed)); };
   brhud.onNew = rematch;

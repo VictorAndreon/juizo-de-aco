@@ -82,3 +82,32 @@ export function courtyardWorld(): WorldDef {
     lights, radius: 9.5, acoustic: 'courtyard', ambience: 'night-rain',
   };
 }
+
+/**
+ * Liça: campo de terra batida de 120 × 64 m cercado de paliçada baixa, com arquibancadas de madeira dos dois lados
+ * compridos e braseiros nos cantos. Espaço para galopar, investir e atropelar no duelo a cavalo.
+ */
+export function tiltyardWorld(): WorldDef {
+  const HX = 60, HZ = 32;
+  const S: StaticBox[] = [box(0, -0.5, 0, 90, 0.5, 70, 'mud', 'ground')];
+  // paliçada: tábuas de 4 m entre postes
+  for (let x = -HX; x < HX; x += 4) for (const z of [-HZ, HZ]) S.push(box(x + 2, 0.55, z, 2, 0.55, 0.08, 'wood', 'fence'));
+  for (let z = -HZ; z < HZ; z += 4) for (const x of [-HX, HX]) S.push(box(x, 0.55, z + 2, 0.08, 0.55, 2, 'wood', 'fence'));
+  for (let x = -HX; x <= HX; x += 8) for (const z of [-HZ, HZ]) S.push(box(x, 0.8, z, 0.12, 0.8, 0.12, 'wood', 'post'));
+  // arquibancadas (três degraus) fora da cerca, nos lados compridos
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) S.push(box(0, 0.35 + i * 0.7, s * (HZ + 4 + i * 1.6), 36, 0.35 + i * 0.35, 0.8, 'wood', 'stand'));
+    S.push(box(0, 2.6, s * (HZ + 9.6), 36, 2.6, 0.25, 'wood', 'stand'));
+  }
+  // postes de tocha no meio dos lados curtos e braseiros nos cantos de dentro
+  const lights: LightDef[] = [];
+  for (const [x, z] of [[-HX + 3, -HZ + 3], [HX - 3, -HZ + 3], [-HX + 3, HZ - 3], [HX - 3, HZ - 3]]) {
+    S.push(box(x, 0.45, z, 0.3, 0.45, 0.3, 'metal', 'brazier'));
+    lights.push({ pos: v3(x, 1.15, z), color: 0xff7a2a, intensity: 60, range: 26, kind: 'brazier' });
+  }
+  return {
+    name: 'tiltyard', statics: S,
+    spawns: [{ pos: v3(-44, 0, 0), yaw: Math.PI / 2 }, { pos: v3(44, 0, 0), yaw: -Math.PI / 2 }],
+    lights, radius: 85, acoustic: 'open', ambience: 'dusk',
+  };
+}

@@ -1,8 +1,9 @@
 // Uma partida: a sim, os cavaleiros, quem dirige cada um (jogador, bot de duelo, boneco) e o resultado.
 // Não desenha nada: main.ts lê o estado e os eventos.
 import { Sim } from '../sim/sim.ts';
-import { neutralInput, type InputFrame } from '../sim/input.ts';
-import { courtyardWorld, sandboxWorld } from '../sim/world/arenas.ts';
+import { BTN, neutralInput, type InputFrame } from '../sim/input.ts';
+import { courtyardWorld, sandboxWorld, tiltyardWorld } from '../sim/world/arenas.ts';
+import { RiderBot } from '../sim/ai/rider.ts';
 import { valleyWorld } from '../sim/world/valley.ts';
 import { LOADOUTS } from '../sim/data.ts';
 import { DuelBot, type Difficulty } from '../sim/ai/duelist.ts';
@@ -17,6 +18,8 @@ import { heightAt } from '../sim/world/terrain.ts';
 import { VALLEY } from '../sim/world/valley.ts';
 import { LessonRun, lessonById } from './lessons.ts';
 import { championById, championDiff, championName } from './tourney.ts';
+
+const DIFF_SKILL: Record<string, number> = { escudeiro: 0.3, cavaleiro: 0.55, campeao: 0.8, carrasco: 0.95 };
 
 export type MatchMode = 'duel' | 'sandbox' | 'menu' | 'bench' | 'lineup' | 'explore' | 'br' | 'lesson' | 'team';
 
@@ -33,7 +36,7 @@ export interface MatchCfg {
   near?: boolean;
   testProps?: number;
   /** mapa (o padrão vem do modo): bench no pátio mede a cena do duelo */
-  map?: 'courtyard' | 'sandbox' | 'valley';
+  map?: 'courtyard' | 'sandbox' | 'valley' | 'tiltyard';
   /** nome do adversário (a revanche mantém o mesmo) */
   foeName?: string;
   /** BR: todos são bots (teste headless, demonstração) */
@@ -56,6 +59,8 @@ export interface MatchCfg {
   me?: number;
   /** cavalos soltos no mapa (duelo, treino livre, BR, times, explorar). Online e prints ficam sem. */
   horses?: boolean;
+  /** duelo/treino a cavalo: os dois começam montados, na liça (arena grande) */
+  mounted?: boolean;
 }
 
 /** Um humano numa partida online. team: times (0/1); nos outros modos é ignorado. */
@@ -97,6 +102,8 @@ export class Match {
   simT = 0;
   /** eventos acumulados desde o último quadro desenhado */
   readonly pending: SimEvent[] = [];
+  /** bots montados (duelo a cavalo), por id */
+  private readonly riders: (RiderBot | null)[] = [];
   readonly stats: KnightStats[] = [];
   result: MatchResult | null = null;
   /** treino guiado em curso */
@@ -112,7 +119,7 @@ export class Match {
   }
 
   static worldFor(mode: MatchMode, map?: MatchCfg['map'], seed = 1): WorldDef {
-    if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : sandboxWorld();
+    if (map) return map === 'courtyard' ? courtyardWorld() : map === 'valley' ? valleyWorld(seed) : map === 'tiltyard' ? tiltyardWorld() : sandboxWorld();
     if (mode === 'explore' || mode === 'br' || mode === 'team') return valleyWorld(seed);
     return mode === 'duel' || mode === 'menu' || mode === 'lesson' ? courtyardWorld() : sandboxWorld();
   }
@@ -248,7 +255,19 @@ export class Match {
     }
     if (cfg.seats) this.netFocus = this.seatKnights.filter(Boolean).map((k) => k.id);
     if (this.netFocus && sim.lod) sim.lod.focus = this.netFocus;
-    if (cfg.horses && !cfg.seats) this.spawnHorses();
+    if (cfg.mounted && !cfg.seats) this.mountAll();
+    else if (cfg.horses && !cfg.seats) this.spawnHorses();
+  }
+
+  /** Duelo/treino a cavalo: um cavalo sob cada um dos dois; o bot montado investe a galope. */
+  private mountAll() {
+    const { sim } = this;
+    for (const k of sim.knights) {
+      const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+      const h = sim.addHorse({ x: k.pos.x - fz * 1.2, y: k.pos.y, z: k.pos.z + fx * 1.2 }, k.yaw);
+      sim.mountHorse(k, h);
+      if (this.bots[k.id]) this.riders[k.id] = new RiderBot(k, this.cfg.seed * 3 + k.id, DIFF_SKILL[this.cfg.difficulty] ?? 0.6);
+    }
   }
 
   /** Cavalos soltos: no BR, à beira das estradas do vale; nos outros, um ao lado do jogador (times: dois atrás de cada linha). */
@@ -307,9 +326,14 @@ export class Match {
       const brb = this.brBots[k.id];
       if (brb) { brb.think(sim, this.inputs[k.id]); continue; }
       const bot = this.bots[k.id];
-      if (bot) {
+      const rider = this.riders[k.id];
+      if (rider && k.mount >= 0) {
+        rider.think(sim.horses[k.mount], this.targetFor(k), this.inputs[k.id]);
+      } else if (bot) {
         const target = this.targetFor(k);
         bot.think(target, this.inputs[k.id]);
+        // sem cavalo, longe do alvo e com um cavalo livre perto: monta de novo
+        if (rider && !k.dead && sim.tick % 20 === 0 && sim.nearHorse(k) && (!target || target.distanceTo(k) > 6)) this.inputs[k.id].buttons |= BTN.INTERACT;
       } else if (this.lesson && k === this.lesson.foe) {
         this.lesson.drive(this.inputs[k.id]);
       } else if (k !== this.player && this.cfg.mode === 'sandbox') {

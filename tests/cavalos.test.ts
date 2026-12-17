@@ -155,4 +155,39 @@ describe('cavalos na partida', () => {
     expect(keys).toContain('Espaço');
     expect(rows.find((r) => r.k === 'E')?.t).toBe('desmontar');
   });
+
+  it('duelo a cavalo na liça: os dois montados, o bot investe a galope e a partida roda', async () => {
+    const { Match } = await import('../src/game/match.ts');
+    const { HORSE } = await import('../src/sim/horse.ts');
+    const m = await Match.create({ mode: 'duel', seed: 5, loadout: 'duelist', foe: 'duelist', difficulty: 'campeao', ai: 'bot', map: 'tiltyard', mounted: true });
+    expect(m.sim.world.name).toBe('tiltyard');
+    expect(m.sim.horses.length).toBe(2);
+    for (const k of m.sim.knights) expect(k.mount).toBeGreaterThanOrEqual(0);
+    const foe = m.sim.knights.find((k) => k !== m.player)!;
+    const d0 = foe.distanceTo(m.player!);
+    let top = 0, minD = d0;
+    for (let i = 0; i < 60 * 12; i++) {
+      m.step(neutralInput(m.player!.yaw));
+      if (foe.mount >= 0) top = Math.max(top, m.sim.horses[foe.mount].speed);
+      minD = Math.min(minD, foe.distanceTo(m.player!));
+      for (const h of m.sim.horses) expect(Number.isFinite(h.pos.x + h.pos.z)).toBe(true);
+    }
+    expect(top).toBeGreaterThan(HORSE.trot + 0.5);
+    expect(minD).toBeLessThan(4);
+    for (const h of m.sim.horses) {
+      expect(Math.abs(h.pos.x)).toBeLessThan(62);
+      expect(Math.abs(h.pos.z)).toBeLessThan(34);
+    }
+    m.dispose();
+  });
+
+  it('treino na liça: você e o boneco montados, sem bot', async () => {
+    const { Match } = await import('../src/game/match.ts');
+    const m = await Match.create({ mode: 'sandbox', seed: 6, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'guard', map: 'tiltyard', mounted: true, testProps: 0 });
+    expect(m.sim.horses.length).toBe(2);
+    expect(m.player!.mount).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 120; i++) m.step(neutralInput(m.player!.yaw));
+    expect(m.player!.mount).toBeGreaterThanOrEqual(0);
+    m.dispose();
+  });
 });

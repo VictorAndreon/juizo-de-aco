@@ -41,8 +41,9 @@ const CONTROLS: [string, string][] = [
 export class Menu {
   readonly root: HTMLDivElement;
   settings: Settings;
-  onDuel: (s: Settings) => void = () => {};
-  onTraining: (s: Settings) => void = () => {};
+  /** `mounted`: duelo/treino a cavalo na liça */
+  onDuel: (s: Settings, mounted?: boolean) => void = () => {};
+  onTraining: (s: Settings, mounted?: boolean) => void = () => {};
   onLesson: (id: string) => void = () => {};
   onBr: (s: Settings) => void = () => {};
   onTeam: (s: Settings) => void = () => {};
@@ -88,6 +89,9 @@ export class Menu {
           <h3>Dificuldade</h3>
           <div class="cards">${DIFFICULTY_ORDER.map((d) => card('difficulty', d, DIFFICULTIES[d].name, DIFFICULTIES[d].desc)).join('')}</div>
           <button class="go" data-a="fight">Lutar</button>
+          <h3>A cavalo · a liça</h3>
+          <p>Os dois montados num campo cercado e largo: galope, investida, atropelo. Mesmo adversário e dificuldade.</p>
+          <button class="go" data-a="horsefight">Lutar a cavalo</button>
         </section>
         <section class="panel" data-panel="tourney">
           <h3>Torneio · o pátio</h3>
@@ -156,6 +160,9 @@ export class Menu {
           <h3>Campo livre</h3>
           <p>Chão de terra, caixas e um boneco que só se defende. Bom para treinar à vontade.</p>
           <button class="go" data-a="train">Entrar</button>
+          <h3>Liça a cavalo</h3>
+          <p>Campo grande e cercado, você montado e um boneco a cavalo para treinar investida, golpe a galope e atropelo.</p>
+          <button class="go" data-a="horsetrain">Entrar na liça</button>
         </section>
         <section class="panel" data-panel="options">
           <h3>Gráficos</h3>
@@ -208,6 +215,8 @@ export class Menu {
     if (g) { (this.settings as unknown as Record<string, string>)[g] = b.dataset.v!; saveSettings(this.settings); this.refresh(); this.onSettings(this.settings); return; }
     if (b.dataset.a === 'fight') this.onDuel(this.settings);
     if (b.dataset.a === 'train') this.onTraining(this.settings);
+    if (b.dataset.a === 'horsefight') this.onDuel(this.settings, true);
+    if (b.dataset.a === 'horsetrain') this.onTraining(this.settings, true);
     if (b.dataset.a === 'lesson') this.onLesson(b.dataset.l!);
     if (b.dataset.a === 'br') this.onBr(this.settings);
     if (b.dataset.a === 'team') this.onTeam(this.settings);

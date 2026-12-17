@@ -1,5 +1,5 @@
 // Equipamento: 5 slots de armadura, 2 espadas + adaga, bandagens. Camadas por região para o dano.
-import { LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
+import { ARROW, LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
 import { BONES, BONE_COUNT, REGIONS, type Region } from '../skeleton.ts';
 
 let uidCounter = 1;
@@ -13,7 +13,7 @@ export interface ArmorItem {
   /** Amassado visível 0..1 por região. */
   dent: Partial<Record<Region, number>>;
 }
-export type Item = WeaponItem | ArmorItem | { kind: 'bandage'; uid: number };
+export type Item = WeaponItem | ArmorItem | { kind: 'bandage'; uid: number } | { kind: 'arrows'; uid: number; n: number };
 
 export function makeWeapon(type: WeaponTypeId, quality: QualityId = 'common'): WeaponItem {
   return { kind: 'weapon', uid: uidCounter++, type, quality, integrity: WEAPONS[type].durability * QUALITIES[quality].durability };
@@ -36,6 +36,8 @@ export class Equipment {
   /** 0, 1 = espadas; 2 = adaga; -1 = desarmado */
   active = 2;
   bandages = 0;
+  /** flechas na aljava (só servem com arco) */
+  arrows = 0;
 
   static fromLoadout(name: string): Equipment {
     const lo = LOADOUTS[name] ?? LOADOUTS.gambeson;
@@ -44,6 +46,7 @@ export class Equipment {
     e.dagger = makeWeapon('dagger', 'common');
     if (lo.weapon !== 'dagger') { e.swords[0] = makeWeapon(lo.weapon, lo.quality); e.active = 0; }
     e.bandages = 2;
+    if (lo.weapon === 'bow') e.arrows = ARROW.start;
     return e;
   }
 
@@ -106,3 +109,6 @@ export class Equipment {
 }
 
 export { REGIONS, LAYERS };
+
+/** Tem arco no cinto (slot de arma, empunhado ou não). */
+export function hasBow(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'bow'); }

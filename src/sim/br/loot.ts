@@ -1,7 +1,7 @@
 // Saque: recipientes (casas, carroças, baús, armeiros, acampamentos), cadáveres e armas soltas no chão.
 // Quem saqueia leva o que melhora o equipamento; o que trocou fica no lugar (outro pode pegar).
-import { LOOT, PIECES, QUALITIES, WEAPONS, type QualityId, type WeaponTypeId } from '../data.ts';
-import { makeArmor, makeWeapon, type ArmorItem, type Item, type WeaponItem } from '../knight/equipment.ts';
+import { ARROW, LOOT, PIECES, QUALITIES, WEAPONS, type QualityId, type WeaponTypeId } from '../data.ts';
+import { hasBow, makeArmor, makeWeapon, type ArmorItem, type Item, type WeaponItem } from '../knight/equipment.ts';
 import type { Knight } from '../knight/knight.ts';
 import type { Rng } from '../rng.ts';
 import { B } from '../skeleton.ts';
@@ -28,6 +28,7 @@ export const BANDAGE_NAME = 'Bandagem';
 export function itemName(it: Item): string {
   if (it.kind === 'bandage') return BANDAGE_NAME;
   if (it.kind === 'armor') return PIECES[it.piece].name;
+  if (it.kind === 'arrows') return `Aljava (${it.n} flechas)`;
   const q = it.quality === 'common' ? '' : ` ${QUALITIES[it.quality].name}`;
   return `${WEAPONS[it.type].name}${q}`;
 }
@@ -50,6 +51,7 @@ export function rollLoot(kind: string, rng: Rng): Item[] {
     const s = pickWeighted(rng, def.items);
     if (s === 'nothing') continue;
     if (s === 'bandage') { out.push({ kind: 'bandage', uid: 0 }); continue; }
+    if (s === 'arrows') { out.push({ kind: 'arrows', uid: 0, n: ARROW.quiver[0] + rng.int(ARROW.quiver[1] - ARROW.quiver[0] + 1) }); continue; }
     const [k, id] = s.split(':');
     if (k === 'armor') out.push(makeArmor(id));
     else if (k === 'weapon') out.push(makeWeapon(id as WeaponTypeId, pickWeighted(rng, qual)));
@@ -88,15 +90,16 @@ export function corpseItems(dead: Knight): Item[] {
   for (const w of e.swords) if (w) out.push(w);
   if (e.dagger) out.push(e.dagger);
   for (let i = 0; i < e.bandages; i++) out.push({ kind: 'bandage', uid: 0 });
+  if (e.arrows > 0) out.push({ kind: 'arrows', uid: 0, n: e.arrows });
   return out;
 }
 
-export interface TakePlan { items: Item[]; armor: number; weapons: number; bandages: number }
+export interface TakePlan { items: Item[]; armor: number; weapons: number; bandages: number; arrows: number }
 
 /** O que o cavaleiro levaria desta lista (melhora o equipamento). */
 export function planTake(k: Knight, items: Item[]): TakePlan {
   const e = k.eq;
-  const plan: TakePlan = { items: [], armor: 0, weapons: 0, bandages: 0 };
+  const plan: TakePlan = { items: [], armor: 0, weapons: 0, bandages: 0, arrows: 0 };
   // armadura: a melhor peça por slot, se for melhor que a vestida
   const bestBySlot = new Map<string, ArmorItem>();
   for (const it of items) {
@@ -111,9 +114,16 @@ export function planTake(k: Knight, items: Item[]): TakePlan {
   // armas: as duas melhores espadas entre as atuais e as achadas; adaga se não tiver
   const swords = items.filter((it): it is WeaponItem => it.kind === 'weapon' && it.type !== 'dagger').sort((a, b) => weaponScore(b) - weaponScore(a));
   const have = e.swords.map((w) => weaponScore(w));
+  const bowAt = e.swords.map((w) => w?.type === 'bow');
   for (const w of swords) {
-    const worst = have[0] <= have[1] ? 0 : 1;
-    if (weaponScore(w) > have[worst] + 10 && !k.severed[B.HandR]) { plan.items.push(w); plan.weapons++; have[worst] = weaponScore(w); }
+    const isBow = w.type === 'bow';
+    // um arco só, e nunca no lugar da única arma de corpo a corpo
+    if (isBow && bowAt.some(Boolean)) continue;
+    let worst = have[0] <= have[1] ? 0 : 1;
+    if (isBow && have[0] > 0 && have[1] > 0) continue;
+    if (isBow && have[worst] > 0) worst = 1 - worst;
+    if (!isBow && bowAt[worst] && have[1 - worst] > 0 && e.arrows > 0) worst = 1 - worst;
+    if ((weaponScore(w) > have[worst] + 10 || (isBow && have[worst] === 0)) && !k.severed[B.HandR]) { plan.items.push(w); plan.weapons++; have[worst] = weaponScore(w); bowAt[worst] = isBow; }
   }
   if (!e.dagger) {
     const d = items.find((it): it is WeaponItem => it.kind === 'weapon' && it.type === 'dagger');
@@ -122,6 +132,10 @@ export function planTake(k: Knight, items: Item[]): TakePlan {
   // bandagens até o máximo
   let room = LOOT.maxBandages - e.bandages;
   for (const it of items) if (it.kind === 'bandage' && room > 0) { plan.items.push(it); plan.bandages++; room--; }
+  // flechas: só com arco (o que já tem ou o que vai levar), até encher a aljava
+  const bow = hasBow(e) || plan.items.some((it) => it.kind === 'weapon' && it.type === 'bow');
+  let quiver = ARROW.max - e.arrows;
+  for (const it of items) if (it.kind === 'arrows' && bow && quiver > 0) { plan.items.push(it); plan.arrows++; quiver -= it.n; }
   return plan;
 }
 
@@ -131,6 +145,7 @@ export function lootValue(k: Knight, items: Item[]): number {
   let v = 0;
   for (const it of p.items) {
     if (it.kind === 'bandage') v += 25 * Math.max(0, 1 - k.eq.bandages / 3);
+    else if (it.kind === 'arrows') v += Math.min(it.n, ARROW.max - k.eq.arrows) * 4;
     else if (it.kind === 'armor') v += armorScore(it) - armorScore(k.eq.armor[PIECES[it.piece].slot]);
     else v += Math.max(0, weaponScore(it) - Math.min(weaponScore(k.eq.swords[0]), weaponScore(k.eq.swords[1]))) * 0.9;
   }
@@ -139,5 +154,5 @@ export function lootValue(k: Knight, items: Item[]): number {
 
 /** Tempo de saque: procurar + vestir cada peça. */
 export function lootDuration(p: TakePlan): number {
-  return 0.7 + p.armor * 0.55 + p.weapons * 0.2 + p.bandages * 0.05;
+  return 0.7 + p.armor * 0.55 + p.weapons * 0.2 + p.bandages * 0.05 + p.arrows * 0.1;
 }

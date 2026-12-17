@@ -5,17 +5,18 @@
 // quem é seguro luta para se soltar (grapple.ts decide o desfecho).
 import { DT } from '../constants.ts';
 import { BTN, stanceOf, type InputFrame } from '../input.ts';
-import { clamp, lerp, smoothstep, v3, vCopy, vSet, type V3 } from '../math.ts';
+import { clamp, DEG, lerp, smoothstep, v3, vCopy, vSet, wrapAngle, type V3 } from '../math.ts';
 import { lerpSword, swordPose, type GripMode, type SwordPose } from '../anim/animator.ts';
-import { QUALITIES, WEAPONS, type WeaponTypeId } from '../data.ts';
+import { ARROW, QUALITIES, WEAPONS, type WeaponTypeId } from '../data.ts';
 import { CUTS, cutPose, cutTwist, guardPose, mordPose, newSwordPose, pickCut, thrustPose, type CutDir } from './moves.ts';
 import { DMG } from './damage.ts';
 import { B } from '../skeleton.ts';
 import type { Knight } from '../knight/knight.ts';
 import { GRAP, breakAt, grabTarget, resolveHoldMove, type HoldMove } from './grapple.ts';
+import { bowMuzzle } from './arrows.ts';
 import { EXEC, armpitSide, chooseKind, execKill, execPose, execStandoff, execTarget, findExecVictim, stanceDir, type ExecState } from './execution.ts';
 
-export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage' | 'loot' | 'grab' | 'hold' | 'held';
+export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage' | 'loot' | 'grab' | 'hold' | 'held' | 'draw';
 export type Phase = 'wind' | 'strike' | 'recover';
 
 /** Repouso: ponta para a frente e para baixo, fora da linha central (só a guarda ativa cobre o corpo). */
@@ -56,7 +57,31 @@ export function strikeReach(type: WeaponTypeId | undefined): number {
 export const COMBO_FINISH = { axe: 1.3, mace: 1.2, spear: 1.35 };
 
 const _tmp = newSwordPose();
-const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9, grab: 10, hold: 11, held: 12 };
+
+/** Arco em repouso: na mão, de lado, a ponta de cima para a frente. */
+const BOW_IDLE: SwordPose = swordPose(v3(-0.2, -0.3, 0.16), v3(-0.15, 0.6, 0.78), v3(0.9, 0.1, 0.1));
+/** Arco no alto, braço estendido na altura do ombro (antes de girar pela mira). */
+const BOW_AIM_P = v3(-0.07, 0.15, 0.5), BOW_AIM_D = v3(0.03, 1, 0.1), BOW_AIM_E = v3(1, 0, 0);
+/** onde gira a mira vertical (entre os ombros), no referencial do peito */
+const BOW_PIVOT_Y = 0.17;
+/** parte da mira vertical que vem do tronco (o resto é o braço) */
+const BOW_TORSO = 0.3;
+const _bp = v3(), _bd = v3(), _be = v3();
+function pitchX(o: V3, v: V3, a: number, py = 0): V3 {
+  const c = Math.cos(a), s = Math.sin(a), y = v.y - py;
+  return vSet(o, v.x, py + y * c + v.z * s, v.z * c - y * s);
+}
+/** Pose do arco erguido com a mira `pitch` (rad, + para cima) já descontada a parte do tronco. */
+function bowAimPose(o: SwordPose, pitch: number): SwordPose {
+  const a = pitch * (1 - BOW_TORSO);
+  pitchX(_bp, BOW_AIM_P, a, BOW_PIVOT_Y); pitchX(_bd, BOW_AIM_D, a); pitchX(_be, BOW_AIM_E, a);
+  const t = swordPose(_bp, _bd, _be);
+  lerpSword(o, t, t, 0);
+  return o;
+}
+/** Mira vertical do arco (rad) a partir do InputFrame: com o arco, o pitch já vem em radianos. */
+export const bowPitch = (input: InputFrame) => clamp(input.pitch, -1.1, 1.2);
+const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9, grab: 10, hold: 11, held: 12, draw: 13 };
 const CUT_IDX: Record<CutDir, number> = { hr: 0, hl: 1, mr: 2, ml: 3, lr: 4, ll: 5, v: 6 };
 
 export class Combat {
@@ -146,6 +171,12 @@ export class Combat {
   lootStand: V3 | null = null;
   private readonly lootAtV = v3();
   private readonly lootStandV = v3();
+  /** arco: tensão da corda (0..1) e há quanto tempo está tensionado no máximo */
+  draw = 0;
+  drawHold = 0;
+  /** tensão da última flecha (0 = nenhuma) e tempo desde ela (corda vibrando) */
+  shotPower = 0;
+  shotT = 9;
 
   constructor(k: Knight) {
     this.k = k;
@@ -153,6 +184,9 @@ export class Combat {
   }
 
   get busy() { return this.act !== 'none'; }
+  /** Com o arco na mão. */
+  get bow() { const w = this.k.eq.weapon; return !!w && WEAPONS[w.type].head === 'bow'; }
+
   get striking() { return (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord') && this.phase === 'strike'; }
   get attacking() { return (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord') && this.phase !== 'recover'; }
 
@@ -164,7 +198,7 @@ export class Combat {
     lerpSword(this.from, this.out, this.out, 0);
     this.phase = phase; this.t = 0; this.dur = dur;
   }
-  private end() { lerpSword(this.from, this.out, this.out, 0); this.act = 'none'; this.t = 0; this.dur = 0; this.holding = false; this.rip = false; this.dash = false; }
+  private end() { lerpSword(this.from, this.out, this.out, 0); this.draw = 0; this.act = 'none'; this.t = 0; this.dur = 0; this.holding = false; this.rip = false; this.dash = false; }
 
   /** Interrompe a ação (golpe recebido, queda). */
   interrupt() {
@@ -174,6 +208,7 @@ export class Combat {
     if (this.act === 'loot') { this.end(); this.crouch = 0; this.k.host.cancelLoot?.(this.k); }
     if (this.act !== 'none' && this.act !== 'parried') this.end();
     this.kick = 0;
+    this.draw = 0;
   }
 
   recoil(sec = DMG.deflect.recoil) {
@@ -236,6 +271,7 @@ export class Combat {
     const st = k.stamina < 20 ? lerp(0.78, 1, k.stamina / 20) : 1;
     this.speed = (wt ? wt.speed * QUALITIES[w!.quality].speed : 1.1) * (1 - 0.06 * k.weight) * st * (this.riposte > 0 || this.rip ? 1.15 : 1);
     this.riposte = Math.max(0, this.riposte - DT);
+    this.shotT += DT;
     this.trackThreat();
     this.guardBreak = Math.max(0, this.guardBreak - DT);
     for (const [id, c] of this.pairCooldown) { if (c <= DT) this.pairCooldown.delete(id); else this.pairCooldown.set(id, c - DT); }
@@ -301,7 +337,10 @@ export class Combat {
       this.buf = 0; this.bufT = 0;
       // lança: o clique estoca e o R varre com a ponta (golpe de lado)
       const spear = wt.head === 'spear';
-      if (want & BTN.ATTACK) {
+      if (wt.head === 'bow' && want & BTN.ATTACK && k.eq.arrows > 0) {
+        // arco: segurar tensiona, soltar atira
+        if (this.act === 'none' && this.cost(3)) { this.start('draw', 'wind', ARROW.drawSec / this.speed); this.drawHold = 0; }
+      } else if (want & BTN.ATTACK) {
         if (this.grip === 'mordschlag') this.startMord();
         else if (this.grip === 'half' || spear) this.startThrust(input.pitch);
         else this.startCut(input);
@@ -677,6 +716,38 @@ export class Combat {
         grab = 0.7; yaw = 8; pitch = -7; chase = 16;
         break;
       }
+      case 'draw': {
+        const ap = bowPitch(input);
+        bowAimPose(_tmp, ap);
+        pitch = -ap * BOW_TORSO / DEG;
+        if (this.phase === 'wind') {
+          // ergue o arco e puxa a corda até o queixo (a mão esquerda leva a corda)
+          lerpSword(tgt, this.from, _tmp, smoothstep(0, 0.45, u));
+          this.draw = smoothstep(0.15, 1, u);
+          if (u >= 1) {
+            this.drawHold += DT;
+            k.useStaminaSoft(ARROW.holdCost * DT);
+          }
+          grab = smoothstep(0, 0.3, u);
+          this.stringHand(this.grabL, ap, this.draw);
+          chase = 26;
+          // soltou o botão: atira (se puxou o bastante) ou desiste; sem fôlego segurando, a mão solta sozinha
+          const tired = this.drawHold > 0.5 && k.stamina <= 0.5;
+          if (!(input.buttons & BTN.ATTACK) || tired) {
+            if (this.draw >= ARROW.minDraw && k.eq.arrows > 0) this.loose(input, ap);
+            else this.end();
+          }
+        } else {
+          lerpSword(tgt, _tmp, this.baseGuard(input), smoothstep(0.3, 1, u));
+          pitch *= 1 - u;
+          this.draw = 0;
+          grab = 1 - smoothstep(0, 0.5, u);
+          this.stringHand(this.grabL, ap, 0);
+          this.grabL.x += 0.12 * grab; this.grabL.z -= 0.15 * grab; // a mão que solta a corda abre para trás
+          if (u >= 1) this.end();
+        }
+        break;
+      }
       case 'recoil':
         lerpSword(tgt, this.from, this.baseGuard(input), smoothstep(0, 1, u));
         chase = 14;
@@ -767,7 +838,7 @@ export class Combat {
     if (this.grip === 'half') return HALF_GUARD;
     if (this.grip === 'mordschlag') return MORD_GUARD;
     if (k.anim.sprint) return RUN_POSE;
-    if (!this.guard) return GUARD_IDLE;
+    if (!this.guard) return this.bow ? BOW_IDLE : GUARD_IDLE;
     let h: 'high' | 'mid' | 'low' = input.pitch > 0.3 ? 'high' : input.pitch < -0.3 ? 'low' : 'mid';
     let side = h === 'high' ? 0 : -1;
     let thrust = false;
@@ -783,6 +854,39 @@ export class Combat {
     }
     this.guardH = h; this.guardSide = side;
     return guardPose(_guardTmp, h, side, thrust);
+  }
+
+  /** Solta a flecha: direção da mira (yaw do input ou do alvo travado), um tremor que cresce segurando cansado. */
+  private loose(input: InputFrame, ap: number) {
+    const k = this.k;
+    let yaw = input.yaw;
+    const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
+    if (lock && !lock.dead && lock !== k) yaw = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+    // o corpo ainda virando não desvia a flecha além do que o arco alcança
+    const turn = wrapAngle(yaw - k.yaw);
+    if (Math.abs(turn) > 0.6) yaw = k.yaw + Math.sign(turn) * 0.6;
+    const tired = clamp((this.drawHold - 1.5) / 2.5, 0, 1) + (k.stamina < 15 ? 0.6 : 0);
+    const sway = ARROW.sway * (0.4 + tired * 1.6) * (k.stun > 0 ? 3 : 1);
+    const r = k.host.rng;
+    yaw += (r.next() - 0.5) * 2 * sway;
+    const pitch = ap + (r.next() - 0.5) * 2 * sway;
+    const from = bowMuzzle(k, yaw, v3());
+    k.eq.arrows--;
+    k.host.shootArrow?.(k, from, yaw, pitch, this.draw);
+    this.shotPower = this.draw; this.shotT = 0;
+    this.draw = 0;
+    this.next('recover', ARROW.recover / this.speed);
+  }
+
+  /** Mão esquerda na corda: no arco (0) até o queixo (1), no referencial de yaw, girando com a mira. */
+  private stringHand(o: V3, ap: number, draw: number) {
+    const k = this.k;
+    const ch = k.body.pos[B.Chest];
+    // corda no referencial do peito: da mão do arco até a frente do queixo, um pouco à direita
+    vSet(_bp, lerp(-0.06, -0.02, draw), lerp(0.15, 0.24, draw), lerp(0.44, 0.1, draw));
+    pitchX(_bp, _bp, ap, BOW_PIVOT_Y);
+    const c = Math.cos(k.yaw), s = Math.sin(k.yaw);
+    return this.toYaw(o, ch.x + _bp.x * c + _bp.z * s, ch.y + _bp.y, ch.z - _bp.x * s + _bp.z * c);
   }
 
   /** Saque: fica agachado `dur` segundos (vulnerável); o fim chama host.finishLoot. */

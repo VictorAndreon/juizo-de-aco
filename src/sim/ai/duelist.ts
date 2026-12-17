@@ -3,7 +3,9 @@
 import { DT } from '../constants.ts';
 import { BTN, type InputFrame } from '../input.ts';
 import { clamp, wrapAngle } from '../math.ts';
-import { GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
+import { ARROW, GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
+import { bowMuzzle } from '../combat/arrows.ts';
+import { v3 } from '../math.ts';
 import { DMG } from '../combat/damage.ts';
 import { executable } from '../combat/execution.ts';
 import { grappleChance, type HoldMove } from '../combat/grapple.ts';
@@ -105,6 +107,10 @@ export class DuelBot {
   private grabDodge = false;
   /** distância desejada no momento (depuração) */
   wantDist = 2;
+  /** arco: tensão em que solta esta flecha e o erro de mira dela (yaw, pitch) */
+  private loosAt = 0.9;
+  private shotErr = { yaw: 0, pitch: 0 };
+  private shootCd = 0;
   lastTech = '';
 
   /** `style` fixa o jeito de lutar (campeões do torneio); sem ele, a seed sorteia. */
@@ -201,6 +207,7 @@ export class DuelBot {
     }
     this.holdAt = -1;
     if (c.act === 'grab') return out;
+    if (this.archery(target, out, dist, yawTo)) return out;
     // vê o agarrão vindo: recua (golpe também serve, mas recuar é o seguro)
     if (s.act === 'grab' && s.phase === 'wind' && dist < 1.6) {
       if (!this.grabSeen) { this.grabSeen = true; this.grabDodge = c.act === 'none' && this.rng.chance((1 - this.diff.error) * 0.8); }
@@ -316,6 +323,64 @@ export class DuelBot {
     }
     if (this.idleGuard && this.mode === 'watch' && c.act === 'none' && !(out.buttons & ~(BTN.SPRINT | BTN.GUARD)) && dist < theirReach + 0.5) out.buttons |= BTN.GUARD;
     return out;
+  }
+
+  // ------------------------------------------------------------------ arco
+  /**
+   * Arqueiro: mantém distância e atira (mira com antecipação do movimento e compensação da queda, mais o erro da
+   * dificuldade); perto demais troca para a adaga e volta ao arco quando abre espaço. true = o quadro já está decidido.
+   */
+  private archery(target: Knight, out: InputFrame, dist: number, yawTo: number): boolean {
+    const k = this.k, c = k.combat, e = k.eq;
+    const bowSlot = e.swords.findIndex((w) => w?.type === 'bow');
+    if (bowSlot < 0) return false;
+    this.shootCd = Math.max(0, this.shootCd - DT);
+    const holding = c.bow;
+    const close = dist < 3.6;
+    if (holding && (close || e.arrows <= 0) && c.act === 'none') {
+      // perto (ou sem flechas): adaga
+      if (e.dagger) out.slot = 2;
+      return !!e.dagger;
+    }
+    if (!holding) {
+      if (e.arrows > 0 && dist > 6.5 && c.act === 'none' && e.active !== bowSlot) { out.slot = bowSlot; this.move(out, dist, dist + 1, yawTo, 0.2); return true; }
+      return false;
+    }
+    const R = k.host.world.radius;
+    const want = clamp(R * 0.85, 6, 14);
+    out.lockTarget = -1;
+    // tensionando: mira e solta na tensão sorteada
+    if (c.act === 'draw' && c.phase === 'wind') {
+      const v = ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * Math.max(c.draw, 0.5);
+      const m = bowMuzzle(k, yawTo, _m);
+      const ch = target.body.pos[B.Chest];
+      // antecipa: onde o alvo estará quando a flecha chegar
+      const tf = dist / v;
+      const lead = 1 - this.diff.error * 0.6;
+      const tx = ch.x + target.vel.x * tf * lead, tz = ch.z + target.vel.z * tf * lead;
+      const hx = Math.hypot(tx - m.x, tz - m.z), hy = ch.y - 0.08 - m.y;
+      out.yaw = Math.atan2(tx - k.pos.x, tz - k.pos.z) + this.shotErr.yaw;
+      out.pitch = ballistic(v, hx, hy) + this.shotErr.pitch;
+      if (c.draw < this.loosAt || c.draw < ARROW.minDraw) out.buttons |= BTN.ATTACK;
+      else this.shootCd = this.rng.range(0.4, 1.4) * (0.6 + this.diff.error);
+      // passo curto de lado enquanto mira
+      this.move(out, dist, want, yawTo, 0.15);
+      return true;
+    }
+    this.move(out, dist, want, yawTo, 0.55);
+    // linha livre até o alvo (parede, morro): só então começa a puxar
+    const m = bowMuzzle(k, yawTo, _m);
+    const ch = target.body.pos[B.Chest];
+    _d.x = ch.x - m.x; _d.y = ch.y - m.y; _d.z = ch.z - m.z;
+    const clear = k.host.phys.rayStatic(m, _d) < 0;
+    if (c.act === 'none' && this.shootCd <= 0 && k.stamina > 18 && dist < 34 && clear) {
+      out.buttons |= BTN.ATTACK;
+      this.loosAt = clamp(this.rng.range(0.75, 1.05), 0.6, 1);
+      const er = this.diff.error;
+      this.shotErr.yaw = this.rng.gauss() * er * 0.035;
+      this.shotErr.pitch = this.rng.gauss() * er * 0.03;
+    }
+    return true;
   }
 
   // ------------------------------------------------------------------ defesa
@@ -607,4 +672,13 @@ export class DuelBot {
     out.moveX = out.moveX || clamp(mx, -1, 1);
     if (dist > 7 && err > 0) out.buttons |= BTN.SPRINT;
   }
+}
+
+const _m = v3(), _d = v3();
+/** Ângulo de tiro (rad) para acertar um ponto a `x` m na horizontal e `y` m acima com velocidade `v` (trajetória baixa). */
+export function ballistic(v: number, x: number, y: number): number {
+  const g = ARROW.gravity, v2 = v * v;
+  const disc = v2 * v2 - g * (g * x * x + 2 * y * v2);
+  if (disc < 0 || x < 1e-3) return Math.PI / 4;
+  return Math.atan((v2 - Math.sqrt(disc)) / (g * x));
 }

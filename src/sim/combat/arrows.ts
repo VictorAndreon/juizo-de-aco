@@ -1,0 +1,254 @@
+// Flechas: projéteis da sim (determinísticos). Voam com gravidade, acertam os ossos dos cavaleiros (cápsulas, como a
+// lâmina), o cavalo (tronco e pescoço) e o mundo estático (raio do Jolt). O dano usa a tabela de estocada: frestas e
+// carne sofrem, placa resvala. Flecha no chão pode ser recolhida por quem tem arco.
+import { DT } from '../constants.ts';
+import { clamp, qConj, qRot, segSegDistSq, v3, vCopy, vSet, type Q4, type V3 } from '../math.ts';
+import { B, BONES, BONE_COUNT } from '../skeleton.ts';
+import { ARROW } from '../data.ts';
+import { hasBow } from '../knight/equipment.ts';
+import type { Knight } from '../knight/knight.ts';
+import type { Horse } from '../horse.ts';
+import type { Rng } from '../rng.ts';
+import type { RayHit } from '../physics/jolt.ts';
+import { computeStrike } from './damage.ts';
+import { applyStrike, PAD, regionT, type HitHost } from './hits.ts';
+
+export type ArrowState = 'fly' | 'ground' | 'body' | 'gone';
+
+export interface Arrow {
+  id: number;
+  owner: number;
+  state: ArrowState;
+  /** posição da ponta e do passo anterior (render interpola) */
+  pos: V3; prev: V3;
+  vel: V3;
+  /** direção da haste (para cravada) */
+  dir: V3;
+  t: number;
+  /** cravada num cavaleiro: osso e ponto/direção no referencial do osso; num cavalo: id do cavalo (knight = -1) */
+  knight: number; horse: number; bone: number;
+  local: V3; localDir: V3;
+  /** quem não pode mais ser atingido por ela (resvalou nele) */
+  skip: number;
+}
+
+export interface ArrowHost extends HitHost {
+  time: number;
+  phys: { rayStatic(from: V3, dir: V3, out?: RayHit): number };
+}
+
+/** Ponta da flecha encaixada no arco erguido (mundo), virado para `yaw`: frente do peito, na altura dos ombros. */
+export function bowMuzzle(k: Knight, yaw: number, out: V3): V3 {
+  const ch = k.body.pos[B.Chest];
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  return vSet(out, ch.x + fx * 0.62 - fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 + fx * 0.05);
+}
+
+/** Flechas guardadas ao mesmo tempo (as mais velhas paradas somem primeiro). */
+const MAX_ARROWS = 160;
+const _a = v3(), _b = v3(), _d = v3(), _p = v3(), _l = v3(), _n = v3(), _seg = v3();
+const _ss = { s: 0, t: 0 };
+const _iq: Q4 = { x: 0, y: 0, z: 0, w: 1 };
+const _ray: RayHit = { fraction: 0, bodyId: 0, point: v3() };
+
+export class ArrowSystem {
+  readonly list: Arrow[] = [];
+  private nextId = 1;
+  private readonly host: ArrowHost;
+
+  constructor(host: ArrowHost) { this.host = host; }
+
+  /** Solta uma flecha de `from` na direção (yaw, pitch) com tensão 0..1. */
+  shoot(k: Knight, from: V3, yaw: number, pitch: number, draw: number): Arrow {
+    const sp = ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * draw;
+    const cp = Math.cos(pitch);
+    const a: Arrow = {
+      id: this.nextId++, owner: k.id, state: 'fly', pos: vCopy(v3(), from), prev: vCopy(v3(), from),
+      vel: v3(Math.sin(yaw) * cp * sp, Math.sin(pitch) * sp, Math.cos(yaw) * cp * sp), dir: v3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp),
+      t: 0, knight: -1, horse: -1, bone: -1, local: v3(), localDir: v3(), skip: -1,
+    };
+    // herda o movimento de quem atira (a cavalo)
+    a.vel.x += k.vel.x; a.vel.z += k.vel.z;
+    this.list.push(a);
+    if (this.list.length > MAX_ARROWS) {
+      const i = this.list.findIndex((x) => x.state !== 'fly');
+      this.list.splice(i >= 0 ? i : 0, 1);
+    }
+    this.host.emit({ type: 'arrowShot', knight: k.id, arrow: a.id, pos: vCopy(v3(), from), power: draw });
+    return a;
+  }
+
+  step() {
+    for (const a of this.list) {
+      a.t += DT;
+      if (a.state === 'fly') this.fly(a);
+      else if (a.state === 'ground') this.pickup(a);
+      else if (a.state === 'body') this.follow(a);
+      if (a.state !== 'fly' && a.t > ARROW.life) a.state = 'gone';
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].state === 'gone') this.list.splice(i, 1);
+  }
+
+  private fly(a: Arrow) {
+    vCopy(a.prev, a.pos);
+    a.vel.y -= ARROW.gravity * DT;
+    vSet(_seg, a.vel.x * DT, a.vel.y * DT, a.vel.z * DT);
+    vSet(_b, a.pos.x + _seg.x, a.pos.y + _seg.y, a.pos.z + _seg.z);
+    const sp = Math.hypot(a.vel.x, a.vel.y, a.vel.z);
+    if (sp > 1e-3) vSet(a.dir, a.vel.x / sp, a.vel.y / sp, a.vel.z / sp);
+    // mundo estático
+    let best = 2, what: 'world' | 'knight' | 'horse' = 'world', bk: Knight | null = null, bb = -1, bh: Horse | null = null;
+    const f = this.host.phys.rayStatic(a.pos, _seg, _ray);
+    if (f >= 0) best = f;
+    // cavaleiros
+    for (const k of this.host.knights) {
+      if (k.id === a.owner && a.t < 0.4) continue;
+      if (k.id === a.skip) continue;
+      const cx = k.pos.x - a.pos.x, cz = k.pos.z - a.pos.z;
+      if (cx * cx + cz * cz > (Math.hypot(_seg.x, _seg.z) + 2.2) ** 2) continue;
+      for (let bn = 0; bn < BONE_COUNT; bn++) {
+        if (k.severed[bn]) continue;
+        const bd = BONES[bn], bp = k.body.pos[bn], br = k.body.rot[bn];
+        qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+        qRot(_d, br, bd.capB); _d.x += bp.x; _d.y += bp.y; _d.z += bp.z;
+        const r = bd.radius + PAD[k.eq.regionLayerName(bd.region)];
+        const d2 = segSegDistSq(a.pos, _b, _a, _d, _ss);
+        if (d2 < r * r && _ss.s < best) { best = _ss.s; what = 'knight'; bk = k; bb = bn; }
+      }
+    }
+    // cavalos (tronco e pescoço)
+    for (const h of this.host.horses ?? []) {
+      if (h.state === 'dead' || (h.rider === a.owner && a.t < 0.4)) continue;
+      const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+      vSet(_a, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_d, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
+      let d2 = segSegDistSq(a.pos, _b, _a, _d, _ss);
+      if (d2 < 0.36 * 0.36 && _ss.s < best) { best = _ss.s; what = 'horse'; bh = h; }
+      vSet(_a, h.pos.x + fx * 0.6, y + 1.35 + h.rear * 0.4, h.pos.z + fz * 0.6); vSet(_d, h.pos.x + fx * 1.05, y + 1.65 + h.rear * 0.5, h.pos.z + fz * 1.05);
+      d2 = segSegDistSq(a.pos, _b, _a, _d, _ss);
+      if (d2 < 0.18 * 0.18 && _ss.s < best) { best = _ss.s; what = 'horse'; bh = h; }
+    }
+    if (best > 1) { vCopy(a.pos, _b); if (a.pos.y < -50) a.state = 'gone'; return; }
+    vSet(_p, a.pos.x + _seg.x * best, a.pos.y + _seg.y * best, a.pos.z + _seg.z * best);
+    if (what === 'knight') this.hitKnight(a, bk!, bb, sp);
+    else if (what === 'horse') this.hitHorse(a, bh!, sp);
+    else this.hitWorld(a, sp);
+  }
+
+  private hitWorld(a: Arrow, sp: number) {
+    vCopy(a.pos, _p);
+    const rng = this.host.rng;
+    // chão (raio mais vertical que a parede): crava; pedra/parede às vezes quebra
+    const ground = a.dir.y < -0.35;
+    if (rng.next() < ARROW.breakChance * (ground ? 0.35 : 1.5) || sp < 6) {
+      a.state = 'gone';
+      this.host.emit({ type: 'arrowStick', arrow: a.id, pos: vCopy(v3(), _p), what: 'break' });
+      return;
+    }
+    a.state = 'ground'; a.t = 0;
+    // a ponta entra um pouco
+    a.pos.x += a.dir.x * 0.06; a.pos.y += a.dir.y * 0.06; a.pos.z += a.dir.z * 0.06;
+    this.host.emit({ type: 'arrowStick', arrow: a.id, pos: vCopy(v3(), _p), what: ground ? 'ground' : 'wall' });
+  }
+
+  private hitHorse(a: Arrow, h: Horse, sp: number) {
+    const att = this.host.knights[a.owner];
+    const dmg = 26 * clamp(Math.pow((sp * ARROW.speedScale) / 7, 1.4), 0.2, 2.5);
+    vCopy(a.pos, _p);
+    a.state = 'body'; a.horse = h.id; a.knight = -1; a.t = 0;
+    // guarda o ponto no referencial do cavalo (yaw)
+    const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = _p.x - h.pos.x, dz = _p.z - h.pos.z;
+    vSet(a.local, dx * c - dz * s, _p.y - h.pos.y, dx * s + dz * c);
+    vSet(a.localDir, a.dir.x * c - a.dir.z * s, a.dir.y, a.dir.x * s + a.dir.z * c);
+    this.host.emit({ type: 'horseHit', horse: h.id, attacker: att ? att.id : -1, pos: vCopy(v3(), _p), dir: vCopy(v3(), a.dir), damage: dmg, kind: 'thrust' });
+    this.host.emit({ type: 'arrowStick', arrow: a.id, pos: vCopy(v3(), _p), what: 'horse' });
+    h.hurt(dmg, this.host.rng);
+  }
+
+  private hitKnight(a: Arrow, v: Knight, bone: number, sp: number) {
+    const att = this.host.knights[a.owner];
+    const bd = BONES[bone], bp = v.body.pos[bone], br = v.body.rot[bone];
+    // ponto na superfície: o mais perto do eixo do osso, empurrado até o raio
+    qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+    qRot(_d, br, bd.capB); _d.x += bp.x; _d.y += bp.y; _d.z += bp.z;
+    segSegDistSq(_p, _p, _a, _d, _ss);
+    vSet(_l, _a.x + (_d.x - _a.x) * _ss.t, _a.y + (_d.y - _a.y) * _ss.t, _a.z + (_d.z - _a.z) * _ss.t);
+    vSet(_n, _p.x - _l.x, _p.y - _l.y, _p.z - _l.z);
+    const nl = Math.hypot(_n.x, _n.y, _n.z);
+    if (nl < 1e-4) vSet(_n, -a.dir.x, -a.dir.y, -a.dir.z); else { _n.x /= nl; _n.y /= nl; _n.z /= nl; }
+    const region = bd.region;
+    // ponto no referencial do osso (região, fresta)
+    vSet(_l, _p.x - bp.x, _p.y - bp.y, _p.z - bp.z);
+    qRot(_l, qConj(_iq, br), _l);
+    const t = regionT(bone, _l);
+    const angle = (Math.atan2(_l.x, _l.z) * 180) / Math.PI;
+    const rng = this.host.rng;
+    // rolando (quadros invulneráveis): passa por cima
+    if (v.invulnerable || (att && v.isAlly(att))) { a.skip = v.id; vCopy(a.pos, _p); return; }
+    const res = computeStrike({
+      kind: 'thrust', speed: sp * ARROW.speedScale, weapon: null, quality: 'common', power: ARROW.power, grip: 'normal',
+      bone, region, t, angle, edge: 1, layers: v.eq.layersAt(region), roll: rng.next(), roll2: rng.next(),
+      victimWeight: v.weight, closedHelmet: v.eq.helmetClosed(),
+    });
+    // flecha não derruba nem empurra como uma lança
+    res.balance *= 0.35; res.stagger = false; res.impulse *= 0.3; res.disarm = false; res.sever = false;
+    // uma flecha não decepa nem mata de uma vez só (salvo na cabeça)
+    if (region !== 'head') res.damage = Math.min(res.damage, ARROW.maxDamage);
+    const glance = !res.gap && res.layer === 'plate' && res.damage < 6;
+    if (!v.dead && att && res.hit) applyStrike(this.host, att, v, bone, region, vCopy(v3(), _p), vCopy(v3(), a.dir), vCopy(v3(), _n), sp * ARROW.speedScale, 'thrust', res, true);
+    if (glance || !res.hit) {
+      // resvala na placa: perde força e sai torta
+      a.skip = v.id;
+      vCopy(a.pos, _p);
+      const vn = a.vel.x * _n.x + a.vel.y * _n.y + a.vel.z * _n.z;
+      a.vel.x = (a.vel.x - 2 * vn * _n.x) * 0.25 + (rng.next() - 0.5) * 2;
+      a.vel.y = (a.vel.y - 2 * vn * _n.y) * 0.25 + rng.next() * 1.5;
+      a.vel.z = (a.vel.z - 2 * vn * _n.z) * 0.25 + (rng.next() - 0.5) * 2;
+      this.host.emit({ type: 'arrowStick', arrow: a.id, pos: vCopy(v3(), _p), what: 'glance' });
+      return;
+    }
+    // cravou: fica presa no osso
+    a.state = 'body'; a.knight = v.id; a.bone = bone; a.t = 0;
+    const depth = clamp(0.04 + res.damage * 0.003, 0.03, 0.14);
+    vSet(_p, _p.x + a.dir.x * depth, _p.y + a.dir.y * depth, _p.z + a.dir.z * depth);
+    vSet(_l, _p.x - bp.x, _p.y - bp.y, _p.z - bp.z);
+    qRot(a.local, qConj(_iq, br), _l);
+    qRot(a.localDir, _iq, a.dir);
+    vCopy(a.pos, _p);
+    this.host.emit({ type: 'arrowStick', arrow: a.id, pos: vCopy(v3(), _p), what: 'body' });
+  }
+
+  /** Cravada: acompanha o osso (ou o cavalo); some se o osso foi decepado com ela. */
+  private follow(a: Arrow) {
+    if (a.knight >= 0) {
+      const k = this.host.knights[a.knight];
+      if (!k) { a.state = 'gone'; return; }
+      const bp = k.body.pos[a.bone], br = k.body.rot[a.bone];
+      vCopy(a.prev, a.pos);
+      qRot(_l, br, a.local); vSet(a.pos, bp.x + _l.x, bp.y + _l.y, bp.z + _l.z);
+      qRot(a.dir, br, a.localDir);
+    } else if (a.horse >= 0) {
+      const h = (this.host.horses ?? []).find((x) => x.id === a.horse);
+      if (!h) { a.state = 'gone'; return; }
+      const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+      vCopy(a.prev, a.pos);
+      vSet(a.pos, h.pos.x + a.local.x * c + a.local.z * s, h.pos.y + a.local.y, h.pos.z - a.local.x * s + a.local.z * c);
+      vSet(a.dir, a.localDir.x * c + a.localDir.z * s, a.localDir.y, -a.localDir.x * s + a.localDir.z * c);
+    }
+  }
+
+  /** No chão: quem tem arco e passa por cima recolhe. */
+  private pickup(a: Arrow) {
+    vCopy(a.prev, a.pos);
+    if (a.t < 0.5) return;
+    for (const k of this.host.knights) {
+      if (k.dead || k.state !== 'stand' || k.eq.arrows >= ARROW.max || !hasBow(k.eq)) continue;
+      const dx = k.pos.x - a.pos.x, dz = k.pos.z - a.pos.z;
+      if (dx * dx + dz * dz > ARROW.pickup * ARROW.pickup || Math.abs(k.pos.y - a.pos.y) > 1.6) continue;
+      k.eq.arrows++;
+      a.state = 'gone';
+      this.host.emit({ type: 'arrowPickup', knight: k.id, n: 1 });
+      return;
+    }
+  }
+}
+

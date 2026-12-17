@@ -8,6 +8,7 @@ import { handSwordShape } from './knight/ragdoll.ts';
 import { WEAPONS } from './data.ts';
 import type { WeaponItem } from './knight/equipment.ts';
 import { HitSystem } from './combat/hits.ts';
+import { ArrowSystem } from './combat/arrows.ts';
 import { Rng } from './rng.ts';
 import type { WorldDef } from './world/types.ts';
 import { sandboxWorld } from './world/arenas.ts';
@@ -64,6 +65,8 @@ export class Sim {
   readonly horseVsHorse: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly hits: HitSystem;
+  /** Flechas em voo, cravadas e no chão. */
+  readonly arrows: ArrowSystem;
   readonly weather: SimWeather;
   /** Regras do battle royale (modo 'br'). */
   readonly br: BattleRoyale | null = null;
@@ -83,6 +86,7 @@ export class Sim {
     this.charVsChar = new this.phys.J.CharacterVsCharacterCollisionSimple();
     this.horseVsHorse = new this.phys.J.CharacterVsCharacterCollisionSimple();
     this.hits = new HitSystem(this);
+    this.arrows = new ArrowSystem(this);
     this.weather = new SimWeather(this.world, this.rng.fork(77));
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
     if (this.world.terrain) this.phys.addHeightfield(this.world.terrain);
@@ -200,6 +204,10 @@ export class Sim {
   }
 
   /** Arma solta no mundo (desarme, morte). */
+  shootArrow(k: Knight, from: V3, yaw: number, pitch: number, draw: number) {
+    this.arrows.shoot(k, from, yaw, pitch, draw);
+  }
+
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number {
     const J = this.phys.J;
     const wt = WEAPONS[item.type];
@@ -237,6 +245,7 @@ export class Sim {
     this.phys.step(DT);
     for (const k of this.knights) k.postStep();
     this.hits.step();
+    this.arrows.step();
     for (const p of this.props) {
       vCopy(p.prevPos, p.pos); qCopy(p.prevRot, p.rot);
       const bp = p.body.GetPosition(), br = p.body.GetRotation();

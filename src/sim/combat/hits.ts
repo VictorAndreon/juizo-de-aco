@@ -35,7 +35,7 @@ interface Blade {
   reversed: boolean;
 }
 
-interface HitHost {
+export interface HitHost {
   knights: Knight[];
   horses?: Horse[];
   rng: Rng;
@@ -53,10 +53,10 @@ const _iq = { x: 0, y: 0, z: 0, w: 1 };
 const _pa = v3(), _pb = v3(), _qa = v3(), _qb = v3();
 
 /** Distância extra da armadura sobre a cápsula de carne. */
-const PAD = { plate: 0.035, mail: 0.022, gambeson: 0.016 } as const;
+export const PAD = { plate: 0.035, mail: 0.022, gambeson: 0.016 } as const;
 
 /** Posição normalizada (t) ao longo da região, a partir do ponto local do osso. Mesma convenção das frestas em armor.json. */
-function regionT(bone: number, l: V3): number {
+export function regionT(bone: number, l: V3): number {
   switch (bone) {
     case B.Pelvis: return clamp((l.y + 0.15) / 0.27, 0, 1);
     case B.Abdomen: return clamp((l.y + 0.02) / 0.24, 0, 1) * 0.45;
@@ -312,7 +312,7 @@ export class HitSystem {
     let powerMul = 1;
     if (wt0.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt0.headFrom ?? 0.8)) { kind = 'blunt'; powerMul = HAFT_POWER; }
-      else if (wt0.head === 'mace') kind = 'blunt';
+      else if (wt0.head === 'mace' || wt0.head === 'bow') kind = 'blunt';
     }
     // gume: componente do movimento perpendicular à lâmina alinhada ao fio
     const along = vDot(vd, bl.dir);
@@ -373,7 +373,7 @@ export class HitSystem {
     let mul = kind === 'cut' ? wt.cut : kind === 'thrust' ? wt.thrust : wt.blunt;
     if (wt.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt.headFrom ?? 0.8)) { kind = 'blunt'; mul = wt.blunt * HAFT_POWER; }
-      else if (wt.head === 'mace') { kind = 'blunt'; mul = wt.blunt; }
+      else if (wt.head === 'mace' || wt.head === 'bow') { kind = 'blunt'; mul = wt.blunt; }
     }
     const base = kind === 'thrust' ? 30 : kind === 'cut' ? 26 : 18;
     const dmg = base * Math.max(0.2, mul) * clamp(Math.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);
@@ -454,7 +454,7 @@ const _src = v3(), _imp = v3();
 
 /** Aplica o resultado do golpe na vítima e no atacante, e emite os eventos. */
 export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, region: Region, pos: V3, dir: V3, normal: V3,
-  speed: number, kind: StrikeKind, res: StrikeResult) {
+  speed: number, kind: StrikeKind, res: StrikeResult, ranged = false) {
   const emit = (e: SimEvent) => host.emit(e);
   dirTo(_src, v, a);
   // armadura: integridade e amassado
@@ -507,12 +507,12 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   emit({
     type: 'hit', attacker: a.id, victim: v.id, pos: vCopy(v3(), pos), dir: vCopy(v3(), dir), region, kind, speed,
     damage: res.damage, deflected: res.deflected, gap: !!res.gap, spark: res.spark, dent: res.dent, armorLayer: res.layer,
-    bleed: res.bleed, heavy, pieceBroken: broken, riposte: a.combat.rip && (a.combat.striking || (a.combat.phase === 'recover' && a.combat.t < 0.06)),
+    bleed: res.bleed, heavy, pieceBroken: broken, arrow: ranged || undefined, riposte: a.combat.rip && (a.combat.striking || (a.combat.phase === 'recover' && a.combat.t < 0.06)),
   });
-  // atacante: resvalo e pausa de impacto
+  // atacante: resvalo e pausa de impacto (flecha: quem atirou está longe, nada volta para ele)
   const ac = a.combat;
-  if (res.deflected || (kind === 'thrust' && res.layer === 'plate' && !res.gap && res.damage < 4)) ac.recoil(DMG.deflect.recoil);
-  ac.hitstop = Math.max(ac.hitstop, res.sever ? 0.14 : clamp(0.035 + res.damage * 0.0025, 0.035, 0.12));
+  if (!ranged && (res.deflected || (kind === 'thrust' && res.layer === 'plate' && !res.gap && res.damage < 4))) ac.recoil(DMG.deflect.recoil);
+  if (!ranged) ac.hitstop = Math.max(ac.hitstop, res.sever ? 0.14 : clamp(0.035 + res.damage * 0.0025, 0.035, 0.12));
   // desarme, decepar, morte
   if (res.disarm && !res.sever) v.dropWeapon(dir);
   if (v.training) v.hp = Math.max(1, v.hp);

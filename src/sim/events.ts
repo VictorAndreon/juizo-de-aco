@@ -11,7 +11,13 @@ export type SimEvent =
   | { type: 'hit'; attacker: number; victim: number; pos: V3; dir: V3; region: Region; kind: StrikeKind; speed: number;
       damage: number; deflected: boolean; gap: boolean; spark: boolean; dent: number; armorLayer: string; bleed: number; heavy: boolean; pieceBroken: boolean;
       /** golpe de contra-ataque logo depois de um parry */
-      riposte?: boolean }
+      riposte?: boolean;
+      /** foi uma flecha */
+      arrow?: boolean }
+  | { type: 'arrowShot'; knight: number; arrow: number; pos: V3; power: number }
+  /** flecha cravou no chão/parede (surface), quebrou, resvalou na armadura, ou foi recolhida */
+  | { type: 'arrowStick'; arrow: number; pos: V3; what: 'ground' | 'wall' | 'break' | 'glance' | 'body' | 'horse' }
+  | { type: 'arrowPickup'; knight: number; n: number }
   | { type: 'clash'; a: number; b: number; pos: V3; speed: number; parry: boolean; blocker: number }
   | { type: 'sever'; knight: number; bone: number; region: Region; pos: V3; dir: V3; attacker: number; debris: number }
   | { type: 'stagger'; knight: number; strength: number }

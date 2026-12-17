@@ -47,6 +47,8 @@ export interface KnightHost {
   unseat?(k: Knight): void;
   /** Terminou de descer do cavalo. */
   finishDismount?(k: Knight): void;
+  /** Solta uma flecha (arco) de `from` na direção yaw/pitch, tensão 0..1. */
+  shootArrow?(k: Knight, from: V3, yaw: number, pitch: number, draw: number): void;
 }
 
 /** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
@@ -611,6 +613,7 @@ export class Knight {
       const jog = !sprint && !!(input.buttons & BTN.JOG) && !k.combat.busy && !k.combat.guard;
       desired = (sprint ? run : jog ? jogV : walk) * mag * k.speedMul;
       if (k.stun > 0) desired *= 0.35;
+      if (k.combat.act === 'draw') desired *= k.combat.phase === 'wind' ? 0.5 : 0.75; // tensionando o arco: passo curto
       const limp = Math.max(k.anim.limpR, k.anim.limpL);
       desired *= 1 - limp * 0.45;
       if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
@@ -673,7 +676,7 @@ export class Knight {
     k.emitFootsteps(sp);
   }
 
-  private useStaminaSoft(n: number) { this.stamina = Math.max(0, this.stamina - n * STAMINA.costMul); this.staminaDelay = Math.max(this.staminaDelay, 0.3); }
+  useStaminaSoft(n: number) { this.stamina = Math.max(0, this.stamina - n * STAMINA.costMul); this.staminaDelay = Math.max(this.staminaDelay, 0.3); }
 
   private emitFootsteps(speed: number) {
     if (this.state !== 'stand' || speed < 0.3) return;

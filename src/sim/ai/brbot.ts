@@ -8,6 +8,7 @@ import { Rng } from '../rng.ts';
 import { DuelBot, type Difficulty } from './duelist.ts';
 import { executable } from '../combat/execution.ts';
 import { corpseItems, lootValue, weaponScore } from '../br/loot.ts';
+import { hasBow } from '../knight/equipment.ts';
 import { LOOT } from '../data.ts';
 import { Obstacles } from '../world/obstacles.ts';
 import type { Knight } from '../knight/knight.ts';
@@ -155,8 +156,11 @@ export class BrBot {
     // fora da luta: empunha a melhor arma
     if (c.act === 'none' && this.tick % 30 === 0) {
       const e = k.eq;
-      const best = weaponScore(e.swords[0]) >= weaponScore(e.swords[1]) ? 0 : 1;
-      const want = e.swords[best] ? best : e.dagger ? 2 : -1;
+      // arco com flechas abre a luta de longe; senão a melhor arma de corpo a corpo
+      const melee = (i: number) => (e.swords[i]?.type === 'bow' ? -1 : weaponScore(e.swords[i]));
+      const bow = e.arrows > 0 ? e.swords.findIndex((w) => w?.type === 'bow') : -1;
+      const best = melee(0) >= melee(1) ? 0 : 1;
+      const want = bow >= 0 ? bow : e.swords[best] && melee(best) >= 0 ? best : e.dagger ? 2 : -1;
       if (want >= 0 && want !== e.active) out.slot = want;
     }
     return out;
@@ -192,7 +196,10 @@ export class BrBot {
       set('flee'); return;
     }
     // lutar: inimigo colado, alguém me atacando, ou alvo executável perto
-    if (foe && (fd < 5.5 || (foe && executable(foe) && fd < 9)) && !(inside < -4 && fd > 2.5)) { this.targetId = foe.id; set('fight'); return; }
+    // arqueiro com flechas luta de longe (com linha livre)
+    const ranged = hasBow(k.eq) && k.eq.arrows > 0;
+    const fightR = ranged && foe && fd < 22 && !wallBetween(sim, k, foe.pos.x, foe.pos.z, fd) ? 22 : 5.5;
+    if (foe && (fd < fightR || (foe && executable(foe) && fd < 9)) && !(inside < -4 && fd > 2.5)) { this.targetId = foe.id; set('fight'); return; }
     if (attacker && !attacker.dead && k.distanceTo(attacker) < 9) { this.targetId = attacker.id; set('fight'); return; }
     // enfaixar longe de todos
     if (k.bleed > 0.6 && k.eq.bandages > 0 && fd > 13) { set('bandage'); return; }

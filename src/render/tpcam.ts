@@ -90,10 +90,10 @@ export class ThirdPersonCam {
     const C = this.combatK, S = this.sprintK, M = this.mountK, Bw = this.bowK * (1 - M);
     this.sideK += (this.side - this.sideK) * (1 - Math.exp(-dt * 9));
     // luta perto: só afasta (o deslocamento de ombro fica, senão o próprio corpo tapa o adversário); correndo: centraliza metade
-    const baseSh = (this.shoulder * (1 - 0.5 * S) + 0.5 * Bw) * this.sideK, baseD = this.dist + 0.4 * C * (1 - Bw) + 0.2 * S + 1.6 * M + 0.7 * Bw;
+    const baseSh = (this.shoulder * (1 - 0.5 * S) + 0.85 * Bw) * this.sideK, baseD = this.dist + 0.4 * C * (1 - Bw) + 0.2 * S + 1.6 * M + 0.7 * Bw;
     const shoulder = downed ? 0 : baseSh + (1.2 * Math.sign(this.sideK || 1) - baseSh) * L;
     const dist = downed ? baseD + 0.4 : baseD + (Math.min(baseD, 1.75) - baseD) * L;
-    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L + 0.35 * M + 0.12 * Bw, 0));
+    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L + 0.35 * M + 0.28 * Bw, 0));
     const start = _want.clone();
     _want.addScaledVector(_f, -dist);
     // colisão com o cenário

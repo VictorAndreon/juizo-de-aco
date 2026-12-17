@@ -237,22 +237,52 @@ export class HorsesView {
     return m;
   }
 
-  /** Manta esfarrapada: um tubo aberto em volta do tronco, com a barra cortada em tiras de comprimentos diferentes. */
+  /**
+   * Manta esfarrapada: casca que segue a curva do tronco (por cima do dorso até a parte mais larga do barril) e dali
+   * cai reta, com a barra cortada em tiras de comprimentos diferentes. Coordenadas do corpo (vai no grupo `body`).
+   */
   private clothGeometry(seed: number): THREE.BufferGeometry {
-    const g = new THREE.CylinderGeometry(0.5, 0.56, 0.62, 28, 4, true);
-    const p = g.getAttribute('position') as THREE.BufferAttribute;
     let s = seed * 9301 + 49297;
     const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const NZ = 18, NA = 8, ND = 4, z0 = -0.56, z1 = 0.3;
+    const cols = 2 * (NA + ND) + 1;
     const cut: number[] = [];
-    for (let i = 0; i <= 28; i++) cut.push(rnd() * 0.22 + (i % 3 === 0 ? 0.12 : 0));
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i);
-      if (y < -0.3) {
-        const a = Math.atan2(p.getZ(i), p.getX(i));
-        const k = Math.round(((a + Math.PI) / TAU) * 28);
-        p.setY(i, y - cut[k % 29]);
+    for (let i = 0; i <= NZ; i++) cut.push(rnd() * 0.16 + (i % 3 === 0 ? 0.08 : 0));
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= NZ; i++) {
+      const u = i / NZ, z = z0 + u * (z1 - z0);
+      const top = curve(TOP, z), bot = curve(BOT, z), w = curve(WID, z);
+      const yc = (top + bot) / 2, hh = (top - bot) / 2;
+      // pontas da frente e de trás um pouco mais curtas (a manta arredonda nos cantos)
+      const end = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+      const drop = 0.12 + 0.16 * Math.sqrt(end) + cut[i];
+      for (let k = 0; k < cols; k++) {
+        const side = k < NA + ND ? -1 : 1;
+        const m = side < 0 ? NA + ND - k : k - (NA + ND); // 0 no dorso, cresce para o lado
+        let x: number, y: number;
+        if (m <= NA) {
+          const a = Math.PI / 2 - (m / NA) * (Math.PI / 2);
+          const c = Math.cos(a), sn = Math.sin(a);
+          const ex = Math.pow(c, 0.88), ey = Math.pow(sn, 0.9);
+          const taper = 1 - 0.28 * sn * sn;
+          x = side * (ex * w * taper + 0.014 + 0.01 * c);
+          y = yc + ey * hh + 0.014 * sn;
+        } else {
+          const d = (m - NA) / ND;
+          x = side * (w + 0.024 + 0.02 * d);
+          y = yc - d * drop;
+        }
+        pos.push(x, y, z);
       }
     }
+    for (let i = 0; i < NZ; i++) for (let k = 0; k < cols - 1; k++) {
+      const a = i * cols + k, b = a + cols;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+    g.setIndex(idx);
     g.computeVertexNormals();
     this.geos.push(g);
     return g;
@@ -353,8 +383,6 @@ export class HorsesView {
     let cloth: THREE.Mesh | null = null;
     if (trap === 1) {
       cloth = new THREE.Mesh(this.clothGeometry(h.id + 1), this.clothMat(CLOTHS[h.look % CLOTHS.length]));
-      cloth.scale.set(0.76, 0.5, 1.5);
-      cloth.position.set(0, 0.98, -0.12);
       cloth.castShadow = true;
       body.add(cloth);
     }
@@ -616,7 +644,6 @@ export class HorsesView {
         const glow = h.dead ? 0.05 : 0.55 + 0.25 * Math.sin(t * 2.1 + h.id) + rear * 0.6 + hurt;
         e.eyes.color.setRGB(0.9 * glow, 0.12 * glow, 0.04 * glow);
       }
-      if (e.cloth) e.cloth.rotation.x = Math.min(0.2, sp * 0.02);
 
       const back = h.speed < 0;
       const q = -rear * 0.85 + h.pitch();
@@ -687,10 +714,12 @@ function curve(pts: [number, number][], z: number): number {
  * Tronco do cavalo como um tubo de seções (frente +z, chão em y = 0): linha do dorso (garupa alta, lombo, sela,
  * cernelha), linha de baixo (nádegas, flanco, barriga, cilha, peito) e largura; seção mais estreita no dorso.
  */
+/** perfil do tronco ao longo de z: linha de cima, linha de baixo e meia largura */
+const TOP: [number, number][] = [[-0.98, 0.98], [-0.94, 1.15], [-0.87, 1.26], [-0.76, 1.32], [-0.62, 1.34], [-0.48, 1.325], [-0.34, 1.27], [-0.12, 1.232], [0.08, 1.245], [0.26, 1.33], [0.4, 1.38], [0.5, 1.36], [0.6, 1.26], [0.7, 1.11], [0.79, 0.96]];
+const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.83], [-0.84, 0.79], [-0.7, 0.83], [-0.55, 0.84], [-0.42, 0.79], [-0.26, 0.72], [-0.08, 0.665], [0.1, 0.625], [0.26, 0.6], [0.4, 0.615], [0.52, 0.68], [0.66, 0.79], [0.79, 0.9]];
+const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.215], [-0.7, 0.245], [-0.52, 0.24], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.258], [0.3, 0.24], [0.46, 0.205], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
+
 function trunkGeometry(): THREE.BufferGeometry {
-  const TOP: [number, number][] = [[-0.98, 0.98], [-0.94, 1.15], [-0.87, 1.26], [-0.76, 1.32], [-0.62, 1.34], [-0.48, 1.325], [-0.34, 1.27], [-0.12, 1.232], [0.08, 1.245], [0.26, 1.33], [0.4, 1.38], [0.5, 1.36], [0.6, 1.26], [0.7, 1.11], [0.79, 0.96]];
-  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.83], [-0.84, 0.79], [-0.7, 0.83], [-0.55, 0.84], [-0.42, 0.79], [-0.26, 0.72], [-0.08, 0.665], [0.1, 0.625], [0.26, 0.6], [0.4, 0.615], [0.52, 0.68], [0.66, 0.79], [0.79, 0.9]];
-  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.215], [-0.7, 0.245], [-0.52, 0.24], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.258], [0.3, 0.24], [0.46, 0.205], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
   const NZ = 30, NR = 22;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= NZ; i++) {

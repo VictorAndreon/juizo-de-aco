@@ -428,3 +428,10 @@
 - Arco: 1,84 m, teixo claro, corda mais grossa e clara, levemente inclinado; o braço da corda puxa com o cotovelo para
   fora na altura do ombro (dica de cotovelo própria no IK); câmera abre mais o ombro ao tensionar.
 - Prints: prints/revisao-5/.
+
+### Revisão visual 6
+- Manta do cavalo: deixou de ser um tubo vertical (lia como caixa de 3/4); agora é uma casca que segue a curva do
+  tronco por cima do dorso até a parte mais larga do barril e dali cai, com a barra esfarrapada e cantos mais curtos.
+- Arco na câmera real: o tronco gira menos ao tensionar (22°, era 40°), a câmera sobe e abre mais o ombro, braços do
+  arco mais grossos e o arco inclinado ~23° (ponta de cima para fora): o braço de cima aparece à esquerda da cabeça.
+- Prints: prints/revisao-6/. Pendente leve: testeira de ferro do cavalo ainda é uma tábua reta.

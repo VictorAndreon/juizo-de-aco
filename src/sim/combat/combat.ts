@@ -67,7 +67,7 @@ const BOW_PIVOT_Y = 0.17;
 /** parte da mira vertical que vem do tronco (o resto é o braço) */
 const BOW_TORSO = 0.3;
 /** giro do tronco ao tensionar (graus): fica de lado, o ombro do arco para o alvo */
-const BOW_TWIST = 40;
+const BOW_TWIST = 22;
 const _bp = v3(), _bd = v3(), _be = v3();
 function pitchX(o: V3, v: V3, a: number, py = 0): V3 {
   const c = Math.cos(a), s = Math.sin(a), y = v.y - py;

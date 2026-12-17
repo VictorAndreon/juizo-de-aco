@@ -13,7 +13,7 @@ const HANDLE = 0.06, LIMB = 0.86;
 const BRACE = 0.14, DRAW_MAX = 0.36;
 const ARROW_LEN = 0.76;
 /** inclinação do arco em volta da flecha (rad) */
-const CANT = 0.12;
+const CANT = 0.4;
 
 let MATS: { wood: THREE.MeshStandardNodeMaterial; grip: THREE.MeshStandardNodeMaterial; string: THREE.MeshStandardNodeMaterial; steel: THREE.MeshStandardNodeMaterial; fletch: THREE.MeshStandardNodeMaterial; shaft: THREE.MeshStandardNodeMaterial } | null = null;
 function mats() {
@@ -35,7 +35,7 @@ function limbGeometry(sign: 1 | -1): THREE.BufferGeometry {
   for (let i = 0; i <= segs; i++) {
     const t = i / segs, z = sign * t * LIMB;
     // seção achatada (mais larga em X que funda em Y), afinando
-    const rx = 0.02 * (1 - t * 0.6), ry = 0.014 * (1 - t * 0.5);
+    const rx = 0.026 * (1 - t * 0.55), ry = 0.018 * (1 - t * 0.5);
     // reflexo leve: a ponta volta para a frente (+Y)
     const cy = 0.035 * t * t * t;
     for (let j = 0; j < rad; j++) {

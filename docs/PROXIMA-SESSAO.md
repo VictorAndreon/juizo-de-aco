@@ -3,6 +3,10 @@
 Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 
 ## Onde estamos
+- **17/12/2026, decisão do dono:** a versão de câmera livre é a principal ("o Tab já tem o modo bloqueado"). Ela está
+  na `main`, publicada na raiz do Pages e em `/livre/` (o workflow publica a cada push na `main`). A clássica fica
+  guardada no branch `claude/versao-classica`, sem publicar e sem desenvolvimento novo. Armas novas e cavalos só na
+  principal.
 - F0–F6 prontas (`ef10cfc` F6 battle royale; o jogo é publicado no GitHub Pages a partir de `claude/clever-davinci-nlvxls`).
 - Depois da F6 o dono pediu, nesta ordem: **parry que se sente → agarrar e derrubar → treino guiado → replay da morte →
   torneio → batalha em times → online com amigos (F7)**.
@@ -31,8 +35,9 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
 
 ## Regras de trabalho
 - Fale com o dono em português, respostas curtas.
-- Branches: desenvolvimento em `claude/dreamy-archimedes-qe8s5w`; `claude/clever-davinci-nlvxls` publica o Pages (o
-  dono deu permissão para push nele). Sem PR. Nada sobrevive sem push.
+- Branches: desenvolvimento na `main` (espelhar em `claude/versao-livre`); a `main` publica o Pages. A clássica
+  (`claude/versao-classica`; os antigos `claude/clever-davinci-nlvxls` e `claude/dreamy-archimedes-qe8s5w` também
+  são ela) não recebe mais nada. Sem PR. Nada sobrevive sem push.
 - Commits em português no estilo dos anteriores. Nenhum identificador de modelo em commits ou código.
 - Privacidade: nenhum dado do dono (nome, e-mail) em requisições externas.
 

@@ -440,3 +440,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - Mouse para cima olhava para baixo (o pitch da entrada, que é a altura do golpe, ia com o mesmo sinal para a câmera,
   em que pitch positivo olha para baixo). Agora mouse para cima olha para cima e o golpe sobe junto. "Inverter o eixo
   vertical" continua em Opções para quem prefere o contrário.
+
+## A câmera livre vira a versão principal (17/12/2026)
+- Decisão do dono: a versão livre é a principal, porque o Tab já dá o modo travado da clássica. Ela foi para a `main`
+  (merge que mantém a árvore da livre, então a `main` só avançou) e é publicada na raiz do Pages e em `/livre/`.
+- A clássica não é publicada: fica guardada no branch `claude/versao-classica`, sem desenvolvimento novo. O menu não
+  tem mais link entre as duas. Armas novas e cavalos só entram na principal.

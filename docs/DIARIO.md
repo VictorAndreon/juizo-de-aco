@@ -417,3 +417,14 @@
   direita vira um toco com arco equipado. Tensionando, a câmera afasta 0,7 m, sobe e abre o ombro. Travado (Tab), a
   mira do arco fica no peito do alvo com a tensão; a régua de altura do corpo a corpo não aparece mais com arco.
 - Sabatons longos e estreitos, em lâminas, com bico e sola; bota e malha do pé mais finas.
+
+### Revisão visual 5
+- Cavalo: cabeça 20% maior e mais longa (escala do grupo da cabeça); tronco com cernelha alta, dorso que desce na sela,
+  garupa redonda e cilha mais funda que a barriga (a linha de baixo sobe para o flanco); cilha acompanha.
+- Cauda: cada trecho tem um ângulo-alvo (cai do sabugo, o vento leva para trás com a velocidade) e uma onda com atraso
+  crescente; mechas soltas na ponta, cada uma com fase própria. Some a "banana" rígida.
+- O disco escuro de lado era o peitoral de ferro (esfera achatada saindo do peito): virou correia de couro em volta
+  do peito com medalhão de ferro.
+- Arco: 1,84 m, teixo claro, corda mais grossa e clara, levemente inclinado; o braço da corda puxa com o cotovelo para
+  fora na altura do ombro (dica de cotovelo própria no IK); câmera abre mais o ombro ao tensionar.
+- Prints: prints/revisao-5/.

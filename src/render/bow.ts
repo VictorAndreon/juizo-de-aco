@@ -8,17 +8,20 @@ import type { Sim } from '../sim/sim.ts';
 
 const GY = -0.075;
 /** meio comprimento do cabo e de cada braço do arco (m) */
-const HANDLE = 0.06, LIMB = 0.78;
+const HANDLE = 0.06, LIMB = 0.86;
 /** a corda descansa a esta distância do cabo e vai até este recuo no máximo */
 const BRACE = 0.14, DRAW_MAX = 0.36;
 const ARROW_LEN = 0.76;
+/** inclinação do arco em volta da flecha (rad) */
+const CANT = 0.12;
 
 let MATS: { wood: THREE.MeshStandardNodeMaterial; grip: THREE.MeshStandardNodeMaterial; string: THREE.MeshStandardNodeMaterial; steel: THREE.MeshStandardNodeMaterial; fletch: THREE.MeshStandardNodeMaterial; shaft: THREE.MeshStandardNodeMaterial } | null = null;
 function mats() {
   return (MATS ??= {
-    wood: new THREE.MeshStandardNodeMaterial({ color: 0x4a2c18, roughness: 0.55, metalness: 0 }),
+    // teixo claro (cerne amarelado): a silhueta do arco aparece contra a armadura e o chão escuros
+    wood: new THREE.MeshStandardNodeMaterial({ color: 0xa47a48, roughness: 0.5, metalness: 0 }),
     grip: new THREE.MeshStandardNodeMaterial({ color: 0x2a1a12, roughness: 0.85, metalness: 0 }),
-    string: new THREE.MeshStandardNodeMaterial({ color: 0xbdb29a, roughness: 0.9, metalness: 0 }),
+    string: new THREE.MeshStandardNodeMaterial({ color: 0xeee6d0, roughness: 0.8, metalness: 0, emissive: 0x2a2620 }),
     steel: new THREE.MeshStandardNodeMaterial({ color: 0x8a8d92, roughness: 0.4, metalness: 0.9 }),
     fletch: new THREE.MeshStandardNodeMaterial({ color: 0x2b2724, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
     shaft: new THREE.MeshStandardNodeMaterial({ color: 0x8a6a46, roughness: 0.7, metalness: 0 }),
@@ -32,7 +35,7 @@ function limbGeometry(sign: 1 | -1): THREE.BufferGeometry {
   for (let i = 0; i <= segs; i++) {
     const t = i / segs, z = sign * t * LIMB;
     // seção achatada (mais larga em X que funda em Y), afinando
-    const rx = 0.017 * (1 - t * 0.62), ry = 0.012 * (1 - t * 0.55);
+    const rx = 0.02 * (1 - t * 0.6), ry = 0.014 * (1 - t * 0.5);
     // reflexo leve: a ponta volta para a frente (+Y)
     const cy = 0.035 * t * t * t;
     for (let j = 0; j < rad; j++) {
@@ -95,7 +98,7 @@ export class BowObject {
     const limb = limbGeometry(1), limbL = limbGeometry(-1);
     const handle = new THREE.CylinderGeometry(0.019, 0.019, HANDLE * 2 + 0.02, 8);
     handle.rotateX(Math.PI / 2);
-    const str = new THREE.CylinderGeometry(0.0028, 0.0028, 1, 4);
+    const str = new THREE.CylinderGeometry(0.0042, 0.0042, 1, 5);
     str.translate(0, 0.5, 0);
     this.geos.push(limb, limbL, handle, str);
     const h = new THREE.Mesh(handle, M.grip);
@@ -116,7 +119,11 @@ export class BowObject {
     this.nocked.add(ar);
     this.nocked.visible = false;
     for (const m of [h, u, l, this.strA, this.strB, aw, af, ah]) m.castShadow = true;
-    this.group.add(h, this.upper, this.lower, this.strA, this.strB, this.nocked);
+    // inclinado como o arqueiro segura (ponta de cima para fora): o braço de cima sai de trás da cabeça
+    const cant = new THREE.Group();
+    cant.rotation.y = CANT;
+    cant.add(h, this.upper, this.lower, this.strA, this.strB, this.nocked);
+    this.group.add(cant);
     this.update(0, 0, false);
   }
 

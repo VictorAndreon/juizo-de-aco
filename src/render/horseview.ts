@@ -143,6 +143,9 @@ export function legPose(p: number, g: GaitDef, front: boolean, H: number, pitch:
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; fet: THREE.Group; front: boolean; side: number; i: number }
 
+/** mecha solta da cauda: gira em volta do topo com fase própria */
+interface Strand { o: THREE.Group; a: number; ph: number }
+
 interface Entry {
   h: Horse;
   coat: Coat;
@@ -155,6 +158,7 @@ interface Entry {
   ears: THREE.Group[];
   mane: THREE.Group[];
   tail: THREE.Group[];
+  strands: Strand[];
   legs: Leg[];
   eyes: THREE.MeshBasicNodeMaterial | null;
   cloth: THREE.Mesh | null;
@@ -340,7 +344,7 @@ export class HorsesView {
     add(body, sph, 'leather', 'body', 0, 1.262, SZ, 0.2, 0.04, 0.26);
     add(body, sph, 'leather', 'body', 0, 1.3, SZ + 0.22, 0.11, 0.055, 0.05, 0.3);
     add(body, sph, 'leather', 'body', 0, 1.32, SZ - 0.24, 0.15, 0.07, 0.045, -0.35);
-    add(body, ring, 'leather', 'body', 0, 0.975, 0.2, 0.262, 0.035, 0.338, Math.PI / 2);
+    add(body, ring, 'leather', 'body', 0, 0.955, 0.2, 0.264, 0.035, 0.358, Math.PI / 2);
     for (const s of [-1, 1]) {
       add(body, box, 'leather', 'body', s * 0.29, 0.8, 0.03, 0.012, 0.8, 0.028, 0, 0, s * 0.1);
       add(body, ring, 'iron', 'body', s * 0.33, 0.415, 0.04, 0.055, 0.012, 0.065, Math.PI / 2);
@@ -355,11 +359,14 @@ export class HorsesView {
       body.add(cloth);
     }
     if (trap === 2 || coat.nightmare) {
-      // peitoral de ferro sobre o peito
-      add(body, sph, 'iron', 'body', 0, 0.95, 0.8, 0.17, 0.18, 0.07);
+      // peitoral: correia larga de couro em volta do peito até a sela, com um medalhão de ferro na frente
+      // (uma placa escura de lado lia como um buraco no cavalo)
+      add(body, ring, 'leather', 'body', 0, 0.97, 0.42, 0.262, 0.06, 0.37, 0.22);
+      add(body, sph, 'iron', 'body', 0, 0.9, 0.785, 0.055, 0.055, 0.022, 0.2);
     }
     // cauda: sabugo e cinco trechos de crina em mola, cada um mais largo, que caem e balançam
     const tail: THREE.Group[] = [];
+    const strands: Strand[] = [];
     let tp: THREE.Object3D = grp(body, 0, 1.13, -0.93);
     for (let i = 0; i < 5; i++) {
       const g = grp(tp, 0, 0, 0);
@@ -371,6 +378,17 @@ export class HorsesView {
         const a = (j / 4) * TAU + i * 0.8;
         const sp = 0.022 + i * 0.008;
         add(g, box, 'hair', 'hair', Math.cos(a) * sp, -0.11, Math.sin(a) * sp, 0.01, 0.18 + ((j + i) % 3) * 0.04, 0.01, Math.sin(a) * 0.1, a, Math.cos(a) * 0.1);
+      }
+      if (i >= 3) {
+        // mechas soltas na ponta: cada uma com o seu atraso, abrindo em leque e mais longas na última
+        for (let j = 0; j < 6; j++) {
+          const a = (j / 6) * TAU + i * 1.3;
+          const sp = 0.03 + i * 0.01;
+          const len = (i === 4 ? 0.3 : 0.22) + ((j * 7 + i) % 4) * 0.035;
+          const st = grp(g, Math.cos(a) * sp, -0.05, Math.sin(a) * sp);
+          add(st, box, 'hair', 'hair', 0, -len / 2, 0, 0.012, len, 0.006, 0, a, 0);
+          strands.push({ o: st, a, ph: j * 1.7 + i * 0.9 });
+        }
       }
       tp = g;
     }
@@ -396,6 +414,8 @@ export class HorsesView {
       for (let j = 0; j < 5; j++) add(g, box, 'hair', 'hair', -0.055, 0.02 + j * 0.045, j * 0.03, 0.03, 0.2 + ((i + j) % 3) * 0.05, 0.065, 0, 0, -0.35);
     }
     const head = grp(neck2, 0, 0.36, 0.3);
+    // proporção de cavalo de guerra: a cabeça é ~1/3 do comprimento do tronco, mais longa que larga
+    head.scale.set(1.1, 1.2, 1.2);
     // cabeça em cunha apontando para a frente e para baixo
     // longa, afinando da ganacha ao focinho (eixo ~52° abaixo da horizontal)
     add(head, this.headTube, 'coat', 'head', 0, 0, 0.02, 1, 1, 1, -0.67);
@@ -500,7 +520,7 @@ export class HorsesView {
     }
 
     this.group.add(root);
-    return { h, coat, root, fall, pivot, neck, neck2, head, ears, mane, tail, legs, eyes, cloth, tailA: 0.2, tailV: 0, tailS: 0, tailSV: 0, lastT: -1 };
+    return { h, coat, root, fall, pivot, neck, neck2, head, ears, mane, tail, strands, legs, eyes, cloth, tailA: 0.2, tailV: 0, tailS: 0, tailSV: 0, lastT: -1 };
   }
 
   /** Por quadro: posição e pose de cada cavalo (alpha interpola entre os dois últimos passos da sim). */
@@ -565,18 +585,30 @@ export class HorsesView {
         e.mane[i].rotation.z = f - nod * 0.8;
         e.mane[i].rotation.x = Math.min(0.5, sp * 0.05);
       }
-      // cauda: mola que levanta com a velocidade (bandeira no galope), balança com a passada e espanta mosca parado
-      const want = 0.18 + Math.min(1, sp / 9) * 0.55 + gal * 0.35 + rear * 0.5 - h.pitch() * 2 + (h.dead ? -0.2 : 0);
+      // cauda: o sabugo levanta um pouco com a velocidade (mola), balança com a passada e espanta mosca parado
+      const want = 0.18 + Math.min(1, sp / 9) * 0.35 + gal * 0.2 + rear * 0.5 - h.pitch() * 2 + (h.dead ? -0.2 : 0);
       e.tailV += ((want - e.tailA) * 60 - e.tailV * 9) * dt;
       e.tailA += e.tailV * dt;
       const swish = !moving ? Math.max(0, Math.sin(t * 0.6 + h.id * 1.1) - 0.5) * Math.sin(t * 7) * 0.9 : Math.sin(ph * TAU) * 0.15 * ampK;
       e.tailSV += (((swish - h.yawRate * 0.25) - e.tailS) * 50 - e.tailSV * 7) * dt;
       e.tailS += e.tailSV * dt;
-      // o sabugo levanta; a crina cai de volta (mais solta na ponta) e uma onda corre por ela com atraso
-      const flow = Math.min(1, sp / 3);
+      // a crina cai do sabugo e, com velocidade, o vento a leva para trás; cada trecho tem um ângulo-alvo no mundo
+      // (não uma curva uniforme) e uma onda corre por ela com atraso crescente: S solto, não banana
+      const flow = Math.min(1, sp / 3), streamK = Math.min(1, sp / 10);
+      const wf = 2.4 + sp * 0.55, wa = 0.05 + 0.2 * streamK;
+      let prev = e.tailA;
       for (let i = 0; i < e.tail.length; i++) {
-        e.tail[i].rotation.x = i === 0 ? e.tailA : -e.tailA * 0.24 + Math.sin(t * (2.2 + sp * 0.4) - i * 0.9) * (0.03 + 0.07 * flow) * Math.min(1, i / 2);
-        e.tail[i].rotation.z = e.tailS * (i === 0 ? 0.6 : 0.3) + Math.sin(t * 1.7 - i * 0.8 + h.id) * 0.04 * i * (0.4 + flow);
+        if (i === 0) { e.tail[0].rotation.x = e.tailA; continue; }
+        const k = i / (e.tail.length - 1);
+        const abs = 0.05 + e.tailA * 0.2 + streamK * (0.3 + 0.6 * k) + Math.sin(t * wf - i * 1.35 + h.id) * (0.03 + wa * k)
+          + (1 - flow) * Math.sin(t * 0.9 - i * 0.7 + h.id) * 0.03;
+        e.tail[i].rotation.x = abs - prev;
+        prev = abs;
+        e.tail[i].rotation.z = e.tailS * (i === 1 ? 0.6 : 0.3) + Math.sin(t * (1.7 + sp * 0.3) - i * 1.1 + h.id) * (0.03 + 0.05 * flow) * k;
+      }
+      for (const st of e.strands) {
+        st.o.rotation.x = Math.sin(t * (wf * 1.3) + st.ph) * (0.05 + 0.18 * streamK) + streamK * 0.15;
+        st.o.rotation.z = Math.cos(st.a) * (0.12 + 0.1 * streamK) + Math.sin(t * 2.1 + st.ph * 1.3) * 0.06 * (0.3 + flow);
       }
 
       // olhos de brasa (só o pesadelo)
@@ -656,9 +688,9 @@ function curve(pts: [number, number][], z: number): number {
  * cernelha), linha de baixo (nádegas, flanco, barriga, cilha, peito) e largura; seção mais estreita no dorso.
  */
 function trunkGeometry(): THREE.BufferGeometry {
-  const TOP: [number, number][] = [[-0.98, 1.0], [-0.93, 1.16], [-0.84, 1.25], [-0.68, 1.3], [-0.52, 1.31], [-0.34, 1.27], [-0.12, 1.235], [0.1, 1.25], [0.3, 1.33], [0.44, 1.335], [0.58, 1.24], [0.7, 1.1], [0.79, 0.96]];
-  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.82], [-0.84, 0.76], [-0.7, 0.78], [-0.55, 0.79], [-0.4, 0.75], [-0.2, 0.68], [0.05, 0.635], [0.3, 0.64], [0.5, 0.7], [0.66, 0.8], [0.79, 0.9]];
-  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.14], [-0.86, 0.2], [-0.7, 0.23], [-0.52, 0.235], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.255], [0.3, 0.235], [0.46, 0.2], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
+  const TOP: [number, number][] = [[-0.98, 0.98], [-0.94, 1.15], [-0.87, 1.26], [-0.76, 1.32], [-0.62, 1.34], [-0.48, 1.325], [-0.34, 1.27], [-0.12, 1.232], [0.08, 1.245], [0.26, 1.33], [0.4, 1.38], [0.5, 1.36], [0.6, 1.26], [0.7, 1.11], [0.79, 0.96]];
+  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.83], [-0.84, 0.79], [-0.7, 0.83], [-0.55, 0.84], [-0.42, 0.79], [-0.26, 0.72], [-0.08, 0.665], [0.1, 0.625], [0.26, 0.6], [0.4, 0.615], [0.52, 0.68], [0.66, 0.79], [0.79, 0.9]];
+  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.215], [-0.7, 0.245], [-0.52, 0.24], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.258], [0.3, 0.24], [0.46, 0.205], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
   const NZ = 30, NR = 22;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= NZ; i++) {

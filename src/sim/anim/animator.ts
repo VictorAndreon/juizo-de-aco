@@ -231,7 +231,8 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
       const g = smoothstep(0, 1, a.grabAmt);
       vSet(_hip, lerp(-0.22, a.bowString ? -a.grabL.x : a.grabL.x, g), lerp(0.98, a.grabL.y, g), lerp(0.16, a.grabL.z, g));
       handFromBlade(_handL, GRAB_DR, GRAB_E);
-      solveArm(pose, wp, 'R', _hip, _handL);
+      // puxando: cotovelo para fora e para trás na altura do ombro (silhueta do arqueiro)
+      solveArm(pose, wp, 'R', _hip, _handL, a.bowString ? DRAW_ELBOW : undefined);
     } else freeArm(pose, 'R', a);
     return;
   }
@@ -251,6 +252,8 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
 const GRAB_REST = v3(0.24, 0.98, 0.16);
 const GRAB_D = vNorm(v3(), v3(-0.9, -0.25, 0.35)), GRAB_E = v3(0, 0, 1);
 const GRAB_DR = vNorm(v3(), v3(0.9, -0.25, 0.35));
+/** dica de cotovelo do braço da corda (referencial do peito): para fora, quase na horizontal e para trás */
+const DRAW_ELBOW = vNorm(v3(), v3(-1, 0.12, -0.45));
 
 /** Mão esquerda no agarrão: da empunhadura (ou do lado do corpo) até o alvo. false = sem agarrão. */
 function grabArm(a: AnimInput, pose: Pose, wp: WorldPose, hilt: V3 | null): boolean {
@@ -264,14 +267,14 @@ function grabArm(a: AnimInput, pose: Pose, wp: WorldPose, hilt: V3 | null): bool
   return true;
 }
 
-function solveArm(pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot: Q4) {
+function solveArm(pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot: Q4, pole?: V3) {
   const ua = side === 'R' ? B.UpperArmR : B.UpperArmL, fa = side === 'R' ? B.ForearmR : B.ForearmL, ha = side === 'R' ? B.HandR : B.HandL;
   // pulso = empunhadura - R_mão * GRIP_LOCAL
   qRot(_t, handRot, GRIP_LOCAL);
   vSet(_w, grip.x - _t.x, grip.y - _t.y, grip.z - _t.z);
   const chestR = wp.rot[B.Chest];
   // cotovelo: para baixo, para fora e um pouco para trás
-  vSet(_pole, side === 'R' ? -0.75 : 0.75, -0.9, -0.35);
+  if (pole) vCopy(_pole, pole); else vSet(_pole, side === 'R' ? -0.75 : 0.75, -0.9, -0.35);
   qRot(_pole, chestR, _pole);
   solveTwoBone(wp.pos[ua], _w, UPPER_ARM_LEN, FOREARM_LEN, _pole, 1, _tb);
   toLocal(pose.rot[ua], chestR, _tb.upper);

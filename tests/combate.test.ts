@@ -117,7 +117,8 @@ describe('combate', () => {
   });
 
   it('contra-golpe: depois do parry sai rápido, entra com o atacante ainda aberto e conta como resposta', async () => {
-    for (const [btn, pitch] of [[BTN.THRUST, 0.3], [BTN.ATTACK, 0]] as const) {
+    // o atacante dá o passo para dentro do golpe e fica perto: o corte de resposta vai alto, por cima do braço dele
+    for (const [btn, pitch] of [[BTN.THRUST, 0.3], [BTN.ATTACK, 0.5]] as const) {
       const d = await duel('duelist', 1.6, 'mail');
       let parryAt = -1, ripAt = -1, hitAt = -1;
       const rip: Extract<SimEvent, { type: 'hit' }>[] = [];

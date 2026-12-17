@@ -40,7 +40,7 @@ import type { Sim } from './sim/sim.ts';
 import { dummyInput, type DummyMode } from './sim/ai/dummy.ts';
 import { DIFFICULTIES, type Difficulty } from './sim/ai/duelist.ts';
 import { EXEC } from './sim/combat/execution.ts';
-import { attackLine } from './sim/combat/combat.ts';
+import { attackLine, strikeReach } from './sim/combat/combat.ts';
 import { AudioEngine } from './audio/engine.ts';
 import { Match, LOADOUT_INFO, type MatchCfg } from './game/match.ts';
 import { grabPilot } from './game/grabpilot.ts';
@@ -367,7 +367,7 @@ async function boot() {
     ai: (params.get('ai') ?? (shot === 'impact' ? 'guard' : shot || demo ? 'idle' : 'guard')) as DummyMode | 'bot',
     near: shot === 'impact' || shot === 'exec' || demo === 'f2' || demo === 'f3',
     testProps: (shot && shot !== 'sandbox') || demo ? 0 : undefined,
-    ...(mounted || params.has('mounted') ? { map: 'tiltyard' as const, mounted: true, testProps: 0 } : {}),
+    ...(mounted || params.has('mounted') || shot === 'cavalo' ? { map: 'tiltyard' as const, mounted: true, testProps: 0 } : {}),
   });
 
   const brCfg = (s: Settings, sd: number): MatchCfg => {
@@ -834,7 +834,7 @@ async function boot() {
   let si = -1;
   const aimDir = new THREE.Vector3();
   let menuYaw = 2.4;
-  const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
+  const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || shot === 'cavalo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
   const loop = new FixedLoop(step, (alpha, dt, rawMs) => {
     if (loading || !match) return;
@@ -1001,7 +1001,8 @@ async function boot() {
         const z = zoneOf(hit.u);
         const hy = Math.atan2(hit.x - p!.pos.x, hit.z - p!.pos.z);
         input.aim = { yaw: hy, pitch: z.pitch, zone: z.zone, face: hy };
-        const reach = Math.hypot(hit.x - p!.pos.x, hit.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
+        // o ponto da mira fica na superfície do corpo, ~15 cm antes do centro (o alcance é medido centro a centro)
+        const reach = Math.hypot(hit.x - p!.pos.x, hit.z - p!.pos.z) + 0.15 < strikeReach(p!.eq.weapon?.type);
         xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
         softId = -1;
       } else if ((si = softPick(p!.pos.x, p!.pos.z, input.yaw, aimBodies, aimIds.indexOf(softId))) >= 0) {
@@ -1009,7 +1010,7 @@ async function boot() {
         const b = aimBodies[si];
         const z = zoneOf(Math.max(-0.25, Math.min(1.2, heightOnBody(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, b))));
         input.aim = { yaw: Math.atan2(b.x - p!.pos.x, b.z - p!.pos.z), pitch: z.pitch, zone: z.zone, face };
-        const reach = Math.hypot(b.x - p!.pos.x, b.z - p!.pos.z) < (p!.eq.weapon ? 2.7 : 1.4);
+        const reach = Math.hypot(b.x - p!.pos.x, b.z - p!.pos.z) < strikeReach(p!.eq.weapon?.type);
         xhair = { label: ZONE_LABEL[z.zone], on: true, reach };
         softId = aimIds[si];
       } else {
@@ -1355,11 +1356,28 @@ async function boot() {
       orbit.yaw = Math.atan2(-dx / d, -dz / d) + Number(params.get('dy') ?? 0.5); orbit.pitch = 0.1; orbit.dist = 40;
     }
   }
+  if (shot === 'cavalo' && player && player.mount >= 0) {
+    // cavalo do jogador visto de lado: look=N escolhe a pelagem, gait=0..3 (parado, passo, trote, galope)
+    const h = sim.horses[player.mount];
+    if (params.has('look')) (h as { look: number }).look = Number(params.get('look'));
+    const gait = Number(params.get('gait') ?? 0);
+    const inp = ins[player.id];
+    for (let i = 0; i < 60 * Number(params.get('at') ?? 3); i++) {
+      inp.yaw = h.yaw; inp.moveZ = gait > 0 ? 1 : 0;
+      inp.buttons = gait >= 3 ? BTN.SPRINT | BTN.JOG : gait === 2 ? BTN.JOG : 0;
+      sim.step(ins);
+    }
+    orbit.target.set(h.pos.x, h.pos.y + 1.05, h.pos.z);
+    orbit.yaw = h.yaw + Math.PI / 2 + Number(params.get('dy') ?? 0); orbit.pitch = 0.1; orbit.dist = 5.6;
+    if (params.has('oy')) orbit.yaw = Number(params.get('oy'));
+    if (params.has('op')) orbit.pitch = Number(params.get('op'));
+    if (params.has('od')) orbit.dist = Number(params.get('od'));
+  }
   if (shot === 'castelo' || shot === 'menu') {
     for (let i = 0; i < 60 * Number(params.get('at') ?? 4); i++) match.step(null);
     match.pending.length = 0;
   }
-  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino' || shot === 'torneio' || shot === 'times';
+  if (shot) loop.paused = !!params.has('freeze') || shot === 'br' || shot === 'impact' || shot === 'gore' || shot === 'exec' || shot === 'duelo' || shot === 'aviso' || shot === 'aparo' || shot === 'agarrao' || shot === 'derrubada' || shot === 'treino' || shot === 'torneio' || shot === 'times' || shot === 'cavalo';
   loop.start();
 }
 

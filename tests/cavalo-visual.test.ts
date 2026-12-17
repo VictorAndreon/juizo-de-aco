@@ -25,7 +25,7 @@ it('as 16 pelagens montam sem NaN e os cascos pisam no chão nas andaduras', asy
   hv.sync(sim, 1, h.time);
   expect(entry.length).toBe(16);
   scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) { expect(Number.isFinite(o.matrixWorld.elements[13])).toBe(true); } });
-  for (const [btn, maxDip] of [[0, 0.06], [BTN.JOG, 0.06], [BTN.SPRINT | BTN.JOG, 0.12]] as const) {
+  for (const [btn, maxDip] of [[0, 0.06], [BTN.JOG, 0.06], [BTN.SPRINT | BTN.JOG, 0.06]] as const) {
     ik.moveZ = 1; ik.buttons = btn;
     let lo = 9, hi = -9, grounded = 0, n = 0;
     for (let i = 0; i < 200; i++) {

@@ -351,3 +351,16 @@
 - Primeira IK de 2 ossos dobrava o joelho da frente ao contrário; troquei por perna esticada + boleto que cede.
 - Galope afundava o casco 14 cm (o corpo agachava demais); tirei o agachar do galope, sobra ~9 cm na ponta do casco.
 - Não vi no browser. Conferir no PC: pelagens, casco no galope, cavaleiro acompanhando.
+
+## Casco, cavaleiro na sela e golpe mais generoso
+- Casco da frente afundava 14 cm no galope: a dobra do joelho com a perna avançada endireitava a canela. Perna no ar
+  agora faz IK no ponto do passo, dobra conforme o ângulo da coxa e um laço de cinemática direta garante folga do chão.
+  Pior caso no galope: 3 cm. Tronco virou uma peça só (tubo de seções), sem os calombos das esferas.
+- Cavaleiro escorregava 15 cm à frente da sela no galope: o ragdoll mirava a sela já depois do passo do cavalo e
+  chegava um tique adiantado. Mira na sela de antes do passo, inclinação da curva entra na sela, quadril segue o cavalo e
+  só o tronco vira para a mira. Erro agora ≤ 2–3 cm (`tests/cavaleiro-sela.test.ts`).
+- "Errava golpe": a mira ficava dourada até 2,7 m, mas a espada longa alcançava 1,8 m. Medi cada arma; agora há um passo
+  para dentro do golpe (até +0,8 m, gira para o alvo), folga de 5 cm só nos cortes (a estocada fica precisa, senão perde
+  as frestas) e a mira dourada usa o alcance real de cada arma. Bots também. Anel que fecha diz "Dir: aparar".
+- Prints do cavalo saíram na nuvem com Chromium próprio (`CHROME=/caminho/chromium npm run shots -- cavalo`), preset
+  médio (alto estoura o tempo no SwiftShader). 117 testes.

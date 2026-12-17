@@ -12,7 +12,7 @@ import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type 
 import { Ragdoll } from './ragdoll.ts';
 import { Equipment, type WeaponItem } from './equipment.ts';
 import { WEAPONS } from '../data.ts';
-import { Combat, DASH } from '../combat/combat.ts';
+import { Combat, DASH, STEP_IN } from '../combat/combat.ts';
 import { GRAP } from '../combat/grapple.ts';
 import type { Rng } from '../rng.ts';
 import type { PhysicsWorld } from '../physics/jolt.ts';
@@ -327,6 +327,9 @@ export class Knight {
     k.mountT = clamp(k.mountT + (k.mountDir * DT) / HORSE.mountDur, 0, 1);
     const s = smoothstep(0, 1, k.mountT);
     h.saddle(_v);
+    // a sela já está onde o cavalo chegou neste passo, mas o ragdoll ainda vai andar um passo de física com a
+    // velocidade do alvo: o alvo é a sela de antes do passo, senão o cavaleiro escorrega à frente da sela
+    _v.x -= h.pos.x - h.prevPos.x; _v.y -= h.pos.y - h.prevPos.y; _v.z -= h.pos.z - h.prevPos.z;
     const hop = k.mountDir !== 0 && k.mountT > 0 && k.mountT < 1 ? Math.sin(Math.PI * k.mountT) * 0.35 : 0;
     const nx = lerp(k.mountFrom.x, _v.x, s), ny = lerp(k.mountFrom.y, _v.y - 0.95, s) + hop, nz = lerp(k.mountFrom.z, _v.z, s);
     vSet(k.vel, (nx - k.pos.x) / DT, (ny - k.pos.y) / DT, (nz - k.pos.z) / DT);
@@ -534,6 +537,26 @@ export class Knight {
     this.char.SetPosition(this.host.phys.rvec(x, y, z));
   }
 
+  /** Alvo do passo para dentro: armando ou no começo do golpe, o travado ou o inimigo de pé no cone da mira. */
+  private stepInTarget(lock: Knight | null): Knight | null {
+    const c = this.combat;
+    if (!this.eq.weapon || !(c.act === 'cut' || c.act === 'thrust')) return null;
+    if (!(c.phase === 'wind' || (c.phase === 'strike' && c.t < 0.12))) return null;
+    const reach = WEAPONS[this.eq.weapon.type].reach;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const ok = (o: Knight) => {
+      if (o === this || o.dead || o.state !== 'stand' || (this.team >= 0 && o.team === this.team)) return -1;
+      const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.5 || d > reach + STEP_IN.extra || Math.abs(o.pos.y - this.pos.y) > 1) return -1;
+      const cos = (dx * fx + dz * fz) / d;
+      return cos < Math.cos(STEP_IN.cone) ? -1 : d - cos;
+    };
+    if (lock) return ok(lock) >= 0 ? lock : null;
+    let best: Knight | null = null, bs = Infinity;
+    for (const o of this.host.knights) { const sc = ok(o); if (sc >= 0 && sc < bs) { bs = sc; best = o; } }
+    return best;
+  }
+
   private moveCapsule(input: InputFrame) {
     const k = this;
     const J = k.host.phys.J;
@@ -597,7 +620,18 @@ export class Knight {
       const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
       if (lock && !lock.dead && lock !== k) targetYaw = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
       if (sprint) targetYaw = Math.atan2(tx, tz);
-      const rate = (sprint ? 6 : 8) * k.turnRateMul * (k.stun > 0 ? 0.4 : 1);
+      // passo para dentro do golpe: avança até o alvo que está um pouco além do alcance e se vira para ele
+      const si = k.stepInTarget(lock && !lock.dead && lock !== k ? lock : null);
+      if (si) {
+        const dx = si.pos.x - k.pos.x, dz = si.pos.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+        const want = WEAPONS[k.eq.weapon!.type].reach - STEP_IN.keep;
+        const v = clamp((d - want) * 6, 0, STEP_IN.speed);
+        const vx = tx * desired + (dx / d) * v, vz = tz * desired + (dz / d) * v;
+        desired = Math.hypot(vx, vz);
+        if (desired > 1e-4) { tx = vx / desired; tz = vz / desired; }
+        targetYaw = Math.atan2(dx, dz);
+      }
+      const rate = (sprint ? 6 : 8) * k.turnRateMul * (k.stun > 0 ? 0.4 : 1) * (si ? 1.6 : 1);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -rate * DT, rate * DT));
     } else if (k.state === 'roll') {
       const t = k.stateT / k.stateDur;

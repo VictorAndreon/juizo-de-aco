@@ -93,6 +93,14 @@ export function ik(b: Bones, z: number, y: number, pitch: number, out: { hip: nu
 }
 
 const _ik0 = { hip: 0, knee: 0, fet: 0 };
+/** altura do casco (y < 0) em relação ao quadril para uma pose; os ângulos somam a inclinação do corpo */
+function hoofY(front: boolean, a1: number, knee: number, fet: number): number {
+  const a2 = a1 + knee, a3 = a2 + fet;
+  // y' = y cos θ - z sin θ (rotação em x; + leva o que está abaixo para trás)
+  return front
+    ? -0.5 * Math.cos(a1) - 0.3 * Math.cos(a2) + (-0.193 * Math.cos(a3) - 0.065 * Math.sin(a3))
+    : (-0.5 * Math.cos(a1) + 0.12 * Math.sin(a1)) - 0.33 * Math.cos(a2) + (-0.1775 * Math.cos(a3) - 0.065 * Math.sin(a3));
+}
 /**
  * Pose de uma pata num instante da passada (0..1), já em rotações: apoio com o casco plantado (IK, o corpo passa por
  * cima) e voo que dobra, recolhe o casco e o lança para a frente, ligando o fim do apoio ao começo do próximo.
@@ -113,10 +121,14 @@ export function legPose(p: number, g: GaitDef, front: boolean, H: number, pitch:
     const e = s * s * (3 - 2 * s);
     ik(b, -D + 2 * D * e, y, pitch, _ik0);
     hip = _ik0.hip;
-    const fl = g.flex * Math.sin(Math.PI * s);
-    // joelho da frente dobra para trás; jarrete leva a canela para a frente
-    knee = _ik0.knee + (front ? fl : -fl * 1.15);
+    const k = Math.sin(Math.PI * s);
+    const fl = g.flex * k;
+    // joelho da frente dobra para trás; jarrete leva a canela para a frente. A dobra conta a partir da inclinação
+    // da coxa: com a perna esticada para a frente, dobrar o joelho só endireitaria a canela e o casco afundaria
+    knee = _ik0.knee + (front ? fl + 2 * Math.max(0, -hip) * k : -(fl * 1.15 + 2 * Math.max(0, hip) * k));
     fet = _ik0.fet + g.flex * 0.75 * Math.sin(Math.PI * Math.min(1, s * 1.2));
+    // garantia: no voo a ponta do casco não passa por dentro do chão (dobra mais joelho/jarrete se precisar)
+    for (let i = 0; i < 24 && hoofY(front, hip + pitch, knee, fet) < y + 0.06 * k; i++) knee += front ? 0.08 : -0.08;
   }
   out.hip += hip * w; out.knee += knee * w; out.fet += fet * w;
 }
@@ -164,6 +176,7 @@ export class HorsesView {
   private readonly clothMats = new Map<number, THREE.Material>();
   // formas-base (clonadas por peça)
   private readonly sph = new THREE.SphereGeometry(1, 14, 10);
+  private readonly trunk = trunkGeometry();
   private readonly cyl = new THREE.CylinderGeometry(1, 0.85, 1, 10);
   private readonly cone = new THREE.ConeGeometry(1, 1, 8);
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
@@ -273,18 +286,11 @@ export class HorsesView {
     const pivot = grp(fall, 0, hipY, hipZ);
     const body = grp(pivot, 0, -hipY, -hipZ);
 
-    // ── tronco: barril, barriga, peito, cernelha, lombo, garupa e nádegas
-    add(body, sph, 'coat', 'body', 0, 0.98, -0.06, 0.335, 0.325, 0.62);
-    add(body, sph, 'coat', 'body', 0, 0.86, -0.04, 0.29, 0.24, 0.5);
-    add(body, sph, 'coat', 'body', 0, 1.02, 0.46, 0.3, 0.35, 0.31);
-    add(body, sph, 'coat', 'body', 0, 0.9, 0.64, 0.21, 0.24, 0.15);
-    add(body, sph, 'coat', 'body', 0, 1.19, 0.34, 0.13, 0.12, 0.26);
-    add(body, sph, 'coat', 'body', 0, 1.12, -0.3, 0.22, 0.12, 0.3);
-    add(body, sph, 'coat', 'body', 0, 1.07, -0.6, 0.33, 0.3, 0.34);
+    // ── tronco numa peça só, pelo perfil de um cavalo de guerra: nádegas, garupa, lombo, sela, cernelha e peito
+    add(body, this.trunk, 'coat', 'body', 0, 0, 0, 1, 1, 1);
     for (const s of [-1, 1]) {
-      add(body, sph, 'coat', 'body', s * 0.13, 0.98, -0.78, 0.18, 0.29, 0.17);
-      // paleta (escápula) por cima do ombro
-      add(body, sph, 'coat', 'body', s * 0.19, 1.06, 0.42, 0.1, 0.26, 0.17, -0.35);
+      // paleta (escápula) e músculo da coxa marcando o contorno
+      add(body, sph, 'coat', 'body', s * 0.15, 1.05, 0.42, 0.07, 0.22, 0.14, -0.35);
     }
     // ── sela, cilha, estribos
     add(body, box, 'leather', 'body', 0, 1.29, HORSE.saddleZ, 0.4, 0.07, 0.52);
@@ -306,7 +312,7 @@ export class HorsesView {
     }
     if (trap === 2 || coat.nightmare) {
       // peitoral de ferro sobre o peito
-      add(body, sph, 'iron', 'body', 0, 0.98, 0.7, 0.3, 0.27, 0.16);
+      add(body, sph, 'iron', 'body', 0, 0.95, 0.8, 0.17, 0.18, 0.07);
     }
     // cauda: três segmentos em mola (o sabugo sai da garupa)
     const tail: THREE.Group[] = [];
@@ -326,7 +332,7 @@ export class HorsesView {
 
     // ── pescoço arqueado (base e alto) e cabeça
     const neck = grp(body, 0, 1.1, 0.6);
-    add(neck, sph, 'coat', 'neck', 0, 0.1, 0.06, 0.17, 0.27, 0.25, 0.5);
+    add(neck, sph, 'coat', 'neck', 0, 0.06, 0.02, 0.19, 0.31, 0.27, 0.45);
     add(neck, sph, 'coat', 'neck', 0, 0.26, 0.12, 0.15, 0.22, 0.2, 0.5);
     const neck2 = grp(neck, 0, 0.32, 0.16);
     add(neck2, sph, 'coat', 'neck', 0, 0.06, 0.06, 0.135, 0.24, 0.165, 0.5);
@@ -390,7 +396,7 @@ export class HorsesView {
         add(knee, cyl, 'coat', 'leg', 0, -0.16, -0.005, 0.036, 0.3, 0.042, 0, 0, 0, i);
         fet = grp(knee, 0, -0.3, 0);
       } else {
-        add(hip, sph, 'coat', 'leg', 0, -0.12, 0.02, 0.12, 0.28, 0.17, 0.15, 0, 0, i);
+        add(hip, sph, 'coat', 'leg', 0, -0.14, 0.0, 0.125, 0.32, 0.19, 0.15, 0, 0, i);
         add(hip, sph, 'coat', 'leg', 0, -0.36, -0.08, 0.07, 0.17, 0.09, 0.24, 0, 0, i);
         knee = grp(hip, 0, -0.5, -0.12);
         add(knee, sph, 'coat', 'leg', 0, 0, 0, 0.052, 0.06, 0.058, 0, 0, 0, i);
@@ -581,3 +587,57 @@ export class HorsesView {
 }
 
 function frac(x: number) { return x - Math.floor(x); }
+
+/** curva por pontos (z crescente), interpolação suave */
+function curve(pts: [number, number][], z: number): number {
+  if (z <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (z <= pts[i][0]) {
+      const [z0, a] = pts[i - 1], [z1, b] = pts[i];
+      const t = (z - z0) / (z1 - z0), e = t * t * (3 - 2 * t);
+      return a + (b - a) * e;
+    }
+  }
+  return pts[pts.length - 1][1];
+}
+
+/**
+ * Tronco do cavalo como um tubo de seções (frente +z, chão em y = 0): linha do dorso (garupa alta, lombo, sela,
+ * cernelha), linha de baixo (nádegas, flanco, barriga, cilha, peito) e largura; seção mais estreita no dorso.
+ */
+function trunkGeometry(): THREE.BufferGeometry {
+  const TOP: [number, number][] = [[-0.98, 1.0], [-0.93, 1.16], [-0.84, 1.25], [-0.68, 1.3], [-0.52, 1.31], [-0.34, 1.27], [-0.12, 1.235], [0.1, 1.25], [0.3, 1.33], [0.44, 1.335], [0.58, 1.24], [0.7, 1.1], [0.79, 0.96]];
+  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.8], [-0.84, 0.72], [-0.7, 0.73], [-0.55, 0.73], [-0.4, 0.7], [-0.2, 0.65], [0.05, 0.62], [0.32, 0.64], [0.52, 0.72], [0.68, 0.8], [0.79, 0.9]];
+  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.21], [-0.7, 0.245], [-0.52, 0.255], [-0.34, 0.25], [-0.1, 0.285], [0.12, 0.29], [0.3, 0.26], [0.46, 0.215], [0.62, 0.19], [0.72, 0.15], [0.79, 0.05]];
+  const NZ = 30, NR = 22;
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= NZ; i++) {
+    const u = i / NZ, z = -0.98 + u * 1.77;
+    const top = curve(TOP, z), bot = curve(BOT, z), w = curve(WID, z);
+    const yc = (top + bot) / 2, hh = (top - bot) / 2;
+    for (let j = 0; j <= NR; j++) {
+      // costura embaixo da barriga
+      const a = -Math.PI / 2 + (j / NR) * Math.PI * 2;
+      const c = Math.cos(a), sn = Math.sin(a);
+      // superelipse (mais cheia que elipse) e o dorso mais estreito que a barriga
+      const ex = Math.sign(c) * Math.pow(Math.abs(c), 0.8), ey = Math.sign(sn) * Math.pow(Math.abs(sn), 0.85);
+      const taper = 1 - 0.28 * Math.max(0, sn) * Math.max(0, sn);
+      pos.push(ex * w * taper, yc + ey * hh, z);
+      nor.push(0, 0, 0);
+      uv.push(j / NR, u);
+    }
+  }
+  const row = NR + 1;
+  for (let i = 0; i < NZ; i++) for (let j = 0; j < NR; j++) {
+    const a = i * row + j, b = a + row;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // as pontas do tubo fecham num ponto de largura quase nula: basta a normal apontar para fora
+  return g;
+}

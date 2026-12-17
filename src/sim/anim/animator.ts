@@ -158,7 +158,8 @@ function mountedLegs(a: AnimInput, pose: Pose) {
   pose.pelvis.x = lerp(pose.pelvis.x, 0, m);
   pose.pelvis.z = lerp(pose.pelvis.z, 0, m);
   pose.pelvis.y = lerp(pose.pelvis.y, 0.95 + gal * 0.05 + post, m);
-  eul(_q, 6 + gal * 14 + a.mountRear * 22 + a.torsoPitch * 0.15, a.torsoYaw * 0.2, a.mountBank / DEG * 0.8 + a.torsoRoll * 0.2);
+  // o quadril senta alinhado com o cavalo (as pernas abraçam a sela); só o tronco gira para a mira (upperBody)
+  eul(_q, 6 + gal * 14 + a.mountRear * 22 + a.torsoPitch * 0.15, th / DEG, a.mountBank / DEG * 0.8 + a.torsoRoll * 0.2);
   qSlerp(pose.rot[B.Pelvis], pose.rot[B.Pelvis], _q, m);
   for (const [ft, sx] of [[_footR, -1], [_footL, 1]] as const) {
     const lx = sx * 0.34, lz = 0.16 - gal * 0.05, ly = 0.4 + gal * 0.04;
@@ -190,8 +191,10 @@ function legsIK(pose: Pose, wp: WorldPose) {
 function upperBody(a: AnimInput, pose: Pose) {
   const run = smoothstep(2.2, 3.6, Math.hypot(a.localVel.x, a.localVel.z));
   const ty = a.torsoYaw, tp = a.torsoPitch, tr = a.torsoRoll;
-  eul(pose.rot[B.Abdomen], 4 + tp * 0.45, 9 * (1 - run) + ty * 0.35, tr * 0.35);
-  eul(pose.rot[B.Chest], 3 + tp * 0.4, 10 * (1 - run) + ty * 0.3, tr * 0.35);
+  // montado: o quadril segue o cavalo; barriga e peito desfazem essa volta para o peito olhar a mira
+  const back = a.mount > 0 ? (-a.mountYaw / DEG) * a.mount * 0.5 : 0;
+  eul(pose.rot[B.Abdomen], 4 + tp * 0.45, 9 * (1 - run) + ty * 0.35 + back, tr * 0.35);
+  eul(pose.rot[B.Chest], 3 + tp * 0.4, 10 * (1 - run) + ty * 0.3 + back, tr * 0.35);
   const look = clamp(-a.pitch / DEG, -50, 50);
   eul(pose.rot[B.Neck], look * 0.35 - tp * 0.2, -ty * 0.25, -tr * 0.3);
   eul(pose.rot[B.Head], look * 0.45 - tp * 0.25, 3 - ty * 0.3, -tr * 0.3);

@@ -19,6 +19,8 @@ const HORSE_ID0 = 10000;
 const _hA = v3(), _hB = v3(), _hC = v3(), _hD = v3();
 /** Golpe que pega com o cabo de uma arma de haste (fração da força). */
 export const HAFT_POWER = 0.35;
+/** folga (m) somada ao raio do corpo nos cortes de verdade (a estocada fica precisa: é ela que acha as frestas) */
+export const HIT_SLACK = 0.05;
 const N_PTS = N_BLADE + 2;
 const IDX_GUARD = N_BLADE, IDX_POMMEL = N_BLADE + 1;
 
@@ -263,7 +265,8 @@ export class HitSystem {
       const bp = v.body.pos[b], br = v.body.rot[b];
       qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
       qRot(_b, br, bd.capB); _b.x += bp.x; _b.y += bp.y; _b.z += bp.z;
-      const r = bd.radius + pads[b];
+      // golpe de verdade (não o encostar da lâmina): um pouco de folga para o acerto não depender de milímetros
+      const r = bd.radius + pads[b] + (striking && c.act === 'cut' ? HIT_SLACK : 0);
       for (let i = 0; i < N_PTS; i++) {
         // mordschlag: só guarda e pomo batem; no normal o pomo só bate se a lâmina estiver parada
         if (bl.reversed && i < N_BLADE) continue;

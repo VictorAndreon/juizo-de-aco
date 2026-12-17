@@ -128,7 +128,9 @@ export class Horse {
     const rz = HORSE.saddleZ - this.rear * 0.25;
     // a sela fica 0,43 m à frente do quadril de trás, em volta do qual o corpo balança (galope) e senta (freada)
     const dy = -Math.sin(this.pitch()) * 0.43 - this.crouch();
-    return vSet(out, this.pos.x + f.x * rz, this.pos.y + HORSE.saddleY + bob + this.rear * 0.32 + dy, this.pos.z + f.z * rz);
+    // na curva o corpo deita para dentro em volta dos cascos: a sela vai junto (senão o cavaleiro fica no ar ao lado)
+    const sl = Math.sin(this.lean) * HORSE.saddleY;
+    return vSet(out, this.pos.x + f.x * rz - sl * f.z, this.pos.y + HORSE.saddleY * Math.cos(this.lean) + bob + this.rear * 0.32 + dy, this.pos.z + f.z * rz + sl * f.x);
   }
 
   /** Andando o corpo vai mais baixo (as patas abrem em tesoura e o casco alcança o chão nas pontas da passada). */

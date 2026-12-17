@@ -25,7 +25,8 @@ export async function startSession(opts: { headed?: boolean; port?: number } = {
   const args = opts.headed
     ? ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']
     : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'];
-  const browser = await pw.chromium.launch({ headless: !opts.headed, args });
+  // CHROME=/caminho usa outro Chromium (ex.: o do pacote @sparticuz/chromium quando o do Playwright não baixa)
+  const browser = await pw.chromium.launch({ headless: !opts.headed, args, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
   return { server, url, browser, async close() { await browser.close(); await server.close(); } };
 }
 

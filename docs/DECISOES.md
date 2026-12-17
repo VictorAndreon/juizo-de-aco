@@ -494,3 +494,15 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   "surge" que joga o corpo para trás/frente e levanta/baixa a cabeça. Cabeça balança no galope, crina e cauda seguem.
   O cavaleiro acompanha a sela (balanço do galope e o mergulho da freada entram no `saddle()`).
 - Teste `cavalo-visual`: 16 pelagens montam sem NaN; nos 3 ritmos o casco não afunda e passa parte do tempo apoiado.
+
+## Casco, sela e alcance real (17/12/2026)
+- **Casco:** perna no ar = IK no ponto interpolado do passo + dobra do joelho somando o ângulo da coxa + laço de FK
+  analítica (`hoofY`) até o casco ficar 6 cm·sen(πs) acima do chão. Sem agachar no galope.
+- **Cavaleiro na sela:** o alvo do quadril é a sela antes do passo do cavalo (a física do cavaleiro roda depois do
+  cavalo); `saddle()` inclui a inclinação lateral; pelve segue a direção do cavalo, abdômen e peito voltam o ângulo para
+  a mira.
+- **Alcance:** cada arma tem `reach` em `data/weapons.json` (adaga 1,0 … lança 2,3, medido centro a centro contra boneco).
+  `STEP_IN` (combat.ts): no preparo e no início do golpe, alvo em pé no cone de ±34° até `reach + 0,8` → anda até
+  `reach − 0,1` (4,2 m/s) e gira 1,6× mais rápido para ele. `strikeReach = reach + 0,6` é a borda da mira dourada.
+  `HIT_SLACK` 5 cm só nos cortes. `tests/alcance.test.ts` garante acerto na borda e erro 0,7 m além.
+- **Anel do aviso:** rótulo "Dir quando fechar" → "Dir: aparar" → "Dir: AGORA" (agarrão: "Esq: golpe vence").

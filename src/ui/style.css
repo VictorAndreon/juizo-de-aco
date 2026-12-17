@@ -178,6 +178,11 @@ label.row input[type=checkbox] { accent-color: var(--blood-hi); width: 17px; hei
 #hud .threat.perfect .th-target { border-color: rgba(255,255,255,0.7); }
 #hud .threat.perfect .th-arc::before { border-right-color: #fff; }
 #hud .threat.dir .th-ring, #hud .threat.dir .th-target { display: none; }
+#hud .threat .th-lbl { position: absolute; left: 0; top: 36px; transform: translateX(-50%); white-space: nowrap; font: 600 12px/1 system-ui, sans-serif;
+  color: rgba(232,190,120,0.8); text-shadow: 0 1px 2px #000, 0 0 4px #000; letter-spacing: 0.04em; }
+#hud .threat.win .th-lbl { color: rgba(255,226,170,1); }
+#hud .threat.perfect .th-lbl { color: #fff; font-size: 14px; }
+#hud .threat.dir .th-lbl { display: none; }
 #hud .parry-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at 50% 50%, rgba(255,236,200,0.22), rgba(255,236,200,0) 45%); }
 #hud .parry-flash.on { animation: parryflash 0.35s ease-out; }
 #hud .parry-flash.perfect { background: radial-gradient(circle at 50% 50%, rgba(255,250,235,0.42), rgba(255,230,180,0.08) 40%, rgba(0,0,0,0) 65%); }

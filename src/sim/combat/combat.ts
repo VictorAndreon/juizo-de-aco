@@ -7,7 +7,7 @@ import { DT } from '../constants.ts';
 import { BTN, stanceOf, type InputFrame } from '../input.ts';
 import { clamp, lerp, smoothstep, v3, vCopy, vSet, type V3 } from '../math.ts';
 import { lerpSword, swordPose, type GripMode, type SwordPose } from '../anim/animator.ts';
-import { QUALITIES, WEAPONS } from '../data.ts';
+import { QUALITIES, WEAPONS, type WeaponTypeId } from '../data.ts';
 import { CUTS, cutPose, cutTwist, guardPose, mordPose, newSwordPose, pickCut, thrustPose, type CutDir } from './moves.ts';
 import { DMG } from './damage.ts';
 import { B } from '../skeleton.ts';
@@ -40,6 +40,18 @@ export const BUFFER_SEC = 0.35;
 export const ROLL_CUT_SEC = 0.4;
 /** investida (golpe correndo): força e vigor a mais */
 export const DASH = { power: 1.25, stamina: 6, speed: 1.6 };
+/**
+ * Passo para dentro do golpe: armando e golpeando, quem ataca avança até o alvo à frente (travado ou no cone da
+ * mira) se ele estiver até `extra` m além do alcance da arma. Vale para todos (jogador e bots).
+ */
+export const STEP_IN = { extra: 0.8, speed: 4.2, cone: 0.6, keep: 0.1 };
+/**
+ * Alcance efetivo (m, centro a centro) com o passo para dentro: é até onde a mira fica dourada. Fica 20 cm aquém do
+ * máximo medido no teste, para o dourado nunca prometer um golpe que não chega.
+ */
+export function strikeReach(type: WeaponTypeId | undefined): number {
+  return type ? WEAPONS[type].reach + STEP_IN.extra - 0.2 : 1.4;
+}
 /** Golpe final do combo de cada arma de haste (multiplica a força). */
 export const COMBO_FINISH = { axe: 1.3, mace: 1.2, spear: 1.35 };
 

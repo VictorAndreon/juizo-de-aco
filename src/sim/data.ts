@@ -14,6 +14,8 @@ export type Slot = 'helmet' | 'chest' | 'arms' | 'gauntlets' | 'legs';
 export type GapId = 'visor' | 'face' | 'throat' | 'armpit' | 'groin' | 'elbow' | 'kneeBack';
 
 export interface WeaponType {
+  /** distância (centro a centro) até onde o golpe parado acerta um corpo, medida no teste de alcance */
+  reach: number;
   name: string; hands: number; bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number; mass: number;
   speed: number; cut: number; thrust: number; blunt: number; decap: boolean; stamina: number; durability: number; tier: number;
   head?: WeaponHead; headFrom?: number;

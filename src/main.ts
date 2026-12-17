@@ -926,7 +926,7 @@ async function boot() {
         recenterT -= dt;
         const kk = 1 - Math.exp(-dt * 14);
         input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
-        input.pitch += (0.05 - input.pitch) * kk;
+        input.pitch += (0 - input.pitch) * kk;
       }
       if (input.lookReturn > 0 && !lp) {
         // soltou o Alt: a câmera volta para onde o corpo olha
@@ -936,7 +936,7 @@ async function boot() {
         input.pitch += (input.lookPitch - input.pitch) * kk;
         if (input.lookReturn <= 0) { input.yaw = input.lookYaw; input.pitch = input.lookPitch; }
       }
-      if (!lp) { tp.yaw = input.yaw; tp.pitch = input.pitch * 0.8 + 0.1; }
+      if (!lp) { tp.yaw = input.yaw; tp.pitch = 0.1 - input.pitch * 0.8; } // mouse para cima olha para cima (pitch da câmera > 0 olha para baixo)
       // câmera livre: inimigo perto (sem trava) afasta e centraliza a câmera para enquadrar a luta; correndo, centraliza e abre o FOV
       const fr = m.inputs[camK.id];
       const running = input.freeCam && camK === p && !!fr && !!(fr.buttons & BTN.SPRINT) && Math.hypot(fr.moveX, fr.moveZ) > 0.3 && camK.state === 'stand' && camK.stamina > 1;
@@ -947,7 +947,7 @@ async function boot() {
       tp.sprint = running ? 1 : 0;
       runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
       tp.update(focus, lp, dt, downed);
-      if (lp) { input.yaw = tp.yaw; input.pitch = (tp.pitch - 0.1) / 0.8; }
+      if (lp) { input.yaw = tp.yaw; input.pitch = (0.1 - tp.pitch) / 0.8; }
     }
     if (wasCine && !cine.active) cineEndT = t;
 

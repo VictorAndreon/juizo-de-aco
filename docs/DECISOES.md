@@ -435,3 +435,8 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   Agora o ombro é 0,66 m e não centraliza mais na luta (só afasta 0,4 m); correndo centraliza só metade. V troca o ombro.
 - Com a câmera deslocada, o eixo dela não passa pelo cavaleiro: o corpo vira para o ponto do centro da tela a ~8 m
   (convergência, como nos jogos de tiro em 3ª pessoa), e o golpe sem alvo sai para lá; com alvo, para o ponto acertado.
+
+## Eixo vertical do mouse
+- Mouse para cima olhava para baixo (o pitch da entrada, que é a altura do golpe, ia com o mesmo sinal para a câmera,
+  em que pitch positivo olha para baixo). Agora mouse para cima olha para cima e o golpe sobe junto. "Inverter o eixo
+  vertical" continua em Opções para quem prefere o contrário.

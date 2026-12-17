@@ -123,7 +123,7 @@ export class Hud {
       <div class="lock hidden"></div>
       <div class="stance hidden"><i class="s-left"></i><i class="s-top"></i><i class="s-right"></i></div>
       <div class="aim"><i class="aim-dot"></i><span class="aim-label"></span></div>
-      <div class="xhair hidden"><svg class="xh-st hidden" viewBox="-20 -20 40 40"><circle r="17" class="xh-st-bg"/><circle r="17" class="xh-st-fill"/></svg><i class="xh-ring"></i><i class="xh-dot"></i><i class="xh-hit"></i><span class="xh-label"></span></div>
+      <div class="xhair hidden"><svg class="xh-st hidden" viewBox="-20 -20 40 40"><circle r="17" class="xh-st-bg"/><circle r="17" class="xh-st-fill"/></svg><svg class="xh-ticks" viewBox="-18 -18 36 36"><path class="bg" d="M0-16v4M0 12v4M-16 0h4M12 0h4"/><path class="fg" d="M0-16v4M0 12v4M-16 0h4M12 0h4"/></svg><i class="xh-ring"></i><i class="xh-dot"></i><i class="xh-hit"></i><span class="xh-label"></span></div>
       <div class="softmark hidden"></div>
       <div class="threat hidden"><i class="th-target"></i><i class="th-ring"></i><i class="th-arc"></i></div>
       <div class="parry-flash"></div>

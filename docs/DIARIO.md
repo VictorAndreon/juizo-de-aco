@@ -336,3 +336,12 @@
 - Travado (Tab), o mouse só servia para trocar de alvo e a altura do golpe ficava presa no peito. Agora o mouse vertical
   sobe e desce a mira por cima do enquadramento (respeita "Inverter o eixo vertical"), a câmera acompanha um pouco e a
   mira zera ao travar. Puxão rápido ← → continua trocando de alvo. Teste em `livre.test.ts`. Não vi no browser.
+
+## Liça a cavalo e mira do BR
+- Liça (`tiltyardWorld`): campo cercado de 120×64 m com arquibancadas e braseiros. Duelo → "Lutar a cavalo" e Treino →
+  "Entrar na liça" (`scene=duel&mounted` ou `scene=sandbox&mounted`). Os dois começam montados. `RiderBot`: investe
+  numa linha fixa até 12 m além do alvo, passa pela direita golpeando, dá a volta dentro da cerca e volta; a pé, o
+  DuelBot assume e monta de novo se achar cavalo livre. Testes: bot investe a galope, passa a menos de 4 m, fica na cerca.
+- Mira do BR: o raio contava acerto até 40 cm acima do elmo e atravessava parede e morro. Agora para logo acima do elmo
+  e o cenário e o chão tapam a mira. A cruz ganhou contorno escuro, quatro marcas e ponto mais forte (lê em céu claro e
+  pedra escura). Não vi no browser.

@@ -93,6 +93,8 @@ describe('mira do centro da tela', () => {
     const chest = rayPick(0, 1.7, 0, 0, -0.1 / d, 1 / d, body)!;
     expect(zoneOf(chest.u).zone).toBe('peito');
     expect(rayPick(1, 1.7, 0, 0, 0, 1, body)).toBeNull();
+    // meio metro acima do elmo não conta como acerto (a mira estava "pegando" o céu sobre a cabeça)
+    expect(rayPick(0, 2.3, 0, 0, 0, 1, body)).toBeNull();
     // limiares batem com os da sim: cabeça = corte alto e estocada no rosto; pernas = corte baixo
     expect(zoneOf(1).pitch).toBeGreaterThan(0.31);
     expect(zoneOf(1).pitch).toBeLessThan(0.55);

@@ -991,7 +991,9 @@ async function boot() {
       }
       gfx.camera.getWorldDirection(aimDir);
       const c = gfx.camera.position;
-      const hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
+      let hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
+      // atrás de parede, prop ou morro não conta como na mira
+      if (hit && tp.blocked(c, aimDir, Math.hypot(hit.x - c.x, hit.y - c.y, hit.z - c.z))) hit = null;
       // a câmera fica sobre o ombro: o corpo mira o ponto do centro da tela a ~8 m (convergência), não o eixo da câmera
       const ct = 8 / Math.max(0.3, Math.hypot(aimDir.x, aimDir.z));
       const face = Math.atan2(c.x + aimDir.x * ct - p!.pos.x, c.z + aimDir.z * ct - p!.pos.z);

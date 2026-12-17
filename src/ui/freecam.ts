@@ -154,7 +154,7 @@ export function rayPick(ox: number, oy: number, oz: number, dx: number, dy: numb
     const y = oy + dy * t;
     const span = Math.max(0.3, b.headY - b.pelvisY);
     const u = (y - b.pelvisY) / span;
-    if (u < -1.4 || u > 1.6) continue; // passou por cima ou por baixo
+    if (u < -1.4 || u > 1.35) continue; // passou por cima (logo acima do elmo ainda vale: corte vertical) ou por baixo dos pés
     bt = t;
     best = { x: px, y, z: pz, u, i };
   }

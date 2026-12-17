@@ -474,3 +474,8 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - Onde aparecem: duelo, treino livre e explorar (um ao lado do jogador), BR (9 à beira das estradas do vale), batalha
   em times (dois atrás de cada linha). Bots não montam. Online e prints ficam sem (a opção é local e mudaria a partida).
   Opções → Cavalos liga e desliga; `?horses=0/1` força.
+
+## Liça a cavalo (17/12/2026)
+- Arena própria, não o pátio: a cavalo a luta é de passagens (investida, golpe, volta), e o pátio não dá distância de
+  galope. Bot montado passa pelo lado da espada; 25% das vezes pelo outro, para não ficar previsível.
+- Mira não atravessa cenário: o que está atrás de parede ou morro não acende a cruz nem puxa o golpe.

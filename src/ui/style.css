@@ -326,12 +326,18 @@ label.row input[type=text]:focus, .panel .n-code:focus { outline: none; border-c
 
 /* mira da câmera livre: centro da tela; acende no inimigo e fica dourada ao alcance */
 #hud .xhair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
-#hud .xhair .xh-ring { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(232,220,196,0.45); transition: transform 0.08s, border-color 0.08s; }
-#hud .xhair .xh-dot { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: rgba(232,220,196,0.85); box-shadow: 0 0 2px #000; }
-#hud .xhair .xh-label { position: absolute; left: 0; top: 18px; transform: translateX(-50%); white-space: nowrap; font-size: 13.5px; font-style: italic; color: rgba(220,210,195,0.55); text-shadow: 0 1px 2px #000; }
-#hud .xhair.on .xh-ring { border-color: rgba(232,220,196,0.85); transform: scale(0.8); }
-#hud .xhair.on .xh-label { color: rgba(232,220,196,0.85); }
-#hud .xhair.reach .xh-ring { border-color: #e8b25c; box-shadow: 0 0 6px rgba(232,178,92,0.5); }
+#hud .xhair .xh-ring { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(240,232,214,0.78); box-shadow: 0 0 0 1px rgba(0,0,0,0.75), inset 0 0 0 1px rgba(0,0,0,0.6); transition: transform 0.08s, border-color 0.08s; }
+/* quatro marcas curtas com contorno escuro: aparecem no céu claro, na neblina e na pedra escura */
+#hud .xhair .xh-ticks { position: absolute; left: -18px; top: -18px; width: 36px; height: 36px; overflow: visible; }
+#hud .xhair .xh-ticks path { fill: none; stroke-linecap: square; }
+#hud .xhair .xh-ticks .bg { stroke: rgba(0,0,0,0.75); stroke-width: 4; }
+#hud .xhair .xh-ticks .fg { stroke: rgba(240,232,214,0.85); stroke-width: 2; }
+#hud .xhair.reach .xh-ticks .fg { stroke: #f0b24e; }
+#hud .xhair .xh-dot { position: absolute; left: -2.5px; top: -2.5px; width: 5px; height: 5px; border-radius: 50%; background: #f2ead8; box-shadow: 0 0 0 1px rgba(0,0,0,0.85); }
+#hud .xhair .xh-label { position: absolute; left: 0; top: 22px; transform: translateX(-50%); white-space: nowrap; font-size: 13.5px; font-style: italic; color: rgba(232,222,200,0.8); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px rgba(0,0,0,0.8); }
+#hud .xhair.on .xh-ring { border-color: #f6efdf; transform: scale(0.8); }
+#hud .xhair.on .xh-label { color: #f6efdf; }
+#hud .xhair.reach .xh-ring { border-color: #f0b24e; box-shadow: 0 0 0 1px rgba(0,0,0,0.75), inset 0 0 0 1px rgba(0,0,0,0.6), 0 0 8px rgba(240,178,78,0.6); }
 #hud .xhair.reach .xh-dot { background: #e8b25c; }
 #hud .xhair.reach .xh-label { color: #f0d49a; }
 #hud .pause-sens { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 18px; font-size: 15px; color: var(--ink); }

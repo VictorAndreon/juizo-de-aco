@@ -40,6 +40,16 @@ export class ThirdPersonCam {
   private readonly cam: THREE.PerspectiveCamera;
   constructor(cam: THREE.PerspectiveCamera) { this.cam = cam; }
 
+  /** true se parede, prop ou chão tapa a linha da câmera até `dist` (a mira não "acerta" através do cenário). */
+  blocked(o: THREE.Vector3, d: THREE.Vector3, dist: number): boolean {
+    for (let s = 0.5; s < dist; s += 0.5) if (o.y + d.y * s < this.groundAt(o.x + d.x * s, o.z + d.z * s) - 0.05) return true;
+    this.ray.set(o, d);
+    this.ray.near = 0.3; this.ray.far = Math.max(0.31, dist - 0.3);
+    const hit = this.ray.intersectObjects(this.colliders, true).length > 0;
+    this.ray.near = 0;
+    return hit;
+  }
+
   /**
    * @param focus ponto do jogador (peito, interpolado)
    * @param lockPos alvo travado (peito) ou null

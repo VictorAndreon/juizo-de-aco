@@ -910,11 +910,11 @@ async function boot() {
         recenterT -= dt;
         const kk = 1 - Math.exp(-dt * 14);
         input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
-        input.pitch += (0.05 - input.pitch) * kk;
+        input.pitch += (0 - input.pitch) * kk;
       }
-      if (!lp) { tp.yaw = input.yaw; tp.pitch = input.pitch * 0.8 + 0.1; }
+      if (!lp) { tp.yaw = input.yaw; tp.pitch = 0.1 - input.pitch * 0.8; } // mouse para cima olha para cima (pitch da câmera > 0 olha para baixo)
       tp.update(focus, lp, dt, downed);
-      if (lp) { input.yaw = tp.yaw; input.pitch = (tp.pitch - 0.1) / 0.8; }
+      if (lp) { input.yaw = tp.yaw; input.pitch = (0.1 - tp.pitch) / 0.8; }
     }
     if (wasCine && !cine.active) cineEndT = t;
 

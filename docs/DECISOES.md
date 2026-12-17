@@ -385,3 +385,7 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   Elden Ring na UX Collective, critpoints). Sem ninguém, Tab põe a câmera atrás do cavaleiro.
 - Travado sem guarda direcional, um puxão lateral do mouse troca para o vizinho daquele lado (`src/ui/target.ts`).
 - Tremor e pausa de impacto crescem com o dano do golpe (Avowed: hitstop por arma; golpe fraco quase não para).
+
+## Eixo vertical do mouse
+- Mouse para cima olhava para baixo (a altura do golpe ia com o mesmo sinal para a câmera, em que pitch positivo olha
+  para baixo). Agora mouse para cima olha para cima e o golpe sobe junto. "Inverter o eixo vertical" segue em Opções.

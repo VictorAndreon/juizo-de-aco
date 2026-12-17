@@ -302,3 +302,4 @@
 ## Trava pelo centro da tela
 - Tab trava no alvo do centro da tela e recentra a câmera sem inimigo; puxão do mouse troca de alvo travado; pausa de
   impacto pelo dano. Trazido da versão de câmera livre. `tests/alvo.test.ts`. 82 testes. Não vi no browser.
+- Eixo vertical corrigido: mouse para cima olha para cima. 82 testes. Não vi no browser.

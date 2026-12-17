@@ -345,3 +345,9 @@
 - Mira do BR: o raio contava acerto até 40 cm acima do elmo e atravessava parede e morro. Agora para logo acima do elmo
   e o cenário e o chão tapam a mira. A cruz ganhou contorno escuro, quatro marcas e ponto mais forte (lê em céu claro e
   pedra escura). Não vi no browser.
+
+## Cavalo realista
+- Corpo novo, 16 pelagens (pesadelo raro), andaduras com casco plantado, inércia nas curvas e no freio. 112 testes.
+- Primeira IK de 2 ossos dobrava o joelho da frente ao contrário; troquei por perna esticada + boleto que cede.
+- Galope afundava o casco 14 cm (o corpo agachava demais); tirei o agachar do galope, sobra ~9 cm na ponta do casco.
+- Não vi no browser. Conferir no PC: pelagens, casco no galope, cavaleiro acompanhando.

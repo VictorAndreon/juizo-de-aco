@@ -31,6 +31,9 @@ export const HORSE = {
   mountRange: 2.4,
 };
 
+/** comprimento da passada (m) por andamento: a fase da passada anda velocidade/passada (o render casa as patas com isso) */
+export const HORSE_STRIDE = [1.4, 1.4, 2.3, 3.3];
+
 export type HorseState = 'stand' | 'rear' | 'dead';
 
 export interface HorseHost {
@@ -64,6 +67,10 @@ export class Horse {
   gait = 0;
   /** inclinação lateral na curva (rad) e quanto está empinado (0..1); anteriores para interpolar */
   lean = 0; prevLean = 0;
+  /** giro atual (rad/s): curva com inércia, o cavalo não vira na hora */
+  yawRate = 0;
+  /** arranque (+) ou freada (−), suavizado, -1..1: o corpo agacha atrás ao arrancar e senta na freada */
+  surge = 0; prevSurge = 0;
   rear = 0; prevRear = 0;
   /** queda ao morrer (0..1) e para que lado */
   fallT = 0; prevFallT = 0; fallSide = 1;
@@ -119,20 +126,37 @@ export class Horse {
     const f = this.fwd(_f);
     const bob = this.bob();
     const rz = HORSE.saddleZ - this.rear * 0.25;
-    return vSet(out, this.pos.x + f.x * rz, this.pos.y + HORSE.saddleY + bob + this.rear * 0.32, this.pos.z + f.z * rz);
+    // a sela fica 0,43 m à frente do quadril de trás, em volta do qual o corpo balança (galope) e senta (freada)
+    const dy = -Math.sin(this.pitch()) * 0.43 - this.crouch();
+    return vSet(out, this.pos.x + f.x * rz, this.pos.y + HORSE.saddleY + bob + this.rear * 0.32 + dy, this.pos.z + f.z * rz);
+  }
+
+  /** Andando o corpo vai mais baixo (as patas abrem em tesoura e o casco alcança o chão nas pontas da passada). */
+  crouch(): number {
+    const sp = Math.abs(this.speed);
+    const s = (a: number, b: number) => { const t = clamp((sp - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    return this.dead ? 0 : 0.06 * s(0, 2.5);
+  }
+
+  /** Inclinação do corpo para a frente (rad, + = frente desce): balanço do galope e arranque/freada. Sem o empinar. */
+  pitch(): number {
+    const rock = this.gait === 3 ? Math.sin(this.gaitPhase - Math.PI / 2) * (Math.abs(this.speed) > 8 ? 0.07 : 0.055) : 0;
+    return (rock + this.surge * 0.05) * (this.state === 'stand' ? 1 : 0.3);
   }
 
   /** Sobe e desce da sela conforme o andamento. */
   bob(): number {
     const amp = this.gait === 3 ? 0.07 : this.gait === 2 ? 0.045 : this.gait === 1 ? 0.015 : 0;
-    const k = this.gait === 2 ? 2 : 1;
-    return amp * Math.sin(this.gaitPhase * k * 2) * (this.state === 'stand' ? 1 : 0.3);
+    // passo e trote: dois solavancos por passada, no alto na suspensão entre as diagonais; galope: um, depois que as
+    // da frente saem do chão (mesmas fases das patas no render)
+    const ph = this.gait === 3 ? this.gaitPhase - Math.PI * 1.2 : this.gaitPhase * 2 + Math.PI * 0.62;
+    return amp * Math.sin(ph) * (this.state === 'stand' ? 1 : 0.3);
   }
 
   /** Passo do cavalo (antes dos cavaleiros). `input` é o de quem monta, ou null. */
   step(input: InputFrame | null, rider: Knight | null) {
     const h = this;
-    vCopy(h.prevPos, h.pos); h.prevYaw = h.yaw; h.prevLean = h.lean; h.prevRear = h.rear; h.prevFallT = h.fallT;
+    vCopy(h.prevPos, h.pos); h.prevYaw = h.yaw; h.prevLean = h.lean; h.prevRear = h.rear; h.prevFallT = h.fallT; h.prevSurge = h.surge;
     h.time += DT;
     h.stateT += DT;
     for (const [id, t] of h.trampled) { if (t - DT <= 0) h.trampled.delete(id); else h.trampled.set(id, t - DT); }
@@ -159,7 +183,7 @@ export class Horse {
       if (mag > 0.2) {
         const diff = wrapAngle(Math.atan2(wx, wz) - h.yaw);
         const ad = Math.abs(diff);
-        turn = clamp(diff, -turnRate * DT, turnRate * DT);
+        turn = clamp(diff * 5, -turnRate, turnRate); // giro desejado (rad/s)
         if (ad < 1.3) target = top * mag * (1 - ad * 0.35);
         else if (ad > 2.5 && h.speed < 1.2) { target = -HORSE.back; turn = 0; } // ré: S com a câmera atrás
         else target = Math.min(top, HORSE.trot) * 0.35;
@@ -170,10 +194,15 @@ export class Horse {
     if (!(h.speed > HORSE.trot + 0.4)) h.stamina = Math.min(100, h.stamina + HORSE.regen * DT);
     if (h.state !== 'stand') target = 0;
     const speeding = Math.abs(target) > Math.abs(h.speed) && target * h.speed >= 0;
+    const sp0 = h.speed;
     h.speed = approach(h.speed, target, (speeding ? HORSE.accel : HORSE.brake) * DT);
-    h.yaw = wrapAngle(h.yaw + turn);
+    h.surge = approach(h.surge, clamp((Math.abs(h.speed) - Math.abs(sp0)) / DT / HORSE.brake, -1, 1), 4 * DT);
+    // curva com inércia: o giro acelera e desacelera (mais pesado a galope)
+    if (h.state !== 'stand') turn = 0;
+    h.yawRate = approach(h.yawRate, turn, lerp(9, 4.5, clamp(Math.abs(h.speed) / HORSE.gallop, 0, 1)) * DT);
+    h.yaw = wrapAngle(h.yaw + h.yawRate * DT);
     // inclina na curva
-    h.lean = approach(h.lean, clamp(-turn / DT * h.speed * 0.035, -0.22, 0.22), 1.5 * DT);
+    h.lean = approach(h.lean, clamp(-h.yawRate * h.speed * 0.035, -0.22, 0.22), 1.5 * DT);
     const f = h.fwd(_f);
     h.vel.x = f.x * h.speed; h.vel.z = f.z * h.speed;
     if (h.onGround) h.vel.y = Math.min(0, h.vel.y); else h.vel.y += GRAVITY * DT;
@@ -196,12 +225,13 @@ export class Horse {
     // andamento e passada
     const sp = Math.abs(h.speed);
     h.gait = h.dead ? 0 : sp < 0.15 ? 0 : sp < 3 ? 1 : sp < 6.2 ? 2 : 3;
-    const stride = h.gait === 3 ? 3.4 : h.gait === 2 ? 2.4 : 1.6;
+    const stride = HORSE_STRIDE[h.gait];
     if (h.gait > 0) {
       const before = h.gaitPhase;
       h.gaitPhase += (sp / stride) * Math.PI * 2 * DT;
       // batida dos cascos (som)
-      const beats = h.gait === 3 ? 3 : h.gait === 2 ? 2 : 4;
+      // passo 4 tempos, trote 2, meio-galope 3, galope 4
+      const beats = h.gait === 3 ? (sp > 8 ? 4 : 3) : h.gait === 2 ? 2 : 4;
       if (Math.floor(before / (Math.PI * 2) * beats) !== Math.floor(h.gaitPhase / (Math.PI * 2) * beats)) {
         h.host.emit({ type: 'horse', horse: h.id, what: 'hoof', pos: vCopy(v3(), h.pos), speed: sp });
       }

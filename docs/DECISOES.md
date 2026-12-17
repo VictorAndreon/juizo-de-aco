@@ -479,3 +479,18 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 - Arena própria, não o pátio: a cavalo a luta é de passagens (investida, golpe, volta), e o pátio não dá distância de
   galope. Bot montado passa pelo lado da espada; 25% das vezes pelo outro, para não ficar previsível.
 - Mira não atravessa cenário: o que está atrás de parede ou morro não acende a cruz nem puxa o golpe.
+
+## Cavalo realista (17/12/2026)
+- Pedido: cavalo mais realista; "dark" era dark fantasy/medieval, não só cavalos negros. Pelagens variadas.
+- 16 pelagens sorteadas por cavalo (`look`): negro, castanho com pontas negras, alazão, tordilho rodado, branco, pampa,
+  baio, ruão e variações com meias e listra na cara. A 16ª é o **pesadelo** (máscara de osso, chifre de ferro, olhos de
+  brasa), raro (1 em 16). Arreio dark fantasy por `look % 3`: só sela; xairel rasgado; crineira de ferro e peitoral.
+- Corpo refeito com proporções de cavalo de guerra: pescoço em dois segmentos, cabeça em cunha, garupa, crina e cauda
+  em cadeia com mola. Peças fundidas por material (poucos draw calls); pelagem por cor de vértice.
+- Andaduras com a sequência real das patas, misturadas pela velocidade: passo (4 tempos, apoio 60%), trote (diagonais),
+  meio-galope (3 tempos) e galope (4 tempos). Na patada de apoio a perna fica esticada e o boleto cede, então o casco
+  fica parado no chão; na suspensão joelho/jarrete dobram. Passada em `HORSE_STRIDE` (sim) para o ritmo bater.
+- Inércia: a curva tem velocidade angular com aceleração (o cavalo inclina para dentro), arranque e freada viram
+  "surge" que joga o corpo para trás/frente e levanta/baixa a cabeça. Cabeça balança no galope, crina e cauda seguem.
+  O cavaleiro acompanha a sela (balanço do galope e o mergulho da freada entram no `saddle()`).
+- Teste `cavalo-visual`: 16 pelagens montam sem NaN; nos 3 ritmos o casco não afunda e passa parte do tempo apoiado.

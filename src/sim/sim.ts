@@ -124,7 +124,7 @@ export class Sim {
   }
 
   addHorse(pos: V3, yaw: number): Horse {
-    const h = new Horse(this, this.horses.length, pos, yaw, this.rng.int(4));
+    const h = new Horse(this, this.horses.length, pos, yaw, this.rng.int(16));
     this.horses.push(h);
     return h;
   }

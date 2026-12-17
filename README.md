@@ -46,7 +46,7 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 
 Armas de haste (achadas no saque ou escolhidas como Machadeiro, Maceiro e Lanceiro): machado (o 3º golpe seguido é uma
 machadada de cima), maça (amassa a placa; cada 2º golpe é pancada de cima) e lança (clique estoca longe, R varre; a 3ª
-estocada seguida vai mais longe). Cavalos negros ficam soltos no mapa (Opções → Cavalos).
+estocada seguida vai mais longe). Cavalos de várias pelagens (negro, branco, castanho, pampa e outras) ficam soltos no mapa (Opções → Cavalos).
 
 Na direita da tela fica o painel com as teclas do momento (contra-golpe, executar, saquear, agarrão, combo); desliga em Opções → Painel de teclas.
 

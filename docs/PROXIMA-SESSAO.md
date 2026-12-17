@@ -9,6 +9,8 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
   principal.
 - **Armas de haste e cavalos: prontos** (17/12; DECISOES "Armas de haste" e "Cavalos"). Conferir no PC: pose do
   cavaleiro na sela, patas no galope, tamanho do cavalo, sons de casco e relincho.
+- **Cavalo realista e liça: prontos** (17/12; DECISOES "Cavalo realista" e "Liça a cavalo"). Conferir no PC: as 16
+  pelagens, casco no chão no galope, cavaleiro acompanhando a sela; duelo/treino a cavalo na liça.
 - F0–F6 prontas (`ef10cfc` F6 battle royale; o jogo é publicado no GitHub Pages a partir de `claude/clever-davinci-nlvxls`).
 - Depois da F6 o dono pediu, nesta ordem: **parry que se sente → agarrar e derrubar → treino guiado → replay da morte →
   torneio → batalha em times → online com amigos (F7)**.

@@ -293,7 +293,15 @@ export class HorsesView {
     for (const s of [-1, 1]) {
       // paleta (escápula) e músculo da coxa marcando o contorno
       add(body, sph, 'coat', 'body', s * 0.14, 1.06, 0.42, 0.065, 0.2, 0.13, -0.35);
+      // musculatura que cobre o encaixe das patas no tronco (ombro/tríceps, peitoral, coxa e glúteo):
+      // a junta fica dentro de um volume contínuo e some a emenda de boneco
+      add(body, sph, 'coat', 'body', s * 0.15, 0.88, 0.45, 0.075, 0.17, 0.13, -0.15);
+      add(body, sph, 'coat', 'body', s * 0.075, 0.87, 0.6, 0.085, 0.15, 0.1, 0.2);
+      add(body, sph, 'coat', 'body', s * 0.145, 0.93, -0.6, 0.08, 0.21, 0.19, 0.25);
+      add(body, sph, 'coat', 'body', s * 0.1, 0.98, -0.8, 0.075, 0.2, 0.1, -0.25);
     }
+    // raiz do pescoço: preenche a frente da cernelha quando o pescoço sobe e desce
+    add(body, sph, 'coat', 'body', 0, 1.1, 0.6, 0.16, 0.2, 0.2, 0.3);
     // ── sela, cilha, estribos
     add(body, box, 'leather', 'body', 0, 1.29, HORSE.saddleZ, 0.4, 0.07, 0.52);
     add(body, box, 'leather', 'body', 0, 1.33, HORSE.saddleZ - 0.25, 0.3, 0.12, 0.06, -0.2);
@@ -340,6 +348,8 @@ export class HorsesView {
     add(neck, sph, 'coat', 'neck', 0, 0.26, 0.12, 0.15, 0.22, 0.2, 0.5);
     const neck2 = grp(neck, 0, 0.32, 0.16);
     add(neck2, sph, 'coat', 'neck', 0, 0.06, 0.06, 0.135, 0.24, 0.165, 0.5);
+    // ponte entre a base e o alto do pescoço (segue o alto, cobre a dobra): volume contínuo até a nuca
+    add(neck2, sph, 'coat', 'neck', 0, -0.06, -0.01, 0.15, 0.22, 0.19, 0.55);
     add(neck2, sph, 'coat', 'neck', 0, 0.24, 0.18, 0.11, 0.16, 0.13, 0.55);
     // garganta mais fina embaixo, crista em cima
     add(neck2, sph, 'coat', 'neck', 0, 0.16, 0.16, 0.09, 0.2, 0.08, 0.5);
@@ -396,14 +406,14 @@ export class HorsesView {
         add(hip, sph, 'coat', 'leg', 0, -0.1, 0.03, 0.075, 0.2, 0.11, 0.1, 0, 0, i);
         add(hip, taper, 'coat', 'leg', 0, -0.29, 0.01, 0.075, 0.42, 0.095, 0.03, 0, 0, i);
         knee = grp(hip, 0, -0.5, 0);
-        add(knee, sph, 'coat', 'leg', 0, 0, 0.005, 0.055, 0.062, 0.06, 0, 0, 0, i);
+        add(knee, sph, 'coat', 'leg', 0, 0.01, 0.005, 0.05, 0.08, 0.055, 0, 0, 0, i);
         add(knee, cyl, 'coat', 'leg', 0, -0.16, -0.005, 0.036, 0.3, 0.042, 0, 0, 0, i);
         fet = grp(knee, 0, -0.3, 0);
       } else {
         add(hip, sph, 'coat', 'leg', 0, -0.12, 0.0, 0.07, 0.22, 0.15, 0.15, 0, 0, i);
         add(hip, taper, 'coat', 'leg', 0, -0.32, -0.06, 0.075, 0.38, 0.12, 0.3, 0, 0, i);
         knee = grp(hip, 0, -0.5, -0.12);
-        add(knee, sph, 'coat', 'leg', 0, 0, 0, 0.052, 0.06, 0.058, 0, 0, 0, i);
+        add(knee, sph, 'coat', 'leg', 0, 0.01, 0, 0.048, 0.075, 0.056, 0, 0, 0, i);
         add(knee, sph, 'coat', 'leg', 0, 0.03, -0.055, 0.03, 0.04, 0.03, 0, 0, 0, i);
         add(knee, cyl, 'coat', 'leg', 0, -0.165, 0, 0.037, 0.33, 0.044, 0, 0, 0, i);
         fet = grp(knee, 0, -0.33, 0);

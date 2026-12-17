@@ -39,13 +39,40 @@ const SIDE = { R: -1, L: 1 } as const;
 
 const ss = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** Peso que leva vértices de um osso para o vizinho perto da junta (referencial do osso, y=0 na junta de cima). */
+const near = (bone: number, a: number, b: number, m: number): Blend => ({ bone, w: (_x, y) => ss(a, b, y) * m });
+const SHOULDER_Y = 0.19;
+function jointBlends(bone: number): Blend[] {
+  switch (bone) {
+    case B.Pelvis: return [
+      near(B.Abdomen, 0.03, 0.12, 0.5),
+      { bone: B.ThighR, w: (x, y) => ss(-0.05, -0.17, y) * ss(0.02, 0.1, -x) * 0.4 },
+      { bone: B.ThighL, w: (x, y) => ss(-0.05, -0.17, y) * ss(0.02, 0.1, x) * 0.4 },
+    ];
+    case B.Abdomen: return [near(B.Pelvis, 0.04, -0.05, 0.5), near(B.Chest, 0.12, 0.22, 0.5)];
+    case B.Chest: {
+      const sh = (s: number) => (x: number, y: number, z: number) => ss(0.15, 0.05, Math.hypot(x - s * 0.2, y - SHOULDER_Y, z)) * 0.45;
+      return [near(B.Abdomen, 0.04, -0.07, 0.5), { bone: B.UpperArmR, w: sh(-1) }, { bone: B.UpperArmL, w: sh(1) }];
+    }
+    case B.UpperArmR: return [near(B.Chest, -0.03, 0.07, 0.55), near(B.ForearmR, -0.22, -0.31, 0.5)];
+    case B.UpperArmL: return [near(B.Chest, -0.03, 0.07, 0.55), near(B.ForearmL, -0.22, -0.31, 0.5)];
+    case B.ForearmR: return [near(B.UpperArmR, -0.06, 0.03, 0.5)];
+    case B.ForearmL: return [near(B.UpperArmL, -0.06, 0.03, 0.5)];
+    case B.ThighR: case B.ThighL: return [near(B.Pelvis, -0.06, 0.04, 0.5), near(bone === B.ThighR ? B.ShinR : B.ShinL, -0.36, -0.47, 0.5)];
+    case B.ShinR: return [near(B.ThighR, -0.08, 0.03, 0.5)];
+    case B.ShinL: return [near(B.ThighL, -0.08, 0.03, 0.5)];
+    case B.Neck: return [near(B.Chest, 0.03, -0.06, 0.5)];
+    default: return [];
+  }
+}
+
 /** Casca dupla (frente e verso) para abas finas: brim, saias. */
 function twoSided(profile: [number, number][], o: LatheOpts, thick = 0.004): Geo[] {
   const inner = profile.map(([r, h]) => [Math.max(0, r - thick), h] as [number, number]).reverse();
   return [lathe(profile, o), lathe(inner, o)];
 }
 
-export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder {
+export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: ArrayLike<boolean | number>): ModelBuilder {
   const mb = new ModelBuilder();
   const [her, her2] = look.team >= 0 ? TEAM_COLORS[look.team % TEAM_COLORS.length] : HERALDRY[look.heraldry];
   const has = (piece: string) => Object.values(eq.armor).some((a) => a && a.piece === piece);
@@ -59,11 +86,19 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
 
   // peça da seção atual: partes presas a uma região onde a peça quebrou não são desenhadas
   let cur: ArmorItem | null = null;
-  const add = (mat: MatId, bone: number, g: Geo | Geo[], color: number = 0xffffff, blend?: Blend) => {
+  // camadas macias (pano, malha, couro) dobram nas articulações: os vértices perto da junta
+  // seguem os dois ossos, e a emenda entre segmentos some. Placa continua rígida.
+  const pieceOf = (i: number) => { let r = -1; for (let j = i; j >= 0; j = BONES[j].parent) if (severed?.[j]) r = j; return r; };
+  const add = (mat: MatId, bone: number, g: Geo | Geo[], color: number = 0xffffff, blend?: Blend | Blend[]) => {
     if (cur && (cur.integrity[BONES[bone].region] ?? 1) <= 0) return;
-    for (const x of Array.isArray(g) ? g : [g]) mb.add(mat, bone, x, color, blend);
+    const bl: Blend[] = blend ? (Array.isArray(blend) ? [...blend] : [blend]) : [];
+    if (mat === 'cloth' || mat === 'mail' || mat === 'leather') {
+      for (const j of jointBlends(bone)) if (!bl.some((b) => b.bone === j.bone)) bl.push(j);
+    }
+    const ok = bl.filter((b) => pieceOf(b.bone) === pieceOf(bone));
+    for (const x of Array.isArray(g) ? g : [g]) mb.add(mat, bone, x, color, ok);
   };
-  const addSide = (mat: MatId, boneR: number, boneL: number, make: (s: number) => Geo | Geo[], color = 0xffffff, blend?: (s: number) => Blend | undefined) => {
+  const addSide = (mat: MatId, boneR: number, boneL: number, make: (s: number) => Geo | Geo[], color = 0xffffff, blend?: (s: number) => Blend | Blend[] | undefined) => {
     for (const [s, bone] of [[-1, boneR], [1, boneL]] as const) add(mat, bone, make(s), color, blend?.(s));
   };
 

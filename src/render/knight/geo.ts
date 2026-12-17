@@ -174,7 +174,8 @@ export class ModelBuilder {
   private acc = new Map<MatId, Accum>();
 
   /** Adiciona uma peça presa ao osso (coordenadas locais do osso). */
-  add(mat: MatId, bone: number, g: Geo, color: THREE.ColorRepresentation = 0xffffff, blend?: Blend, mirrorX = false) {
+  add(mat: MatId, bone: number, g: Geo, color: THREE.ColorRepresentation = 0xffffff, blend?: Blend | Blend[], mirrorX = false) {
+    const bl = blend ? (Array.isArray(blend) ? blend : [blend]).slice(0, 3) : [];
     let a = this.acc.get(mat);
     if (!a) { a = { pos: [], nrm: [], uv: [], col: [], si: [], sw: [], idx: [] }; this.acc.set(mat, a); }
     const c = new THREE.Color(color);
@@ -185,10 +186,12 @@ export class ModelBuilder {
       a.pos.push(x + rp.x, y + rp.y, z + rp.z);
       a.nrm.push(mirrorX ? -g.nrm[i] : g.nrm[i], g.nrm[i + 1], g.nrm[i + 2]);
       a.col.push(c.r, c.g, c.b);
-      if (blend) {
-        const w = Math.min(1, Math.max(0, blend.w(x, y, z)));
-        a.si.push(bone, blend.bone, 0, 0); a.sw.push(1 - w, w, 0, 0);
-      } else { a.si.push(bone, 0, 0, 0); a.sw.push(1, 0, 0, 0); }
+      // até 3 ossos vizinhos puxam o vértice (pano e malha dobram contínuos na junta, sem emenda)
+      const ws = [0, 0, 0], ids = [0, 0, 0];
+      let sum = 0;
+      for (let k = 0; k < bl.length; k++) { ws[k] = Math.min(1, Math.max(0, bl[k].w(x, y, z))); ids[k] = bl[k].bone; sum += ws[k]; }
+      if (sum > 0.95) { const f = 0.95 / sum; for (let k = 0; k < 3; k++) ws[k] *= f; sum = 0.95; }
+      a.si.push(bone, ids[0], ids[1], ids[2]); a.sw.push(1 - sum, ws[0], ws[1], ws[2]);
     }
     for (let i = 0; i < g.uv.length; i++) a.uv.push(g.uv[i]);
     if (mirrorX) for (let i = 0; i < g.idx.length; i += 3) a.idx.push(base + g.idx[i], base + g.idx[i + 2], base + g.idx[i + 1]);

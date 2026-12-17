@@ -374,3 +374,12 @@
   0,5 s (era 0,7); cavalo gasta 7/s no galope (era 11), recupera 13/s (era 8), empinar 16 (era 22).
 - Prints novos de revisão: `npm run shots -- cav-` (andaduras de lado e 3/4, cavaleiro de perto, golpe, HUD montado) e
   `duelo-lanca|machado|maca`. Parâmetros novos de `shot=cavalo`: `atk`, `pitch`, `oh`, `play` (câmera e HUD do jogo).
+
+## Revisão visual 2: juntas suaves
+- Cavaleiro: pano, malha e couro agora dobram nas articulações. Os vértices perto de cada junta (ombro, cotovelo,
+  cintura, quadril, joelho, pescoço) seguem os dois ossos (até 4 ossos por vértice), então a emenda de boneco some ao
+  dobrar. Placa continua rígida (é placa). Num membro decepado o peso entre as duas partes é cortado, nada estica.
+- Cavalo: musculatura sobre o encaixe das patas (ombro/tríceps, peitoral, coxa e glúteo), raiz do pescoço e uma ponte
+  entre a base e o alto do pescoço; joelho e jarrete mais alongados e menos bola. Custo: alguns vértices a mais, sem
+  draw call nova.
+- Prints: `npm run shots -- junta-` (gibão, malha, placa, golpe) e os `cav-` de antes.

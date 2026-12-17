@@ -33,6 +33,11 @@ export const SCENES: Record<string, string> = {
   'cav-galope-lado': 'shot=cavalo&look=5&gait=3&seed=2&od=3.8',
   'cav-galope-34': 'shot=cavalo&look=3&gait=3&seed=2&dy=-0.7&od=4.0&at=3.3',
   'cav-cavaleiro': 'shot=cavalo&look=8&gait=1&seed=2&dy=0.35&od=2.6&oh=0.25',
+  // juntas de perto: gibão, malha e placa (oy de frente/3-4), golpe com braço e joelho dobrados
+  'junta-gibao': 'scene=sandbox&shot=lineup&ox=-4.375&oh=1.0&od=1.8&oy=0.6&op=0.05',
+  'junta-malha': 'scene=sandbox&shot=lineup&ox=-3.125&oh=1.0&od=1.8&oy=0.6&op=0.05',
+  'junta-placa': 'scene=sandbox&shot=lineup&ox=-0.625&oh=1.0&od=1.8&oy=0.6&op=0.05',
+  'junta-golpe': 'scene=sandbox&shot=impact&foe=duelist',
   'cav-hud': 'shot=cavalo&look=0&gait=3&seed=2&play&at=5&atk=1.2',
   'cav-golpe': 'shot=cavalo&look=2&gait=2&seed=2&dy=-0.6&od=3.6&oh=0.2&atk=0.5',
   'duelo-lanca': 'scene=duel&shot=duelo&loadout=spearman&foe=fullplate&diff=campeao&seed=3&min=4',

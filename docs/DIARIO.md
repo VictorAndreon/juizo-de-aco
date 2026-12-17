@@ -363,4 +363,4 @@
   para dentro do golpe (até +0,8 m, gira para o alvo), folga de 5 cm só nos cortes (a estocada fica precisa, senão perde
   as frestas) e a mira dourada usa o alcance real de cada arma. Bots também. Anel que fecha diz "Dir: aparar".
 - Prints do cavalo saíram na nuvem com Chromium próprio (`CHROME=/caminho/chromium npm run shots -- cavalo`), preset
-  médio (alto estoura o tempo no SwiftShader). 117 testes.
+  médio (alto estoura o tempo no SwiftShader). 116 testes.

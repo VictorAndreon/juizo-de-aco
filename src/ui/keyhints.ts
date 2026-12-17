@@ -19,6 +19,10 @@ export interface HintCtx {
   locked: boolean;
   /** câmera livre: mostra o recuo com corte e o travar como modo duelo */
   freeCam?: boolean;
+  /** cavalo livre ao alcance de E */
+  horseNear?: boolean;
+  /** montado: andamento e fôlego do cavalo (0..100); slow = devagar o bastante para desmontar */
+  ride?: { gallop: boolean; stamina: number; slow: boolean } | null;
 }
 
 /** Lista de linhas pela prioridade da situação (exportada para teste). */
@@ -59,6 +63,19 @@ export function keyRows(c: HintCtx): Row[] {
   }
 
   const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
+  if (me.mount >= 0 && c.ride) {
+    // montado: golpe com a força do galope, guiar, galopar, empinar, desmontar
+    const r = c.ride;
+    if (armed) add('Esq', r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : 'golpe montado', r.gallop && fd < 8);
+    if (fd < 5) add('Dir', 'guarda');
+    add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.gallop && fd < 12);
+    add('Espaço', 'empinar e pisotear', fd < 3);
+    add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)');
+    if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
+    rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
+    return rows.slice(0, MAX_ROWS);
+  }
+  if (c.horseNear && fd >= 3) add('E', 'montar no cavalo', fd > 12);
   if (fd < 5) {
     if (armed) {
       if (head === 'spear') { add('Esq', 'estocar (3ª seguida vai longe)'); add('R', 'varrer com a ponta'); }

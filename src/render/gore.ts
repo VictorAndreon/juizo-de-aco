@@ -402,6 +402,11 @@ export class Gore {
         this.jets.push({ knight: e.knight, bone: e.bone, t: 0, deathT: -1 });
         const d = cam.distanceTo(_v.set(e.pos.x, e.pos.y, e.pos.z));
         if (d < 2.2) this.screen.hit((d < 1.4 ? 1 : 0.5) * this.screenScale);
+      } else if (e.type === 'horseHit') {
+        // cavalo: sangue grosso, sem armadura para segurar
+        const dmg = Math.min(e.damage, 90);
+        this.spray(e.pos, { x: e.dir.x * 0.5, y: 0.35, z: e.dir.z * 0.5 }, Math.round(14 + dmg * 2), 1.6 + dmg * 0.05, 0.9, 1.2, 0.4);
+        if (e.damage > 15) this.mist.puff(e.pos, { x: e.dir.x, y: 0.2, z: e.dir.z }, Math.round(4 + dmg / 8), 1.4);
       } else if (e.type === 'death') {
         for (const j of this.jets) if (j.knight === e.knight && j.deathT < 0) j.deathT = j.t;
       }

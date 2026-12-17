@@ -7,6 +7,7 @@ import { Environment } from './render/environment.ts';
 import { WorldView } from './render/worldview.ts';
 import { OrbitCam } from './render/orbit.ts';
 import { ThirdPersonCam } from './render/tpcam.ts';
+import { HorsesView } from './render/horseview.ts';
 import { KnightsView } from './render/knight/view.ts';
 import { PerfTuner } from './render/perf.ts';
 import { PRESETS, savedPreset, savePreset, type PresetName } from './render/presets.ts';
@@ -35,6 +36,7 @@ import { BTN, neutralInput, type InputFrame } from './sim/input.ts';
 import { B, BONE_COUNT } from './sim/skeleton.ts';
 import { ReplayBuffer, BONE_F } from './render/replay.ts';
 import type { Knight } from './sim/knight/knight.ts';
+import type { Sim } from './sim/sim.ts';
 import { dummyInput, type DummyMode } from './sim/ai/dummy.ts';
 import { DIFFICULTIES, type Difficulty } from './sim/ai/duelist.ts';
 import { EXEC } from './sim/combat/execution.ts';
@@ -103,6 +105,7 @@ function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
 class Views {
   readonly wv: WorldView;
   readonly kv: KnightsView;
+  readonly horses: HorsesView;
   readonly fx: Fx;
   readonly gore: Gore;
   readonly terrain: TerrainView | null = null;
@@ -137,6 +140,7 @@ class Views {
     if (w.water?.length) this.water = new WaterView(gfx.scene, w.water);
     if (w.lights.some((l) => l.kind === 'fire')) this.smoke = new Smoke(gfx.scene, w.lights, pr.particleScale);
     this.kv = new KnightsView(gfx.scene);
+    this.horses = new HorsesView(gfx.scene);
     this.fx = new Fx(gfx);
     this.gore = new Gore(gfx, w.statics);
     this.gore.groundAt = this.ground;
@@ -162,10 +166,16 @@ class Views {
     if (this.water) this.water.rain.value = rain;
   }
   dispose() {
-    this.wv.dispose(); this.kv.dispose(); this.fx.dispose(); this.gore.dispose();
+    this.wv.dispose(); this.kv.dispose(); this.horses.dispose(); this.fx.dispose(); this.gore.dispose();
     this.terrain?.dispose(); this.trees?.dispose(); this.grass?.dispose(); this.water?.dispose(); this.smoke?.dispose(); this.heightTex?.dispose();
     this.wall?.dispose(); this.bodyFire?.dispose(); this.loot?.dispose();
   }
+}
+
+/** Painel de teclas montado: andamento e fôlego do cavalo de quem monta. */
+function rideHint(sim: Sim, p: Knight | null) {
+  const h = p && p.mount >= 0 ? sim.horses[p.mount] : null;
+  return h ? { gallop: h.gait === 3, stamina: h.stamina, slow: Math.abs(h.speed) <= 3 } : null;
 }
 
 const MENU_PAIRS: [string, string][] = [['duelist', 'fullplate'], ['brute', 'mail'], ['fullplate', 'mail'], ['duelist', 'brute'], ['mail', 'duelist']];
@@ -300,6 +310,8 @@ async function boot() {
     try {
       if (views) views.dispose();
       if (match) match.dispose();
+      // cavalos: a opção do menu (ou ?horses=0/1); online e prints ficam sem, para não mudar a partida dos outros nem as fotos
+      cfg.horses ??= params.has('horses') ? params.get('horses') !== '0' : !cfg.seats && !shot && menu.settings.horses !== 'off';
       match = await Match.create(cfg);
       views = new Views(gfx, match);
       const w = match.sim.world, sw = match.sim.weather;
@@ -709,6 +721,13 @@ async function boot() {
         slow(big ? 0.22 : 0.1, big ? 0.14 : 0.25);
         if (e.knight === pid) punch = Math.max(punch, big ? 0.8 : 0.45);
       }
+      if (e.type === 'horse' && (e.what === 'trample' || e.what === 'crash' || e.what === 'stomp') && match.sim.horses[e.horse]?.rider === pid) {
+        // atropelo e coice do seu cavalo: tranco forte e um instante de câmera lenta
+        tp.shake = Math.min(1.2, tp.shake + (e.what === 'stomp' ? 0.5 : 0.85));
+        if (e.what === 'trample') { slow(0.16, 0.25); punch = Math.max(punch, 0.6); }
+      } else if (e.type === 'mount' && e.thrown && e.knight === pid) {
+        tp.shake = Math.min(1.2, tp.shake + 1); slow(0.3, 0.3); redFlash = Math.min(1, redFlash + 0.3);
+      }
       if (e.type === 'hit' && e.victim === pid && !e.deflected && e.damage > 3) redFlash = Math.min(1, redFlash + e.damage / 40);
     }
     views.fx.onEvents(evq);
@@ -829,6 +848,7 @@ async function boot() {
     views.gore.update(fdt, sim, gfx.camera.quaternion);
     screenFx(dt, scene === 'menu' ? null : p);
     views.kv.sync(sim, alpha);
+    views.horses.sync(sim, alpha, t);
     // replay: começa quando a câmera da execução (se houver) terminou; senão grava o que foi desenhado
     if (!replay && replayDue >= 0 && t >= replayDue && !cine.active && replayBuf.length > 10 && p) {
       const from = Math.max(replayBuf.first, replayDeath - 2.6);
@@ -945,6 +965,7 @@ async function boot() {
       tp.combat = near ? 1 : 0;
       tp.side = input.freeCam ? input.shoulderSide : 1;
       tp.sprint = running ? 1 : 0;
+      tp.mounted = camK.mount >= 0 && !camK.dead ? 1 : 0;
       runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
       tp.update(focus, lp, dt, downed);
       if (lp) { input.yaw = tp.yaw; input.pitch = (0.1 - tp.pitch) / 0.8; }
@@ -1030,7 +1051,7 @@ async function boot() {
     }
     // painel de teclas: o que o jogador pode fazer agora
     const khOn = hud.visible && !!p && !cine.active && !hud.endVisible && !brhud.resultVisible && !paused && !replay && input.enabled;
-    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0, freeCam: input.freeCam } : null);
+    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0, freeCam: input.freeCam, horseNear: !!p && !!sim.nearHorse(p), ride: rideHint(sim, p) } : null);
 
     // fim da partida
     if (m.result && endAt < 0) {

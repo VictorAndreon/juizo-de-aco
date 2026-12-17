@@ -39,8 +39,14 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | Tab / botão do meio | travar no adversário |
 | E (battle royale) | revistar baú, armeiro, carroça, cadáver; pegar arma do chão |
 | 1 / 2 / 3 · G | trocar entre as duas espadas e a adaga · largar a arma |
+| E (perto de um cavalo) | montar; E de novo desmonta (só devagar) |
+| Montado: W A S D · Shift · Espaço | leva o cavalo para onde a câmera aponta (trote) · galope (atropela, gasta o fôlego do cavalo) · empinar e pisotear |
 | Espaço (morto) | assistir outro cavaleiro |
 | Esc | pausa · F3 desempenho |
+
+Armas de haste (achadas no saque ou escolhidas como Machadeiro, Maceiro e Lanceiro): machado (o 3º golpe seguido é uma
+machadada de cima), maça (amassa a placa; cada 2º golpe é pancada de cima) e lança (clique estoca longe, R varre; a 3ª
+estocada seguida vai mais longe). Cavalos negros ficam soltos no mapa (Opções → Cavalos).
 
 Na direita da tela fica o painel com as teclas do momento (contra-golpe, executar, saquear, agarrão, combo); desliga em Opções → Painel de teclas.
 

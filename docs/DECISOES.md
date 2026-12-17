@@ -446,3 +446,31 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   (merge que mantém a árvore da livre, então a `main` só avançou) e é publicada na raiz do Pages e em `/livre/`.
 - A clássica não é publicada: fica guardada no branch `claude/versao-classica`, sem desenvolvimento novo. O menu não
   tem mais link entre as duas. Armas novas e cavalos só entram na principal.
+
+## Armas de haste: machado, maça e lança (17/12/2026)
+- Pedido do dono: "armas diferentes". Três novas em `data/weapons.json`, com `head` (tipo da cabeça) e `headFrom`
+  (onde o cabo acaba, em fração do comprimento): só a cabeça corta ou fura; o cabo bate de pancada a 35% da força.
+- Machado dinamarquês (2 mãos, 2,3 kg): corte forte em malha e couro, decapita; o 3º golpe seguido vira machadada de
+  cima ×1,3. Maça flangeada (1 mão): só pancada, atordoa e amassa a placa; cada 2º golpe é pancada de cima ×1,2.
+  Lança (2 mãos, 1,55 m de haste): clique estoca (alcança ~2,2 m), R varre com a ponta; a 3ª estocada seguida ×1,35.
+- F (empunhadura) não vale para arma de haste. Entram no saque (carroça, casa, acampamento, baú, armeiro, torre) e como
+  três classes no menu.
+
+## Cavalos (17/12/2026)
+- Pedido do dono: "uma opção de cavalos, visual dark, mecânicas com bastante movimento". Cavalo é da sim
+  (`src/sim/horse.ts`), com cápsula de locomoção própria do Jolt numa coleção separada (não esbarra nas cápsulas dos
+  cavaleiros; quem está na frente é empurrado ou atropelado à mão). Determinístico, dirigido pelo InputFrame de quem monta.
+- E monta o cavalo livre mais perto (2,4 m); E de novo desmonta, só a 3 m/s ou menos, pelo lado esquerdo. W/A/S/D
+  levam o cavalo para a direção da câmera (o giro é limitado, mais lento no galope); trote andando, galope com Shift
+  (gasta o fôlego do cavalo, que volta devagar), Espaço empina e pisoteia na frente.
+- A galope (acima de 4 m/s) atropela quem estiver na frente: golpe de corpo inteiro pela velocidade e derruba.
+  Bater numa parede a galope empina o cavalo e tira o equilíbrio do cavaleiro. Cair, morrer ou perder o equilíbrio
+  derruba da sela. O golpe montado leva a força do galope. Golpes no cavalo (tronco e pescoço) ferem; com dor ele pode
+  empinar sozinho; morto, tomba para o lado.
+- Visual (`src/render/horseview.ts`): pelagem quase preta (4 variações), testeira de ferro com máscara de osso e
+  chifre, olhos de brasa que pulsam (apagam ao morrer), crina e cauda longas, manta esfarrapada, sela de couro escuro,
+  ferraduras. Passo, trote e galope com a sequência de patas de cada andamento; empinada com as patas da frente no ar.
+  Sons sintetizados: casco ferrado, relincho e bufo.
+- Onde aparecem: duelo, treino livre e explorar (um ao lado do jogador), BR (9 à beira das estradas do vale), batalha
+  em times (dois atrás de cada linha). Bots não montam. Online e prints ficam sem (a opção é local e mudaria a partida).
+  Opções → Cavalos liga e desliga; `?horses=0/1` força.

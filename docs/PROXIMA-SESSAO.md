@@ -7,6 +7,8 @@ Ponto de partida de uma sessão nova. Leia inteiro antes de mexer em código.
   na `main`, publicada na raiz do Pages e em `/livre/` (o workflow publica a cada push no `claude/clever-davinci-nlvxls`, espelho da `main`: o ambiente do Pages só aceita o branch padrão). A clássica fica
   guardada no branch `claude/versao-classica`, sem publicar e sem desenvolvimento novo. Armas novas e cavalos só na
   principal.
+- **Armas de haste e cavalos: prontos** (17/12; DECISOES "Armas de haste" e "Cavalos"). Conferir no PC: pose do
+  cavaleiro na sela, patas no galope, tamanho do cavalo, sons de casco e relincho.
 - F0–F6 prontas (`ef10cfc` F6 battle royale; o jogo é publicado no GitHub Pages a partir de `claude/clever-davinci-nlvxls`).
 - Depois da F6 o dono pediu, nesta ordem: **parry que se sente → agarrar e derrubar → treino guiado → replay da morte →
   torneio → batalha em times → online com amigos (F7)**.

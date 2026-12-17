@@ -5,9 +5,9 @@ import { Biquad, OnePole, addMode, addNoiseBurst, fadeEdges, normalize, rng, sof
 export type SfxKind =
   | 'clash' | 'parry' | 'parryPerfect' | 'scrape' | 'dent' | 'flesh' | 'stab' | 'bone' | 'mail' | 'chop'
   | 'whoosh' | 'whooshHeavy' | 'stepMud' | 'stepStone' | 'stepWood' | 'stepWater' | 'fall' | 'kick' | 'roll' | 'clank' | 'drop'
-  | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell' | 'creak';
+  | 'fire' | 'rain' | 'wind' | 'thunder' | 'crow' | 'bell' | 'creak' | 'hoof' | 'neigh' | 'snort';
 export const SFX_KINDS: SfxKind[] = ['clash', 'parry', 'parryPerfect', 'scrape', 'dent', 'flesh', 'stab', 'bone', 'mail', 'chop', 'whoosh', 'whooshHeavy',
-  'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell', 'creak'];
+  'stepMud', 'stepStone', 'stepWood', 'stepWater', 'fall', 'kick', 'roll', 'clank', 'drop', 'fire', 'rain', 'wind', 'thunder', 'crow', 'bell', 'creak', 'hoof', 'neigh', 'snort'];
 /** Sons em laço (ambiente). */
 export const LOOPS: SfxKind[] = ['fire', 'rain', 'wind'];
 
@@ -335,6 +335,48 @@ export function synthSfx(kind: SfxKind, seed: number): Float32Array {
       }
       addNoiseBurst(o, sr, Math.floor(dur * sr), 0.05, 180, 1, 0.5, R, 0.002, 'lp');
       addMode(o, sr, Math.floor(dur * sr), r2(R, 110, 150), 0.25, 0.08);
+      break;
+    }
+    case 'hoof': {
+      // casco ferrado no chão: estalo seco do ferro + baque grave do peso, às vezes um segundo toque colado
+      o = buf(0.35);
+      addNoiseBurst(o, sr, 0, 0.008, r2(R, 1800, 2600), 1.6, 0.6, R, 0.0002);
+      thump(o, sr, 0, r2(R, 70, 95), 0.9, 0.12);
+      addMode(o, sr, 0, r2(R, 2400, 3100), 0.08, 0.04, 0);
+      if (R() < 0.5) { const at = Math.floor(r2(R, 0.02, 0.04) * sr); addNoiseBurst(o, sr, at, 0.006, 2000, 1.4, 0.3, R, 0.0002); thump(o, sr, at, 80, 0.4, 0.08); }
+      cracks(o, sr, 0, 3, 0.05, 1400, 0.15, R);
+      break;
+    }
+    case 'neigh': {
+      // relincho: fonte áspera (dente de serra com ruído) que cai de agudo para grave em trêmulos rápidos,
+      // passada por três formantes de focinho comprido, com bufo no fim
+      const dur = r2(R, 1.1, 1.5);
+      o = buf(dur + 0.4);
+      const fs = [new Biquad(sr).set('bp', 750, 4), new Biquad(sr).set('bp', 1450, 5), new Biquad(sr).set('bp', 2700, 6)];
+      const hi = r2(R, 850, 1050), lo = r2(R, 380, 480), vib = r2(R, 13, 18);
+      let ph = 0;
+      const n = Math.floor(dur * sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        const f0 = (hi + (lo - hi) * Math.pow(t, 0.7)) * (1 + 0.12 * Math.sin(2 * Math.PI * vib * i / sr) * (0.4 + t));
+        ph += f0 / sr; if (ph >= 1) ph -= 1;
+        const src = (2 * ph - 1) * 0.8 + (R() * 2 - 1) * (0.15 + 0.3 * t);
+        const e = Math.min(1, t * 12) * (1 - t) ** 0.6;
+        o[i] += (fs[0].run(src) + fs[1].run(src) * 0.8 + fs[2].run(src) * 0.35) * e;
+      }
+      addNoiseBurst(o, sr, n, 0.25, 600, 0.8, 0.5, R, 0.02, 'lp');
+      break;
+    }
+    case 'snort': {
+      // bufo: ar pelas narinas, ruído grave com tremulação dos lábios
+      o = buf(0.7);
+      const lp = new Biquad(sr).set('lp', 900, 0.8);
+      const n = Math.floor(r2(R, 0.35, 0.55) * sr);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        const flutter = 0.6 + 0.4 * Math.sin(2 * Math.PI * r2(R, 28, 32) * i / sr);
+        o[i] += lp.run(R() * 2 - 1) * flutter * Math.min(1, t * 20) * (1 - t) * 1.6;
+      }
       break;
     }
     case 'bell': {

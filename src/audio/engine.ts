@@ -446,6 +446,22 @@ export class AudioEngine {
         }
         case 'pickup': { const k = sim.knights[e.knight]; if (k) this.sfx(/Bandagem/.test(e.item) ? 'roll' : 'clank', k.body.pos[B.Chest], 0.35); break; }
         case 'announce': for (let i = 0; i < 3; i++) this.sfx('bell', { x: listener.x + 60, y: listener.y + 20, z: listener.z + 90 }, 1.5, { delay: i * 1.6, hrtf: false, send: 0.6 }); break;
+        case 'horse': {
+          const g = Math.min(1, 0.3 + e.speed / 12);
+          switch (e.what) {
+            case 'hoof': this.sfx('hoof', e.pos, 0.25 + g * 0.45, { send: 0.12, rate: 0.9 + Math.random() * 0.2 }); break;
+            case 'stomp': this.sfx('hoof', e.pos, 1, { send: 0.2, rate: 0.8 }); this.sfx('kick', e.pos, 0.6); break;
+            case 'trample': this.sfx('fall', e.pos, 1, { send: 0.3 }); this.sfx('bone', e.pos, 0.6, { delay: 0.05 }); this.sfx('hoof', e.pos, 1, { delay: 0.1, rate: 0.85 }); break;
+            case 'crash': this.sfx('fall', e.pos, 0.9, { send: 0.3 }); this.sfx('clank', e.pos, 0.6); this.sfx('neigh', e.pos, 0.7, { delay: 0.15, rate: 1.15 }); break;
+            case 'neigh': this.sfx('neigh', e.pos, 0.8, { send: 0.35, rate: 0.9 + Math.random() * 0.2 }); break;
+            case 'hurt': this.sfx('snort', e.pos, 0.8, { send: 0.2, rate: 1.2 }); break;
+            case 'scream': this.sfx('neigh', e.pos, 1, { send: 0.4, rate: 1.3 }); break;
+            case 'death': this.sfx('neigh', e.pos, 0.9, { send: 0.4, rate: 0.75 }); this.sfx('fall', e.pos, 1, { delay: 0.8, send: 0.35, rate: 0.7 }); break;
+          }
+          break;
+        }
+        case 'horseHit': this.sfx(e.kind === 'blunt' ? 'bone' : e.kind === 'thrust' ? 'stab' : 'flesh', e.pos, Math.min(1, 0.4 + e.damage / 40), { send: 0.15 }); break;
+        case 'mount': { const k = sim.knights[e.knight]; if (k) this.sfx(e.thrown ? 'fall' : 'clank', k.pos, e.thrown ? 0.8 : 0.35, { send: 0.3 }); break; }
         case 'thunder': this.sfx('thunder', { x: listener.x, y: listener.y + 30, z: listener.z }, 1.4 * e.intensity, { delay: e.delay, hrtf: false, send: 0.5 }); break;
         default: break;
       }

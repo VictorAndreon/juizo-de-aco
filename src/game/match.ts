@@ -54,6 +54,8 @@ export interface MatchCfg {
   seats?: Seat[];
   /** online: qual assento é você (-1 = servidor, só assiste) */
   me?: number;
+  /** cavalos soltos no mapa (duelo, treino livre, BR, times, explorar). Online e prints ficam sem. */
+  horses?: boolean;
 }
 
 /** Um humano numa partida online. team: times (0/1); nos outros modos é ignorado. */
@@ -246,6 +248,40 @@ export class Match {
     }
     if (cfg.seats) this.netFocus = this.seatKnights.filter(Boolean).map((k) => k.id);
     if (this.netFocus && sim.lod) sim.lod.focus = this.netFocus;
+    if (cfg.horses && !cfg.seats) this.spawnHorses();
+  }
+
+  /** Cavalos soltos: no BR, à beira das estradas do vale; nos outros, um ao lado do jogador (times: dois atrás de cada linha). */
+  private spawnHorses() {
+    const { cfg, sim } = this;
+    const t = sim.world.terrain;
+    const put = (x: number, z: number, yaw: number, y = 0) => sim.addHorse({ x, y: t ? heightAt(t, x, z) + 0.05 : y, z }, yaw);
+    if (cfg.mode === 'br') {
+      const pts: { x: number; z: number; yaw: number }[] = [];
+      for (const line of sim.world.roads ?? []) {
+        for (let i = 0; i < line.length; i++) {
+          const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+          const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+          // 3,5 m para o lado da estrada, virado ao longo dela
+          pts.push({ x: line[i].x + Math.cos(yaw) * 3.5, z: line[i].z - Math.sin(yaw) * 3.5, yaw });
+        }
+      }
+      const r = new Rng(cfg.seed * 389 + 11);
+      for (let i = pts.length - 1; i > 0; i--) { const j = r.int(i + 1); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+      for (const p of pts.slice(0, 9)) put(p.x, p.z, p.yaw);
+    } else if (cfg.mode === 'team') {
+      const C = VALLEY.castle, cz = C.z - 42;
+      for (const team of [0, 1]) {
+        const z = cz + (team === 0 ? -17 : 17), yaw = team === 0 ? 0 : Math.PI;
+        put(C.x - 6, z, yaw); put(C.x + 6, z, yaw);
+      }
+    } else if (cfg.mode === 'duel' || cfg.mode === 'sandbox' || cfg.mode === 'explore') {
+      const p = this.player;
+      if (!p || cfg.near) return;
+      // à esquerda do jogador, 2 m (no alcance de E), virado para o mesmo lado
+      const x = p.pos.x + Math.cos(p.yaw) * 2, z = p.pos.z - Math.sin(p.yaw) * 2;
+      put(x, z, p.yaw, p.pos.y);
+    }
   }
 
   /** O jogador passa a ser dirigido por um bot (vídeos, prints, modo demonstração). */

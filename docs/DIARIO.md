@@ -321,3 +321,13 @@
   guarda o modo anterior. 92 testes. Não vi no browser.
 - Câmera sobre o ombro direito (0,66 m), V troca o ombro, corpo mira o ponto do centro da tela. 93 testes. Não vi no browser.
 - Eixo vertical corrigido: mouse para cima olha para cima. Não vi no browser.
+
+## Armas de haste e cavalos (17/12/2026)
+- Machado, maça e lança: geometria procedural (cabo de pau escuro, barba do machado, 7 flanges da maça, folha da
+  lança), combos próprios, painel de teclas por arma. `tests/armas.test.ts`: maça contra placa > espada ×1,5, machado
+  em malha > espada, estocada de lança acerta a 2,2 m, cabo bate de pancada, cadeia do combo.
+- Cavalos: sim, render, sons, câmera montada (mais alta e 1,6 m mais longe), tranco no atropelo, painel montado.
+  `tests/cavalos.test.ts`: montar e descer, trote e galope com o cavaleiro junto, atropelo derruba, empinar pisoteia,
+  sem equilíbrio cai da sela, cavalo sem cavaleiro para, golpe no cavalo e morte, determinismo, cavalos na partida.
+  108 testes. Não vi no browser: conferir no PC o tamanho do cavalo, a pose do cavaleiro na sela e as patas no galope.
+- O Pages só aceita publicar pelo branch padrão (`claude/clever-davinci-nlvxls`), então ele virou espelho da `main`.

@@ -11,10 +11,11 @@ import type { LobbyState } from '../net/client.ts';
 
 export interface Settings { volume: number; sensitivity: number; invertY: boolean; loadout: string; foe: string; difficulty: Difficulty; warn: WarnMode; /** times: por lado ('4', '6', '8') */ teamSize: string;
   /** guarda: 'auto' segue o golpe sozinha; 'dir' o jogador escolhe o lado com o mouse. keys: painel de teclas à direita ('on'/'off') */ guardMode: string; keys: string;
+  /** cavalos soltos no mapa ('on'/'off') */ horses: string;
   /** câmera: 'livre' (estilo PUBG: corpo segue a mira, Alt olha em volta), 'solta' (vira para onde anda) ou 'classica' */ camMode: string;
   /** online: nome, servidor (vazio = o desta página) e modo da sala */ netName: string; server: string; netMode: string }
 const KEY = 'juizo.settings';
-const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on', camMode: 'livre' };
+const DEFAULTS: Settings = { volume: 0.8, sensitivity: 1, invertY: false, loadout: 'duelist', foe: 'random', difficulty: 'cavaleiro', warn: 'full', teamSize: '4', netName: '', server: '', netMode: 'duel', guardMode: 'auto', keys: 'on', camMode: 'livre', horses: 'on' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; }
@@ -33,6 +34,7 @@ const CONTROLS: [string, string][] = [
   ['Botão esquerdo / R depois do aparo', 'contra-golpe: sai rápido e mais forte enquanto o outro está aberto'],
   ['Q', 'chute (quebra a guarda)'],
   ['C', 'agarrar (vence a guarda; golpe no armado vence o agarrão). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
+  ['E perto do cavalo', 'montar (de novo E desmonta, só devagar). Montado: W/A/S/D leva o cavalo para onde a câmera aponta (trote), Shift galopa (gasta o fôlego do cavalo), Espaço empina e pisoteia; a galope o cavalo atropela quem estiver na frente e o golpe sai com a força do galope'],
   ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo do centro da tela (modo duelo); sem ninguém, põe a câmera atrás de você'], ['Puxão do mouse ← →', 'travado: troca para o alvo vizinho'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
 
@@ -171,6 +173,8 @@ export class Menu {
           <div class="cards">${card('guardMode', 'auto', 'Automática', 'vai sozinha para a linha do golpe que vem')}${card('guardMode', 'dir', 'Direcional', 'travado no alvo, o mouse escolhe cima, esquerda ou direita')}</div>
           <h3>Painel de teclas</h3>
           <div class="cards">${card('keys', 'on', 'Ligado', 'à direita, o que dá para fazer agora')}${card('keys', 'off', 'Desligado', 'tela limpa')}</div>
+          <h3>Cavalos</h3>
+          <div class="cards">${card('horses', 'on', 'Com cavalos', 'soltos no mapa: E monta, Shift galopa, Espaço empina')}${card('horses', 'off', 'Sem cavalos', 'só a pé')}</div>
         </section>
         <section class="panel" data-panel="controls">
           <h3>Controles</h3>

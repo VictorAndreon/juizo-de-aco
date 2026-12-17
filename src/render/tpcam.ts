@@ -11,6 +11,9 @@ export class ThirdPersonCam {
   /** 0/1 pedidos pelo jogo (câmera livre): luta perto afasta e centraliza; correr centraliza. Suavizados aqui. */
   combat = 0;
   sprint = 0;
+  /** 0/1: montado (câmera mais alta e mais longe, para ver o cavalo e o caminho) */
+  mounted = 0;
+  private mountK = 0;
   private combatK = 0;
   /** ombro: 1 direito, -1 esquerdo (troca suave) */
   side = 1;
@@ -65,13 +68,14 @@ export class ThirdPersonCam {
     } else if (L < 0.01) this.lookPrimed = false;
     this.combatK += (this.combat - this.combatK) * (1 - Math.exp(-dt * 2.5));
     this.sprintK += (this.sprint - this.sprintK) * (1 - Math.exp(-dt * 3));
-    const C = this.combatK, S = this.sprintK;
+    this.mountK += (this.mounted - this.mountK) * (1 - Math.exp(-dt * 3));
+    const C = this.combatK, S = this.sprintK, M = this.mountK;
     this.sideK += (this.side - this.sideK) * (1 - Math.exp(-dt * 9));
     // luta perto: só afasta (o deslocamento de ombro fica, senão o próprio corpo tapa o adversário); correndo: centraliza metade
-    const baseSh = this.shoulder * (1 - 0.5 * S) * this.sideK, baseD = this.dist + 0.4 * C + 0.2 * S;
+    const baseSh = this.shoulder * (1 - 0.5 * S) * this.sideK, baseD = this.dist + 0.4 * C + 0.2 * S + 1.6 * M;
     const shoulder = downed ? 0 : baseSh + (1.2 * Math.sign(this.sideK || 1) - baseSh) * L;
     const dist = downed ? baseD + 0.4 : baseD + (Math.min(baseD, 1.75) - baseD) * L;
-    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L, 0));
+    _want.copy(this.pivot).addScaledVector(_r, shoulder).add(new THREE.Vector3(0, this.height + 0.3 * L + 0.35 * M, 0));
     const start = _want.clone();
     _want.addScaledVector(_f, -dist);
     // colisão com o cenário

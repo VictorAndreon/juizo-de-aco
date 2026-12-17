@@ -118,3 +118,41 @@ describe('cavalos', () => {
     expect(await hash()).toBe(await hash());
   });
 });
+
+describe('cavalos na partida', () => {
+  it('duelo com cavalos: um ao lado do jogador, ao alcance de E; sem a opção, nenhum', async () => {
+    const { Match } = await import('../src/game/match.ts');
+    const cfg = { mode: 'duel' as const, seed: 3, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro' as const, ai: 'bot' as const };
+    const m = await Match.create({ ...cfg, horses: true });
+    expect(m.sim.horses.length).toBe(1);
+    for (let i = 0; i < 20; i++) m.step(neutralInput(m.player!.yaw));
+    expect(m.sim.nearHorse(m.player!)?.id ?? -1).toBe(0);
+    m.dispose();
+    const m2 = await Match.create(cfg);
+    expect(m2.sim.horses.length).toBe(0);
+    m2.dispose();
+  });
+
+  it('BR com cavalos: espalhados à beira das estradas, no chão, e a partida roda', async () => {
+    const { Match } = await import('../src/game/match.ts');
+    const m = await Match.create({ mode: 'br', seed: 4, loadout: 'gambeson', foe: 'gambeson', difficulty: 'cavaleiro', ai: 'idle', allBots: true, count: 4, horses: true });
+    expect(m.sim.horses.length).toBe(9);
+    for (let i = 0; i < 120; i++) m.step(null);
+    for (const h of m.sim.horses) {
+      expect(Number.isFinite(h.pos.y)).toBe(true);
+      expect(h.dead).toBe(false);
+    }
+    m.dispose();
+  });
+
+  it('painel de teclas montado: galopar, empinar, desmontar', async () => {
+    const { keyRows } = await import('../src/ui/keyhints.ts');
+    const { sim, k, ik } = await setup();
+    run(sim, [ik], 50, (i) => { ik.buttons = i < 2 ? BTN.INTERACT : 0; });
+    const rows = keyRows({ me: k, foe: null, threat: null, loot: null, guardDir: false, locked: false, freeCam: true, ride: { gallop: false, stamina: 100, slow: true } });
+    const keys = rows.map((r) => r.k);
+    expect(keys).toContain('Shift');
+    expect(keys).toContain('Espaço');
+    expect(rows.find((r) => r.k === 'E')?.t).toBe('desmontar');
+  });
+});

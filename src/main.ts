@@ -9,6 +9,8 @@ import { OrbitCam } from './render/orbit.ts';
 import { ThirdPersonCam } from './render/tpcam.ts';
 import { HorsesView } from './render/horseview.ts';
 import { KnightsView } from './render/knight/view.ts';
+import { ArrowsView } from './render/bow.ts';
+import { bowMuzzle } from './sim/combat/arrows.ts';
 import { PerfTuner } from './render/perf.ts';
 import { PRESETS, savedPreset, savePreset, type PresetName } from './render/presets.ts';
 import { Rain } from './render/rain.ts';
@@ -105,6 +107,7 @@ function demoInput(name: string, t: number, k: Knight, f: InputFrame) {
 class Views {
   readonly wv: WorldView;
   readonly kv: KnightsView;
+  readonly arrows: ArrowsView;
   readonly horses: HorsesView;
   readonly fx: Fx;
   readonly gore: Gore;
@@ -140,6 +143,7 @@ class Views {
     if (w.water?.length) this.water = new WaterView(gfx.scene, w.water);
     if (w.lights.some((l) => l.kind === 'fire')) this.smoke = new Smoke(gfx.scene, w.lights, pr.particleScale);
     this.kv = new KnightsView(gfx.scene);
+    this.arrows = new ArrowsView(gfx.scene);
     this.horses = new HorsesView(gfx.scene);
     this.fx = new Fx(gfx);
     this.gore = new Gore(gfx, w.statics);
@@ -166,7 +170,7 @@ class Views {
     if (this.water) this.water.rain.value = rain;
   }
   dispose() {
-    this.wv.dispose(); this.kv.dispose(); this.horses.dispose(); this.fx.dispose(); this.gore.dispose();
+    this.wv.dispose(); this.kv.dispose(); this.arrows.dispose(); this.horses.dispose(); this.fx.dispose(); this.gore.dispose();
     this.terrain?.dispose(); this.trees?.dispose(); this.grass?.dispose(); this.water?.dispose(); this.smoke?.dispose(); this.heightTex?.dispose();
     this.wall?.dispose(); this.bodyFire?.dispose(); this.loot?.dispose();
   }
@@ -833,6 +837,7 @@ async function boot() {
   const aimIds: number[] = [];
   let si = -1;
   const aimDir = new THREE.Vector3();
+  const bowRay = { x: 0, y: 0, z: 0 }, bowM = { x: 0, y: 0, z: 0 };
   let menuYaw = 2.4;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || (shot === 'cavalo' && !params.has('play')) || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
@@ -850,6 +855,7 @@ async function boot() {
     views.gore.update(fdt, sim, gfx.camera.quaternion);
     screenFx(dt, scene === 'menu' ? null : p);
     views.kv.sync(sim, alpha);
+    views.arrows.sync(sim, alpha);
     views.horses.sync(sim, alpha, t);
     // replay: começa quando a câmera da execução (se houver) terminou; senão grava o que foi desenhado
     if (!replay && replayDue >= 0 && t >= replayDue && !cine.active && replayBuf.length > 10 && p) {
@@ -972,7 +978,14 @@ async function boot() {
       tp.aimLift = lp ? input.lockAim : 0;
       tp.update(focus, lp, dt, downed);
       // travado: a câmera enquadra o alvo e o mouse vertical sobe/desce a mira por cima disso
-      if (lp) { input.yaw = tp.yaw; input.pitch = lockedPitch(tp.pitch, input.lockAim); }
+      if (lp) {
+        input.yaw = tp.yaw; input.pitch = lockedPitch(tp.pitch, input.lockAim);
+        // arco travado: mira reta no peito do alvo (o mouse vertical sobe e desce a mira para compensar a queda)
+        if (camK.combat.bow) {
+          const mz = bowMuzzle(camK, Math.atan2(lp.x - camK.pos.x, lp.z - camK.pos.z), bowM);
+          input.pitch = Math.atan2(lp.y - mz.y, Math.hypot(lp.x - mz.x, lp.z - mz.z)) + input.lockAim * 0.25;
+        }
+      }
     }
     if (wasCine && !cine.active) cineEndT = t;
 
@@ -981,7 +994,33 @@ async function boot() {
     xhair = null;
     input.aim = null;
     if (!freeAimOn) softId = -1;
-    if (freeAimOn) {
+    if (freeAimOn && p!.combat.bow) {
+      // arco: a flecha sai na direção do ponto do centro da tela (a queda fica por conta de quem mira)
+      aimBodies.length = 0; aimIds.length = 0;
+      for (const o of sim.knights) {
+        if (o === p || o.dead || p!.isAlly(o) || o.distanceTo(p!) > 90) continue;
+        const pe = o.body.pos[B.Pelvis], he = o.body.pos[B.Head];
+        aimBodies.push({ x: pe.x, z: pe.z, pelvisY: pe.y, headY: he.y });
+        aimIds.push(o.id);
+      }
+      gfx.camera.getWorldDirection(aimDir);
+      const c = gfx.camera.position;
+      const hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
+      let dist = hit ? Math.hypot(hit.x - c.x, hit.y - c.y, hit.z - c.z) : 140;
+      bowRay.x = aimDir.x * 140; bowRay.y = aimDir.y * 140; bowRay.z = aimDir.z * 140;
+      const f = sim.phys.rayStatic(c, bowRay);
+      const wall = f >= 0 && f * 140 < dist;
+      if (wall) dist = f * 140;
+      const tx = c.x + aimDir.x * dist, ty = c.y + aimDir.y * dist, tz = c.z + aimDir.z * dist;
+      const yaw = Math.atan2(tx - p!.pos.x, tz - p!.pos.z);
+      const mz = bowMuzzle(p!, yaw, bowM);
+      const pitch = Math.atan2(ty - mz.y, Math.hypot(tx - mz.x, tz - mz.z));
+      input.aim = { yaw, pitch, zone: null, face: yaw, bow: true };
+      const on = !!hit && !wall;
+      const dr = p!.combat.act === 'draw' && p!.combat.phase === 'wind' ? p!.combat.draw : -1;
+      xhair = { label: dr >= 0 ? `tensão ${Math.round(dr * 100)}%${on ? ` · ${Math.round(dist)} m` : ''}` : on ? `${Math.round(dist)} m` : p!.eq.arrows > 0 ? '' : 'sem flechas', on, reach: dr >= 0.95 };
+      softId = -1;
+    } else if (freeAimOn) {
       aimBodies.length = 0; aimIds.length = 0;
       for (const o of sim.knights) {
         if (o === p || o.dead || p!.isAlly(o) || (o.state !== 'stand' && o.state !== 'roll') || o.distanceTo(p!) > 9) continue;
@@ -1261,7 +1300,9 @@ async function boot() {
     for (let i = 0; i < maxT * 60; i++) {
       match.step(null);
       const ev = match.pending;
-      const hit = match.simT > minT && ev.some((e) => e.type === 'hit' && e.attacker === player.id && e.damage > 6 && !e.deflected);
+      // stop=draw: para com o arco do "jogador" tenso (arqueiro mirando)
+      const hit = match.simT > minT && (params.get('stop') === 'draw' ? player.combat.act === 'draw' && player.combat.draw >= 0.92
+        : ev.some((e) => e.type === 'hit' && e.attacker === player.id && e.damage > 6 && !e.deflected));
       gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
       fx.onEvents(ev);
       gore.update(1 / 60, sim, camQ); fx.update(1 / 60);
@@ -1269,6 +1310,12 @@ async function boot() {
       if (hit) { for (let j = 0; j < 2; j++) { match.step(null); fx.update(1 / 60); } match.pending.length = 0; break; }
     }
     fxFrozen = true;
+    if (params.get('cam') === 'orbit') {
+      // de perto, em volta do "jogador" (oy relativo ao rumo dele)
+      const c = player.body.pos[B.Chest];
+      orbit.target.set(c.x, c.y, c.z); orbit.yaw = player.yaw + Number(params.get('oy') ?? 0); orbit.pitch = Number(params.get('op') ?? 0.1); orbit.dist = Number(params.get('od') ?? 2.4);
+      orbit.update();
+    }
   }
   if (shot === 'times' && player) {
     // batalha em times: as linhas se encontram; para no primeiro golpe do "jogador" (ou em `at` s)

@@ -41,7 +41,7 @@ export class FreeControl {
    */
   apply(f: InputFrame, me: FreeKnight | null, aim: FreeAim | null = null) {
     // com mira: o golpe vai para o ponto do centro da tela (corpo vira para ele, altura pela zona)
-    if (aim?.zone) f.pitch = aim.pitch;
+    if (aim?.zone || aim?.bow) f.pitch = aim.pitch;
     const camYaw = f.yaw;
     const cam = aim ? aim.yaw : camYaw;
     const raw = f.buttons;
@@ -51,7 +51,7 @@ export class FreeControl {
     const mx = f.moveX, mz = f.moveZ;
 
     // S + esquerdo: rola para trás e corta saindo do rolamento
-    if (this.back === 0 && pressed & BTN.ATTACK && mz < -0.5 && Math.abs(mx) < 0.5 && me.state === 'stand' && !me.busy) {
+    if (this.back === 0 && !aim?.bow && pressed & BTN.ATTACK && mz < -0.5 && Math.abs(mx) < 0.5 && me.state === 'stand' && !me.busy) {
       this.back = 1; this.backT = 0; this.sawRoll = false;
       f.yaw = cam; f.moveX = 0; f.moveZ = -1;
       f.buttons = (raw & ~AIM) | BTN.ROLL;
@@ -112,7 +112,7 @@ export class FreeControl {
 }
 
 /** Mira da câmera livre: para onde o corpo vira e a inclinação que escolhe a altura do golpe. */
-export interface FreeAim { yaw: number; pitch: number; zone: AimZone | null; /** para onde o corpo olha andando (o ponto da mira, não o eixo da câmera deslocada) */ face?: number }
+export interface FreeAim { yaw: number; pitch: number; zone: AimZone | null; /** para onde o corpo olha andando (o ponto da mira, não o eixo da câmera deslocada) */ face?: number; /** arco: pitch é a elevação (rad) da flecha até o ponto da mira */ bow?: boolean }
 export type AimZone = 'acima' | 'cabeca' | 'pescoco' | 'peito' | 'quadril' | 'pernas';
 
 /**

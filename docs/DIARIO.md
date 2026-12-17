@@ -383,3 +383,17 @@
   entre a base e o alto do pescoço; joelho e jarrete mais alongados e menos bola. Custo: alguns vértices a mais, sem
   draw call nova.
 - Prints: `npm run shots -- junta-` (gibão, malha, placa, golpe) e os `cav-` de antes.
+
+## Arqueiro
+- Arco longo como arma (`data/weapons.json` "bow") e classe Arqueiro (chapéu de ferro, coxotes, arco, adaga; 16 flechas,
+  máx. 30). Segurar Esq tensiona (0,8 s até o máximo; abaixo de 30% desiste), soltar atira pela mira central. Segurar
+  tenso gasta fôlego; sem fôlego a mão solta sozinha. Dir desiste. 3 saca a adaga.
+- Flecha é um projétil da sim (`src/sim/combat/arrows.ts`): queda real (9,81), velocidade 20–58 m/s pela tensão, bate
+  em parede/chão (crava ou quebra), em osso de cavaleiro (cápsula + folga da armadura) e no cavalo. Dano passa pela
+  mesma tabela (estocada, `computeStrike`): placa desvia quase tudo, fresta e pescoço doem, gibão sofre. Teto de 62 fora
+  da cabeça; sem desequilíbrio/desarme/decepar.
+- Flechas cravadas ficam no corpo ou no chão; passar por cima recolhe. Aljavas (6–12) no saque e no corpo dos mortos.
+- Bots: arqueiro mantém 6–14 m, mira com antecipação e compensação de queda, só tensiona com linha livre; de perto saca
+  a adaga. No BR luta de até 22 m.
+- Visual: arco com braços curvos, corda que acompanha a tensão e vibra, flecha encaixada; tronco gira 40° de lado.
+  Sons de corda, cravada, quebra e resvalo. Prints: `npm run shots -- arco-`. 125 testes (+9 em `arqueiro.test.ts`).

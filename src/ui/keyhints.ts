@@ -76,6 +76,23 @@ export function keyRows(c: HintCtx): Row[] {
     return rows.slice(0, MAX_ROWS);
   }
   if (c.horseNear && fd >= 3) add('E', 'montar no cavalo', fd > 12);
+  if (head === 'bow') {
+    // arco: segurar puxa a corda, soltar atira; perto demais, a adaga
+    const n = me.eq.arrows;
+    if (cb.act === 'draw' && cb.phase === 'wind') {
+      add('Soltar Esq', cb.draw >= 0.95 ? 'atirar (tensão máxima)' : 'atirar', cb.draw >= 0.95);
+      add('Dir', 'desistir do tiro');
+    } else if (n > 0) add('Esq', `segurar: tensionar (${n} flechas)`, fd < 30 && fd > 4);
+    else add('Esq', 'sem flechas: pancada com o arco');
+    if (me.eq.dagger) add('3', 'sacar a adaga', fd < 3.5);
+    if (fd < 5) add('Dir', 'guarda');
+    if (fd < 30 && !c.locked) add('Tab', 'travar no alvo');
+    if (c.loot) add('E', c.loot.label, c.loot.useful);
+    add('Shift', 'correr');
+    add('Espaço', 'rolar');
+    rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
+    return rows.slice(0, MAX_ROWS);
+  }
   if (fd < 5) {
     if (armed) {
       if (head === 'spear') { add('Esq', 'estocar (3ª seguida vai longe)'); add('R', 'varrer com a ponta'); }

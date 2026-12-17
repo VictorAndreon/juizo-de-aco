@@ -61,20 +61,28 @@ const _tmp = newSwordPose();
 /** Arco em repouso: na mão, de lado, a ponta de cima para a frente. */
 const BOW_IDLE: SwordPose = swordPose(v3(-0.2, -0.3, 0.16), v3(-0.15, 0.6, 0.78), v3(0.9, 0.1, 0.1));
 /** Arco no alto, braço estendido na altura do ombro (antes de girar pela mira). */
-const BOW_AIM_P = v3(-0.07, 0.15, 0.5), BOW_AIM_D = v3(0.03, 1, 0.1), BOW_AIM_E = v3(1, 0, 0);
+const BOW_AIM_P = v3(-0.09, 0.26, 0.62), BOW_AIM_D = v3(0.05, 1, -0.05), BOW_AIM_E = v3(0, 0, 1);
 /** onde gira a mira vertical (entre os ombros), no referencial do peito */
 const BOW_PIVOT_Y = 0.17;
 /** parte da mira vertical que vem do tronco (o resto é o braço) */
 const BOW_TORSO = 0.3;
+/** giro do tronco ao tensionar (graus): fica de lado, o ombro do arco para o alvo */
+const BOW_TWIST = 40;
 const _bp = v3(), _bd = v3(), _be = v3();
 function pitchX(o: V3, v: V3, a: number, py = 0): V3 {
   const c = Math.cos(a), s = Math.sin(a), y = v.y - py;
   return vSet(o, v.x, py + y * c + v.z * s, v.z * c - y * s);
 }
 /** Pose do arco erguido com a mira `pitch` (rad, + para cima) já descontada a parte do tronco. */
-function bowAimPose(o: SwordPose, pitch: number): SwordPose {
+function yawY(v: V3, a: number): V3 {
+  const c = Math.cos(a), s = Math.sin(a);
+  return vSet(v, v.x * c - v.z * s, v.y, v.x * s + v.z * c);
+}
+function bowAimPose(o: SwordPose, pitch: number, twist = 0): SwordPose {
   const a = pitch * (1 - BOW_TORSO);
   pitchX(_bp, BOW_AIM_P, a, BOW_PIVOT_Y); pitchX(_bd, BOW_AIM_D, a); pitchX(_be, BOW_AIM_E, a);
+  // o tronco gira de lado (ombro do arco para o alvo): desfaz o giro no referencial do peito
+  if (twist) { yawY(_bp, twist); yawY(_bd, twist); yawY(_be, twist); }
   const t = swordPose(_bp, _bd, _be);
   lerpSword(o, t, t, 0);
   return o;
@@ -718,8 +726,9 @@ export class Combat {
       }
       case 'draw': {
         const ap = bowPitch(input);
-        bowAimPose(_tmp, ap);
+        bowAimPose(_tmp, ap, BOW_TWIST * DEG);
         pitch = -ap * BOW_TORSO / DEG;
+        yaw = BOW_TWIST * (this.phase === 'wind' ? smoothstep(0, 0.4, u) : 1 - smoothstep(0.3, 1, u));
         if (this.phase === 'wind') {
           // ergue o arco e puxa a corda até o queixo (a mão esquerda leva a corda)
           lerpSword(tgt, this.from, _tmp, smoothstep(0, 0.45, u));

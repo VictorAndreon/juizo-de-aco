@@ -43,6 +43,12 @@ export const SCENES: Record<string, string> = {
   'duelo-lanca': 'scene=duel&shot=duelo&loadout=spearman&foe=fullplate&diff=campeao&seed=3&min=4',
   'duelo-machado': 'scene=duel&shot=duelo&loadout=axeman&foe=mail&diff=campeao&seed=3&min=4',
   'duelo-maca': 'scene=duel&shot=duelo&loadout=maceman&foe=fullplate&diff=campeao&seed=3&min=4',
+  // arqueiro: tensionando o arco contra a malha, a flecha que entra, e o duelista caçando um arqueiro
+  'arco-tenso': 'scene=duel&shot=duelo&loadout=archer&foe=mail&diff=campeao&seed=3&min=3&stop=draw',
+  'arco-acerto': 'scene=duel&shot=duelo&loadout=archer&foe=gambeson&diff=campeao&seed=3&min=2',
+  'arco-perto-lado': 'scene=duel&shot=duelo&loadout=archer&foe=mail&diff=campeao&seed=3&min=3&stop=draw&cam=orbit&oy=1.57&od=2.2',
+  'arco-perto-frente': 'scene=duel&shot=duelo&loadout=archer&foe=mail&diff=campeao&seed=3&min=3&stop=draw&cam=orbit&oy=2.6&od=2.4',
+  'arco-contra': 'scene=duel&shot=duelo&loadout=duelist&foe=archer&diff=campeao&seed=3&min=9&at=9',
   'menu-duelo': 'shot=menu&panel=duel',
   // defesa: aviso do golpe (anel do tempo do parry) e o instante de um aparo perfeito
   aviso: 'scene=duel&shot=aviso&loadout=duelist&foe=mail&diff=campeao&seed=5',

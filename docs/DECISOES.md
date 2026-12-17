@@ -510,3 +510,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
 ## Fôlego mais generoso (17/12/2026)
 - Pedido do dono. `STAMINA` em knight.ts: gasto ×0,75, recupera 26/s menos 6×peso, pausa 0,5 s. Vale para todos
   (bots e rede usam a mesma regra). Cavalo: galope 7/s, recupera 13/s, empinar 16. HUD mostra os dois, rotulados.
+
+## Arqueiro (17/12/2026)
+- Pedido do dono. Arco é arma da mão direita (o arqueiro é "canhoto": a mão esquerda puxa a corda), porque todo o
+  resto do corpo já trata a arma na direita. Flechas são simulação pura (determinísticas, rede e replay valem).
+- Equilíbrio: tensão máxima em 0,8 s, fôlego ao segurar, munição limitada e recolhível, dano baixo contra placa e
+  corpo-a-corpo fraco (pancada com o arco ou adaga). Ajustes em `data/damage.json` bloco `arrow`.

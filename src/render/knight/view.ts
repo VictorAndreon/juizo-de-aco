@@ -10,6 +10,7 @@ import { WEAPONS } from '../../sim/data.ts';
 import { matSet, wetness } from '../materials.ts';
 import { MAT_IDS, ModelBuilder, type Geo, type MatId } from './geo.ts';
 import { buildKnightModel, buildSwordGeometry, lookFor } from './model.ts';
+import { BowObject } from '../bow.ts';
 
 let MATS: Record<MatId, THREE.MeshStandardNodeMaterial> | null = null;
 
@@ -56,6 +57,7 @@ const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 /** Malha da espada no referencial da mão (também usada para armas soltas no chão). */
 export function buildSwordObject(w: WeaponItem): THREE.Group {
   const def = WEAPONS[w.type];
+  if (def.head === 'bow') { const g = new THREE.Group(); g.add(new BowObject(w.quality === 'fine').group); return g; }
   const { steel, grip } = buildSwordGeometry(def, w.type);
   const mats = knightMaterials();
   const g = new THREE.Group();
@@ -232,7 +234,10 @@ class KnightVisual {
     const w = k.eq.weapon;
     if (!w) return;
     const def = WEAPONS[w.type];
-    const g = buildSwordObject(w);
+    this.bow?.dispose(); this.bow = null;
+    let g: THREE.Group;
+    if (def.head === 'bow') { this.bow = new BowObject(w.quality === 'fine'); g = new THREE.Group(); g.add(this.bow.group); }
+    else g = buildSwordObject(w);
     const outer = new THREE.Group();
     outer.add(g);
     this.swordInner = g;
@@ -243,6 +248,8 @@ class KnightVisual {
   }
 
   private bladeLength = 1;
+  /** arco na mão (dobra e corda por quadro) */
+  bow: BowObject | null = null;
   /** Mordschlag: a espada gira 180° na mão (segura pela lâmina, a 0,2 m da ponta). Igual à forma física. */
   setGrip(grip: string) {
     if (grip === this.grip || !this.swordInner) return;
@@ -326,6 +333,10 @@ export class KnightsView {
       if (!k.severed[B.HandR]) v.setGrip(k.combat.grip);
       v.applyMarks(k);
       v.sync(k, alpha);
+      if (v.bow) {
+        const c = k.combat;
+        v.bow.update(c.draw, Math.max(0, 1 - c.shotT / 0.35) * c.shotPower, c.act === 'draw' && c.phase === 'wind' && k.eq.arrows > 0 && !k.severed[B.HandL]);
+      }
     }
   }
 

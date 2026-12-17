@@ -460,6 +460,18 @@ export class AudioEngine {
           }
           break;
         }
+        case 'arrowShot':
+          // corda batendo no braço do arco + o assobio da flecha
+          this.sfx('creak', e.pos, 0.35 + e.power * 0.3, { rate: 1.9, send: 0.12 });
+          this.sfx('whoosh', e.pos, 0.3 + e.power * 0.4, { rate: 1.6, send: 0.15 });
+          break;
+        case 'arrowStick':
+          if (e.what === 'glance') this.sfx('scrape', e.pos, 0.6, { rate: 1.4, send: 0.3 });
+          else if (e.what === 'break') this.sfx('stepWood', e.pos, 0.6, { rate: 1.5, send: 0.2 });
+          else if (e.what === 'wall') this.sfx('stepWood', e.pos, 0.75, { rate: 1.2, send: 0.3 });
+          else if (e.what === 'ground') this.sfx('stepMud', e.pos, 0.45, { rate: 1.4, send: 0.1 });
+          break;
+        case 'arrowPickup': { const k = sim.knights[e.knight]; if (k) this.sfx('stepWood', k.body.pos[B.HandR], 0.25, { rate: 1.6 }); break; }
         case 'horseHit': this.sfx(e.kind === 'blunt' ? 'bone' : e.kind === 'thrust' ? 'stab' : 'flesh', e.pos, Math.min(1, 0.4 + e.damage / 40), { send: 0.15 }); break;
         case 'mount': { const k = sim.knights[e.knight]; if (k) this.sfx(e.thrown ? 'fall' : 'clank', k.pos, e.thrown ? 0.8 : 0.35, { send: 0.3 }); break; }
         case 'thunder': this.sfx('thunder', { x: listener.x, y: listener.y + 30, z: listener.z }, 1.4 * e.intensity, { delay: e.delay, hrtf: false, send: 0.5 }); break;

@@ -7,12 +7,16 @@ import { B, BONES, BONE_COUNT, GRIP_LOCAL, REGIONS, type Region } from '../skele
 import { WEAPONS } from '../data.ts';
 import { BLADE_START, GUARD_Z } from '../knight/ragdoll.ts';
 import type { Knight } from '../knight/knight.ts';
+import type { Horse } from '../horse.ts';
 import type { SimEvent, StrikeKind } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import { computeStrike, DMG, type StrikeResult } from './damage.ts';
 
 /** Pontos de amostragem da lâmina (ao longo do gume) + guarda + pomo. */
 const N_BLADE = 8;
+/** Ids de cavalo na lista de vítimas do golpe (não colidem com ids de cavaleiro). */
+const HORSE_ID0 = 10000;
+const _hA = v3(), _hB = v3(), _hC = v3(), _hD = v3();
 /** Golpe que pega com o cabo de uma arma de haste (fração da força). */
 export const HAFT_POWER = 0.35;
 const N_PTS = N_BLADE + 2;
@@ -31,6 +35,7 @@ interface Blade {
 
 interface HitHost {
   knights: Knight[];
+  horses?: Horse[];
   rng: Rng;
   emit(e: SimEvent): void;
 }
@@ -96,6 +101,8 @@ export class HitSystem {
         this.bladeHit(a, v);
         this.kickHit(a, v);
       }
+      // 4) lâmina contra cavalo
+      if (this.host.horses) for (const h of this.host.horses) if (!h.dead && h.id !== a.mount) this.horseHit(a, h);
     }
     for (const args of this.pending) if (!args[2].dead) applyStrike(...args);
     this.pending.length = 0;
@@ -330,6 +337,47 @@ export class HitSystem {
     c.pairCooldown.set(v.id, 0.4);
     const finalKind: StrikeKind = kind === 'cut' && edge < 0.45 ? 'blunt' : kind;
     this.pending.push([this.host, a, v, b, region, pos, vd, vCopy(v3(), _n), speed, finalKind, res]);
+  }
+
+  // ---------------------------------------------------------------- cavalo
+  /** Corpo (tronco) e pescoço do cavalo como cápsulas; só golpes intencionais ferem o cavalo. */
+  private horseHit(a: Knight, h: Horse) {
+    const bl = this.blades[a.id];
+    const c = a.combat;
+    if (!bl.ok || !c.striking || bl.maxSpd < 4 || c.hitVictims.has(HORSE_ID0 + h.id)) return;
+    const dx = h.pos.x - a.pos.x, dz = h.pos.z - a.pos.z;
+    if (dx * dx + dz * dz > 4.5 * 4.5) return;
+    const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+    // tronco (de trás para a frente) e pescoço com a cabeça
+    vSet(_hA, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_hB, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
+    vSet(_hC, h.pos.x + fx * 0.6, y + 1.35 + h.rear * 0.4, h.pos.z + fz * 0.6); vSet(_hD, h.pos.x + fx * 1.05, y + 1.65 + h.rear * 0.5, h.pos.z + fz * 1.05);
+    let best = -1, bestSp = 0, bs = 0, neck = false;
+    for (let i = 0; i < N_PTS; i++) {
+      const sp = bl.spd[i];
+      if (sp < 3) continue;
+      const d1 = segSegDistSq(bl.prev[i], bl.cur[i], _hA, _hB, _ss);
+      const s1 = _ss.s;
+      if (d1 < 0.4 * 0.4 && sp > bestSp) { best = i; bestSp = sp; bs = s1; neck = false; }
+      const d2 = segSegDistSq(bl.prev[i], bl.cur[i], _hC, _hD, _ss);
+      if (d2 < 0.2 * 0.2 && sp > bestSp) { best = i; bestSp = sp; bs = _ss.s; neck = true; }
+    }
+    if (best < 0) return;
+    const wt = WEAPONS[a.eq.weapon!.type];
+    lerpP(_p, bl.prev[best], bl.cur[best], bs);
+    vSet(_v, bl.cur[best].x - bl.prev[best].x, bl.cur[best].y - bl.prev[best].y, bl.cur[best].z - bl.prev[best].z);
+    const vd = vNorm(v3(), _v);
+    let kind: StrikeKind = best >= N_BLADE ? 'blunt' : best >= N_BLADE - 2 && vDot(vd, bl.dir) > 0.6 ? 'thrust' : 'cut';
+    let mul = kind === 'cut' ? wt.cut : kind === 'thrust' ? wt.thrust : wt.blunt;
+    if (wt.head && best < N_BLADE) {
+      if ((best + 1) / N_BLADE < (wt.headFrom ?? 0.8)) { kind = 'blunt'; mul = wt.blunt * HAFT_POWER; }
+      else if (wt.head === 'mace') { kind = 'blunt'; mul = wt.blunt; }
+    }
+    const base = kind === 'thrust' ? 30 : kind === 'cut' ? 26 : 18;
+    const dmg = base * Math.max(0.2, mul) * clamp(Math.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);
+    c.hitVictims.add(HORSE_ID0 + h.id);
+    c.hitstop = Math.max(c.hitstop, clamp(0.035 + dmg * 0.002, 0.035, 0.1));
+    this.host.emit({ type: 'horseHit', horse: h.id, attacker: a.id, pos: vCopy(v3(), _p), dir: vd, damage: dmg, kind });
+    h.hurt(dmg, this.host.rng);
   }
 
   // ---------------------------------------------------------------- chute

@@ -784,6 +784,7 @@ export class Combat {
   /** Começa uma execução se houver vítima ao alcance. */
   tryExecute(): boolean {
     const k = this.k;
+    if (k.mount >= 0) return false;
     if (!k.eq.weapon && !k.eq.dagger) return false;
     const v = findExecVictim(k);
     if (!v) return false;

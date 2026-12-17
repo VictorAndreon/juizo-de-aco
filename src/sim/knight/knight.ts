@@ -19,6 +19,7 @@ import type { PhysicsWorld } from '../physics/jolt.ts';
 import type { SimEvent, VoiceCat } from '../events.ts';
 import type { WorldDef } from '../world/types.ts';
 import { surfaceAt } from '../world/surface.ts';
+import { HORSE, type Horse } from '../horse.ts';
 
 export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
 
@@ -37,6 +38,12 @@ export interface KnightHost {
   /** Fim da ação de saque (aplica o que pegou) e saque interrompido. */
   finishLoot?(k: Knight): void;
   cancelLoot?(k: Knight): void;
+  /** Cavalos (montaria). */
+  horses?: Horse[];
+  /** Cai do cavalo (derrubado ou morto). */
+  unseat?(k: Knight): void;
+  /** Terminou de descer do cavalo. */
+  finishDismount?(k: Knight): void;
 }
 
 /** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
@@ -125,6 +132,12 @@ export class Knight {
   execBy = -1;
   /** time (batalha em times) ou -1 = todos contra todos */
   team = -1;
+  /** cavalo montado (id) ou -1; 0..1 subindo/descendo da sela (mountDir 1 sobe, -1 desce) */
+  mount = -1;
+  mountT = 0;
+  mountDir = 0;
+  readonly mountFrom = v3();
+  private readonly mountIn: InputFrame = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, lockTarget: -1, slot: -1 };
   /** arremesso do agarrão ainda não aplicado no ragdoll (LOD cria o ragdoll depois) */
   private readonly throwVel = v3();
   private throwPending = false;
@@ -282,6 +295,12 @@ export class Knight {
   // ---------------- passo ----------------
   /** Antes do passo físico. */
   preStep(input: InputFrame) {
+    // montado: sem rolar, chutar, agarrar ou enfaixar (o Espaço é do cavalo)
+    if (this.mount >= 0) {
+      Object.assign(this.mountIn, input);
+      this.mountIn.buttons = input.buttons & ~(BTN.ROLL | BTN.KICK | BTN.GRAB | BTN.BANDAGE);
+      input = this.mountIn;
+    }
     this.input = input;
     if (this.frozen) return;
     this.pressed = input.buttons & ~this.prevButtons;
@@ -295,9 +314,40 @@ export class Knight {
     this.turnRateMul = c.act === 'kick' ? 0.3 : c.striking ? 0.25 : c.attacking ? 0.6 : c.act === 'parried' ? 0.3 : c.act === 'grab' || c.act === 'hold' ? 0.5 : 1;
     this.speedMul = c.act === 'kick' ? 0.2 : c.attacking ? (c.dash ? DASH.speed : 0.5) : c.act === 'bandage' ? 0.35 : c.act === 'parried' || c.act === 'recoil' ? 0.6
       : c.act === 'grab' ? 0.6 : c.act === 'hold' ? 0.3 : c.guard ? 0.7 : 1;
-    this.moveCapsule(input);
+    if (this.mount >= 0) this.mountedMove(input);
+    else this.moveCapsule(input);
     this.buildGhost();
     this.driveRagdoll();
+  }
+
+  /** Na sela: a cápsula segue o cavalo; o tronco olha para onde mira (até ~65° fora do eixo do cavalo). */
+  private mountedMove(input: InputFrame) {
+    const k = this;
+    const h = k.host.horses![k.mount];
+    k.mountT = clamp(k.mountT + (k.mountDir * DT) / HORSE.mountDur, 0, 1);
+    const s = smoothstep(0, 1, k.mountT);
+    h.saddle(_v);
+    const hop = k.mountDir !== 0 && k.mountT > 0 && k.mountT < 1 ? Math.sin(Math.PI * k.mountT) * 0.35 : 0;
+    const nx = lerp(k.mountFrom.x, _v.x, s), ny = lerp(k.mountFrom.y, _v.y - 0.95, s) + hop, nz = lerp(k.mountFrom.z, _v.z, s);
+    vSet(k.vel, (nx - k.pos.x) / DT, (ny - k.pos.y) / DT, (nz - k.pos.z) / DT);
+    vSet(k.pos, nx, ny, nz);
+    k.char.SetPosition(k.host.phys.rvec(nx, ny, nz));
+    k.onGround = true;
+    let aim = input.yaw;
+    const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
+    if (lock && !lock.dead && lock !== k) aim = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+    const target = h.yaw + clamp(wrapAngle(aim - h.yaw), -1.15, 1.15) * s;
+    k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(target - k.yaw), -8 * DT, 8 * DT));
+    qFromYaw(k.yawQ, k.yaw);
+    k.anim.sprint = h.speed > 6 && k.mountT >= 1;
+    k.anim.mount = s;
+    k.anim.mountYaw = wrapAngle(h.yaw - k.yaw);
+    k.anim.mountRear = h.rear;
+    k.anim.mountBank = h.lean;
+    k.anim.mountGait = h.gait;
+    k.anim.mountPhase = h.gaitPhase;
+    if (k.mountDir < 0 && k.mountT <= 0) k.host.finishDismount?.(k);
+    else if (k.mountDir > 0 && k.mountT >= 1) k.mountDir = 0;
   }
 
   private updateStats() {
@@ -357,7 +407,7 @@ export class Knight {
       case 'stand': {
         if (k.balance <= 0) { k.fall(); break; }
         if (k.legless()) { k.fall(2.5); break; }
-        if (k.pressed & BTN.ROLL && k.canAct() && k.stamina > 12) k.startRoll(input);
+        if (k.pressed & BTN.ROLL && k.mount < 0 && k.canAct() && k.stamina > 12) k.startRoll(input);
         break;
       }
       case 'roll':
@@ -409,6 +459,7 @@ export class Knight {
 
   fall(extra = 0) {
     if (this.state === 'down' || this.state === 'dead') return;
+    if (this.mount >= 0) { this.host.unseat?.(this); extra += 0.6; }
     this.setState('down', 1.3 + extra + this.weight * 0.3);
     this.strengthMul = 0.04; this.strengthRecover = 0;
     this.host.emit({ type: 'fall', knight: this.id, pos: vCopy(v3(), this.body.pos[B.Pelvis]) });
@@ -812,6 +863,7 @@ export class Knight {
   die(killer: number, cause: string, region: DeathRegion, voice: VoiceCat = 'death') {
     if (this.dead) return;
     this.dead = true;
+    if (this.mount >= 0) this.host.unseat?.(this);
     this.hp = Math.min(this.hp, 0);
     this.killer = killer;
     this.setState('dead');

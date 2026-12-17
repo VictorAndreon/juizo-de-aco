@@ -16,6 +16,10 @@ import { SimWeather } from './world/weather.ts';
 import type JoltNS from 'jolt-physics/wasm-compat';
 import { BattleRoyale, type BrOpts } from './br/br.ts';
 import { PhysLod } from './knight/lod.ts';
+import { Horse, HORSE } from './horse.ts';
+import { applyStrike } from './combat/hits.ts';
+import { computeStrike } from './combat/damage.ts';
+import { B, BONES } from './skeleton.ts';
 
 const NEUTRAL = neutralInput();
 
@@ -55,6 +59,9 @@ export class Sim {
   readonly inputLog: InputFrame[][] = [];
   recordInputs = false;
   readonly knights: Knight[] = [];
+  /** Cavalos (montaria). */
+  readonly horses: Horse[] = [];
+  readonly horseVsHorse: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly charVsChar: JoltNS.CharacterVsCharacterCollisionSimple;
   readonly hits: HitSystem;
   readonly weather: SimWeather;
@@ -74,6 +81,7 @@ export class Sim {
     this.phys = new PhysicsWorld();
     this.world = cfg.world ?? sandboxWorld();
     this.charVsChar = new this.phys.J.CharacterVsCharacterCollisionSimple();
+    this.horseVsHorse = new this.phys.J.CharacterVsCharacterCollisionSimple();
     this.hits = new HitSystem(this);
     this.weather = new SimWeather(this.world, this.rng.fork(77));
     for (const s of this.world.statics) if (!s.noCollide) this.phys.addStaticBox(s.pos, s.half, s.rot);
@@ -107,8 +115,80 @@ export class Sim {
 
   emit(e: SimEvent) { this.events.push(e); }
 
-  // ganchos do cavaleiro (saque do battle royale)
-  interact(k: Knight): boolean { return this.br?.interact(k) ?? false; }
+  // ganchos do cavaleiro (cavalo, saque do battle royale)
+  interact(k: Knight): boolean {
+    if (k.mount >= 0) { this.dismount(k); return true; }
+    const h = this.nearHorse(k);
+    if (h) { this.mountHorse(k, h); return true; }
+    return this.br?.interact(k) ?? false;
+  }
+
+  addHorse(pos: V3, yaw: number): Horse {
+    const h = new Horse(this, this.horses.length, pos, yaw, this.rng.int(4));
+    this.horses.push(h);
+    return h;
+  }
+
+  /** Cavalo livre ao alcance de E. */
+  nearHorse(k: Knight): Horse | null {
+    if (k.state !== 'stand' || k.dead || k.mount >= 0) return null;
+    let best: Horse | null = null, bd = HORSE.mountRange;
+    for (const h of this.horses) {
+      if (!h.free) continue;
+      const d = Math.hypot(h.pos.x - k.pos.x, h.pos.z - k.pos.z);
+      if (d < bd && Math.abs(h.pos.y - k.pos.y) < 1.2) { bd = d; best = h; }
+    }
+    return best;
+  }
+
+  mountHorse(k: Knight, h: Horse) {
+    if (!h.free || k.mount >= 0) return;
+    h.rider = k.id;
+    k.mount = h.id; k.mountT = 0; k.mountDir = 1;
+    vCopy(k.mountFrom, k.pos);
+    k.combat.interrupt();
+    this.emit({ type: 'mount', knight: k.id, horse: h.id, on: true, thrown: false });
+  }
+
+  /** Desce pelo lado esquerdo (só devagar). */
+  dismount(k: Knight) {
+    const h = this.horses[k.mount];
+    if (!h || k.mountDir !== 0 || Math.abs(h.speed) > 3 || h.state !== 'stand') return;
+    h.rider = -1;
+    k.mountDir = -1;
+    h.sideGround(k.mountFrom);
+  }
+
+  finishDismount(k: Knight) {
+    const h = this.horses[k.mount];
+    k.mount = -1; k.mountDir = 0; k.mountT = 0; k.anim.mount = 0;
+    k.teleportCapsule(k.pos.x, k.pos.y, k.pos.z);
+    if (h) this.emit({ type: 'mount', knight: k.id, horse: h.id, on: false, thrown: false });
+  }
+
+  /** Derrubado ou morto na sela: solta-se do cavalo (o corpo cai com a velocidade que tinha). */
+  unseat(k: Knight) {
+    const h = this.horses[k.mount];
+    if (h && h.rider === k.id) h.rider = -1;
+    k.mount = -1; k.mountDir = 0; k.mountT = 0; k.anim.mount = 0;
+    k.onGround = false;
+    if (h) this.emit({ type: 'mount', knight: k.id, horse: h.id, on: false, thrown: true });
+  }
+
+  /** Coice ou atropelo: pancada no tronco de quem foi pego (o atacante é quem monta). */
+  horseStrike(h: Horse, v: Knight, speed: number, dir: V3, power: number) {
+    const a = h.rider >= 0 ? this.knights[h.rider] : null;
+    if (!a || v.invulnerable) return;
+    const bone = B.Chest, region = BONES[bone].region;
+    const res = computeStrike({
+      kind: 'kick', speed, weapon: null, quality: 'common', power, grip: 'normal', bone, region, t: 0.5, angle: 0, edge: 1,
+      layers: v.eq.layersAt(region), roll: this.rng.next(), roll2: this.rng.next(), victimWeight: v.weight, closedHelmet: false,
+    });
+    if (!res.hit) return;
+    res.stagger = true;
+    const p = v.body.pos[bone];
+    applyStrike(this, a, v, bone, region, v3(p.x, p.y, p.z), v3(dir.x, dir.y, dir.z), v3(-dir.x, 0, -dir.z), speed, 'kick', res);
+  }
   finishLoot(k: Knight) { this.br?.finishLoot(k); }
   cancelLoot(k: Knight) { this.br?.cancelLoot(k); }
 
@@ -149,6 +229,10 @@ export class Sim {
   step(inputs: InputFrame[] = []) {
     this.events = [];
     if (this.recordInputs) this.inputLog.push(inputs.map((i) => ({ ...i })));
+    for (const h of this.horses) {
+      const r = h.rider >= 0 ? this.knights[h.rider] : null;
+      h.step(r && !r.dead && r.mountT >= 1 ? inputs[r.id] ?? NEUTRAL : null, r);
+    }
     for (let i = 0; i < this.knights.length; i++) this.knights[i].preStep(inputs[i] ?? NEUTRAL);
     this.phys.step(DT);
     for (const k of this.knights) k.postStep();
@@ -175,6 +259,7 @@ export class Sim {
       mix(k.pos.x); mix(k.pos.z); mix(k.yaw); mix(k.hp); mix(k.stamina);
       for (const p of k.body.pos) { mix(p.x); mix(p.y); mix(p.z); }
     }
+    for (const h of this.horses) { mix(h.pos.x); mix(h.pos.y); mix(h.pos.z); mix(h.yaw); mix(h.hp); mix(h.speed); }
     return h >>> 0;
   }
 
@@ -182,6 +267,8 @@ export class Sim {
 
   dispose() {
     for (const k of this.knights) k.dispose();
+    for (const h of this.horses) h.dispose();
+    this.phys.J.destroy(this.horseVsHorse);
     this.phys.J.destroy(this.charVsChar);
     this.phys.dispose();
   }

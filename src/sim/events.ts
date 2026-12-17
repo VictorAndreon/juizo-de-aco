@@ -35,7 +35,13 @@ export type SimEvent =
   | { type: 'bandage'; knight: number; done: boolean }
   | { type: 'zone'; stage: number; radius: number; nextRadius: number; time: number }
   | { type: 'thunder'; delay: number; intensity: number }
-  | { type: 'announce'; text: string };
+  | { type: 'announce'; text: string }
+  /** cavalo: casco, relincho, empinar/pisotear, atropelo, batida no muro, dor, morte */
+  | { type: 'horse'; horse: number; what: 'hoof' | 'neigh' | 'stomp' | 'trample' | 'crash' | 'hurt' | 'scream' | 'death'; pos: V3; speed: number }
+  /** golpe de lâmina no cavalo */
+  | { type: 'horseHit'; horse: number; attacker: number; pos: V3; dir: V3; damage: number; kind: StrikeKind }
+  /** montar (on) / desmontar ou cair do cavalo */
+  | { type: 'mount'; knight: number; horse: number; on: boolean; thrown: boolean };
 
 export type GrappleMove = 'throw' | 'disarm' | 'pommel' | 'shove' | 'break' | 'release';
 

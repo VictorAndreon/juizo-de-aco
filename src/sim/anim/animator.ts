@@ -2,7 +2,7 @@
 // Pernas por IK de pés (marcha), tronco por ângulos, braços por IK seguindo a espada (referencial do peito).
 import { ANKLE_HEIGHT, B, FOREARM_LEN, GRIP_LOCAL, SHIN_LEN, THIGH_LEN, UPPER_ARM_LEN } from '../skeleton.ts';
 import {
-  DEG, clamp, lerp, q4, qCopy, qFromAxisAngle, qFromEulerYXZ, qIdentity, qMul, qRot, smoothstep, v3, vAdd,
+  DEG, clamp, lerp, q4, qCopy, qFromAxisAngle, qFromEulerYXZ, qIdentity, qMul, qRot, qSlerp, smoothstep, v3, vAdd,
   vAddScaled, vCopy, vNorm, vSet, type Q4, type V3,
 } from '../math.ts';
 import { Pose, WorldPose, forwardKinematics } from './pose.ts';
@@ -64,6 +64,8 @@ export interface AnimInput {
   swordInYaw: boolean;
   /** agarrão: alvo da mão esquerda no referencial de yaw e quanto ela vai até ele (0 = na empunhadura/solta) */
   grabL: V3; grabAmt: number;
+  /** montado: 0 = a pé, 1 = na sela; yaw do cavalo relativo ao corpo, empinar 0..1, inclinação na curva, andamento e fase */
+  mount: number; mountYaw: number; mountRear: number; mountBank: number; mountGait: number; mountPhase: number;
   /** cabeça/ombros cortados etc. não afetam o fantasma */
 }
 
@@ -72,7 +74,7 @@ export function newAnimInput(): AnimInput {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
     sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
-    grabL: v3(), grabAmt: 0,
+    grabL: v3(), grabAmt: 0, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
   };
 }
 
@@ -138,10 +140,34 @@ function lowerBody(a: AnimInput, pose: Pose) {
     const pq = eul(_q, -12 * ext, 0, 0);
     qMul(pose.rot[B.Pelvis], pose.rot[B.Pelvis], pq);
   }
+  // montado: sentado na sela, pés nos estribos dos dois lados do cavalo
+  if (a.mount > 0) mountedLegs(a, pose);
   // reação a golpe: a pelve recua
   if (a.hitReactAmt > 0) {
     pose.pelvis.x += a.hitReact.x * 0.08 * a.hitReactAmt;
     pose.pelvis.z += a.hitReact.z * 0.08 * a.hitReactAmt;
+  }
+}
+
+function mountedLegs(a: AnimInput, pose: Pose) {
+  const m = a.mount;
+  const th = a.mountYaw, c = Math.cos(th), sn = Math.sin(th);
+  // galope: o cavaleiro se levanta um pouco nos estribos e se curva; empinando, deita no pescoço
+  const gal = a.mountGait >= 3 ? 1 : a.mountGait === 2 ? 0.4 : 0;
+  const post = a.mountGait === 2 ? Math.max(0, Math.sin(a.mountPhase * 2)) * 0.04 : 0;
+  pose.pelvis.x = lerp(pose.pelvis.x, 0, m);
+  pose.pelvis.z = lerp(pose.pelvis.z, 0, m);
+  pose.pelvis.y = lerp(pose.pelvis.y, 0.95 + gal * 0.05 + post, m);
+  eul(_q, 6 + gal * 14 + a.mountRear * 22 + a.torsoPitch * 0.15, a.torsoYaw * 0.2, a.mountBank / DEG * 0.8 + a.torsoRoll * 0.2);
+  qSlerp(pose.rot[B.Pelvis], pose.rot[B.Pelvis], _q, m);
+  for (const [ft, sx] of [[_footR, -1], [_footL, 1]] as const) {
+    const lx = sx * 0.34, lz = 0.16 - gal * 0.05, ly = 0.4 + gal * 0.04;
+    const x = lx * c + lz * sn, z = -lx * sn + lz * c;
+    ft.pos.x = lerp(ft.pos.x, x, m);
+    ft.pos.z = lerp(ft.pos.z, z, m);
+    ft.pos.y = lerp(ft.pos.y, ly, m);
+    ft.yaw = lerp(ft.yaw, th + sx * 0.25, m);
+    ft.pitch = lerp(ft.pitch, 18 * DEG, m);
   }
 }
 

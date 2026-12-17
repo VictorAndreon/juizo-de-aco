@@ -728,7 +728,8 @@ export class Combat {
         const ap = bowPitch(input);
         bowAimPose(_tmp, ap, BOW_TWIST * DEG);
         pitch = -ap * BOW_TORSO / DEG;
-        yaw = BOW_TWIST * (this.phase === 'wind' ? smoothstep(0, 0.4, u) : 1 - smoothstep(0.3, 1, u));
+        // arco na mão esquerda (a pose é espelhada na animação): o ombro esquerdo vai para o alvo
+        yaw = -BOW_TWIST * (this.phase === 'wind' ? smoothstep(0, 0.4, u) : 1 - smoothstep(0.3, 1, u));
         if (this.phase === 'wind') {
           // ergue o arco e puxa a corda até o queixo (a mão esquerda leva a corda)
           lerpSword(tgt, this.from, _tmp, smoothstep(0, 0.45, u));
@@ -968,6 +969,7 @@ export class Combat {
     a.lunge = this.lunge;
     a.kick = this.act === 'kick' ? this.kick : 0;
     a.grabL = this.grabL;
+    a.bowString = this.act === 'draw';
     a.grabAmt = this.k.severed[B.HandL] || this.k.severed[B.ForearmL] ? 0 : this.grabAmt;
   }
 

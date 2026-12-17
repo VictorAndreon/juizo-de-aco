@@ -131,8 +131,9 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
   ], her2);
   addSide('leather', B.ShinR, B.ShinL, () => lathe([[0.046, -0.42], [0.044, -0.38], [0.049, -0.33], [0.057, -0.27], [0.064, -0.22]], { segs: 12 }), LEATHER);
   addSide('leather', B.FootR, B.FootL, () => [
-    ellipsoid(0.052, 0.046, 0.13, [0, -0.034, 0.045], { ws: 14, hs: 8 }),
-    cylinder(0.05, 0.054, 0.07, 10, [0, -0.01, -0.005]),
+    ellipsoid(0.043, 0.04, 0.142, [0, -0.038, 0.052], { ws: 14, hs: 8 }),
+    cylinder(0.045, 0.048, 0.07, 10, [0, -0.01, -0.005]),
+    box(0.07, 0.014, 0.25, [0, -0.072, 0.05]),
   ], LEATHER);
   // cinto
   add('leather', B.Pelvis, lathe([[0.181, 0.035], [0.183, 0.07]], { sz: 0.75 }), 0x3a2a1c);
@@ -322,7 +323,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       lathe([[0.047, -0.42], [0.048, -0.38], [0.058, -0.3], [0.073, -0.17], [0.071, -0.09], [0.06, -0.03], [0.064, 0.03]], { segs: 12, sz: 0.92 }),
       ellipsoid(0.044, 0.05, 0.028, [0, -0.005, 0.046], { ws: 10, hs: 6 }),
     ], MAIL);
-    addSide('mail', B.FootR, B.FootL, () => ellipsoid(0.056, 0.05, 0.134, [0, -0.032, 0.045], { theta1: Math.PI * 0.6, ws: 14, hs: 6 }), MAIL);
+    addSide('mail', B.FootR, B.FootL, () => ellipsoid(0.047, 0.044, 0.146, [0, -0.036, 0.052], { theta1: Math.PI * 0.6, ws: 14, hs: 6 }), MAIL);
   }
   if (legs === 'greaves') {
     addSide('plate', B.ThighR, B.ThighL, (s) => lathe([[0.084, -0.43], [0.092, -0.42], [0.103, -0.32], [0.118, -0.16], [0.122, -0.06], [0.118, -0.04]], {
@@ -338,8 +339,12 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       lathe([[0.052, -0.4], [0.056, -0.39], [0.059, -0.33], [0.075, -0.22], [0.083, -0.14], [0.078, -0.07], [0.074, -0.045], [0.076, -0.035]], { segs: 18, ridge: 0.06 }),
     ], STEEL);
     addSide('plate', B.FootR, B.FootL, () => [
-      ellipsoid(0.06, 0.052, 0.15, [0, -0.03, 0.055], { theta1: Math.PI * 0.55, ws: 16, hs: 7 }),
-      lathe([[0.054, -0.012], [0.057, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
+      // sola de placa longa e estreita, em lâminas, com bico
+      ellipsoid(0.048, 0.046, 0.17, [0, -0.034, 0.062], { theta1: Math.PI * 0.53, ws: 16, hs: 7 }),
+      ellipsoid(0.05, 0.048, 0.07, [0, -0.032, 0.03], { theta1: Math.PI * 0.5, ws: 14, hs: 5 }),
+      ellipsoid(0.05, 0.047, 0.05, [0, -0.033, 0.1], { theta1: Math.PI * 0.5, ws: 14, hs: 5 }),
+      ellipsoid(0.026, 0.026, 0.065, [0, -0.054, 0.215], { ws: 10, hs: 6 }),
+      lathe([[0.048, -0.012], [0.051, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
     ], STEEL);
   }
   cur = null;

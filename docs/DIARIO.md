@@ -407,3 +407,13 @@
   escapa mais para a garupa.
 - A pé: braços e pernas afinam no pulso e no tornozelo; bíceps/panturrilha com volume; olécrano e patela no pano e na
   malha; joelheira e cotoveleira de placa maiores com ponta. Prints em `prints/revisao-3/` (cav-, junta-, arco-).
+
+## Revisão visual 4
+- Cavalo: cabeça nova, um tubo longo da nuca ao focinho afinando (~59 cm), ganacha marcada, beiço e narinas, orelhas
+  maiores; cabeçada e chanfrão acompanham. Galope: a perna de trás não deita mais a canela (jarrete limitado a ~60°
+  para a frente); no começo do voo o boleto recolhe o casco, no fim a perna estica para pousar.
+- Arqueiro: o arco agora fica na mão esquerda estendida e a direita puxa a corda até o queixo (a pose do arco é
+  espelhada na animação; o tronco gira o ombro esquerdo para o alvo; flecha sai à esquerda). A solda física da mão
+  direita vira um toco com arco equipado. Tensionando, a câmera afasta 0,7 m, sobe e abre o ombro. Travado (Tab), a
+  mira do arco fica no peito do alvo com a tensão; a régua de altura do corpo a corpo não aparece mais com arco.
+- Sabatons longos e estreitos, em lâminas, com bico e sola; bota e malha do pé mais finas.

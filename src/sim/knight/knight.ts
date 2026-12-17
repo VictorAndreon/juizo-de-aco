@@ -214,6 +214,8 @@ export class Knight {
   private swordDef() {
     const w = this.eq.weapon;
     const wt = w ? WEAPONS[w.type] : null;
+    // arco vai na mão esquerda (só visual/IK): a mão direita, que tem a solda da arma, fica com um toco
+    if (wt?.head === 'bow') return { bladeLength: 0.14, bladeWidth: 0.02, gripLength: 0.06, guardWidth: 0.02, mass: 0.3 };
     return wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null;
   }
 
@@ -709,6 +711,7 @@ export class Knight {
     const w = this.eq.weapon;
     if (!w || this.severed[B.HandR]) a.sword = null;
     a.freeLeftArm = !!(this.severed[B.HandL] || this.severed[B.ForearmL]);
+    a.bowLeft = !!w && WEAPONS[w.type].head === 'bow' && !a.freeLeftArm;
     a.leftHandOffset = w ? -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45) : -0.1;
     a.legless = this.legless();
     if (this.state === 'getup') {

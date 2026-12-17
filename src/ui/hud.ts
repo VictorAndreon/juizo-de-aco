@@ -232,6 +232,16 @@ export class Hud {
     this.els['xh-label'].textContent = x.label;
   }
 
+  private xhAt = '';
+  /** Mira fora do centro (arco travado: no peito do alvo). null volta ao centro. */
+  crosshairAt(x: number | null, y = 0) {
+    const v = x === null ? '' : `${x.toFixed(0)}px|${y.toFixed(0)}px`;
+    if (v === this.xhAt) return;
+    this.xhAt = v;
+    const el = this.els.xhair;
+    if (x === null) { el.style.left = ''; el.style.top = ''; } else { el.style.left = `${x.toFixed(0)}px`; el.style.top = `${y.toFixed(0)}px`; }
+  }
+
   /** Marca discreta no inimigo que a mira magnética escolheu (o golpe vai nele). */
   softAt(x: number | null, y = 0) {
     const l = this.els.softmark;

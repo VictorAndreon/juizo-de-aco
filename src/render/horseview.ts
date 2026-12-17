@@ -125,10 +125,18 @@ export function legPose(p: number, g: GaitDef, front: boolean, H: number, pitch:
     const fl = g.flex * k;
     // joelho da frente dobra para trás; jarrete leva a canela para a frente. A dobra conta a partir da inclinação
     // da coxa: com a perna esticada para a frente, dobrar o joelho só endireitaria a canela e o casco afundaria
-    knee = _ik0.knee + (front ? fl + 2 * Math.max(0, -hip) * k : -(fl * 1.15 + 2 * Math.max(0, hip) * k));
-    fet = _ik0.fet + g.flex * 0.75 * Math.sin(Math.PI * Math.min(1, s * 1.2));
-    // garantia: no voo a ponta do casco não passa por dentro do chão (dobra mais joelho/jarrete se precisar)
-    for (let i = 0; i < 24 && hoofY(front, hip + pitch, knee, fet) < y + 0.06 * k; i++) knee += front ? 0.08 : -0.08;
+    // jarrete: dobra moderada (a canela nunca deita); quem recolhe o casco é o boleto
+    knee = _ik0.knee + (front ? fl + 2 * Math.max(0, -hip) * k : -Math.min(1.1, (g.flex * 0.75 + 1.6 * Math.max(0, hip)) * Math.sin(Math.PI * Math.min(1, s * 1.3))));
+    fet = _ik0.fet + g.flex * (front ? 0.75 : 0.9) * Math.sin(Math.PI * Math.min(1, s * 1.2));
+    // garantia: no voo a ponta do casco não passa por dentro do chão (atrás: dobra o boleto primeiro; a canela de
+    // trás nunca passa de ~60° para a frente, senão a perna vira um pau deitado)
+    for (let i = 0; i < 24 && hoofY(front, hip + pitch, knee, fet) < y + 0.05 * k; i++) {
+      if (front) knee += 0.08;
+      else if (s > 0.6 && hip + knee > -1.05) knee -= 0.05; // no fim do voo a perna já estica para pousar
+      else if (fet < 1.3) fet += 0.08;
+      else if (hip + knee > -1.05) knee -= 0.06;
+      else break;
+    }
   }
   out.hip += hip * w; out.knee += knee * w; out.fet += fet * w;
 }
@@ -194,6 +202,9 @@ export class HorsesView {
   private readonly pastern = limbGeometry([[0.02, 0.028], [0, 0.036], [-0.03, 0.03], [-0.08, 0.027], [-0.11, 0.034], [-0.135, 0.015]], 0.85, 1, 10);
   // pescoço: duas peças lisas que se encaixam (curva contínua da cernelha à nuca); a base é larga entre as paletas
   private readonly neckA = tubeUp([[-0.22, 0.03], [-0.17, 0.17], [-0.05, 0.215], [0.08, 0.205], [0.2, 0.18], [0.32, 0.155], [0.42, 0.14], [0.5, 0.1], [0.53, 0.02]], (y) => 0.6 + 0.3 * smooth(0.15, -0.15, y), 1, 16);
+  /** cabeça: tubo da nuca ao focinho (perfil ao longo de -Y), afinando; a ganacha funda embaixo, atrás */
+  private readonly headTube = limbGeometry([[0.03, 0.03], [0.0, 0.09], [-0.05, 0.122], [-0.12, 0.128], [-0.2, 0.108], [-0.28, 0.09], [-0.36, 0.079], [-0.44, 0.073], [-0.5, 0.075], [-0.545, 0.068], [-0.575, 0.045], [-0.59, 0.006]],
+    (y) => 0.74 + 0.08 * smooth(-0.4, -0.52, y), 1, 16, (y) => -0.045 * Math.exp(-(((y + 0.12) / 0.09) ** 2)) - 0.012 * smooth(-0.44, -0.56, y));
   private readonly neckB = tubeUp([[-0.15, 0.03], [-0.11, 0.125], [0, 0.142], [0.12, 0.125], [0.24, 0.106], [0.34, 0.096], [0.42, 0.086], [0.47, 0.05], [0.49, 0.015]], 0.6, 1, 16);
   // cauda: sabugo curto e o volume de crina que alarga até a ponta
   private readonly dock = limbGeometry([[0.04, 0.02], [0, 0.05], [-0.1, 0.042], [-0.2, 0.03], [-0.25, 0.012]], 0.9, 1, 10);
@@ -211,7 +222,7 @@ export class HorsesView {
     this.hairMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide }));
     this.eyeMat = this.mat(new THREE.MeshStandardNodeMaterial({ color: 0x050403, roughness: 0.12, metalness: 0.1 }));
     for (const g of [this.sph, this.cyl, this.taper, this.cone, this.box, this.hoof, this.ring, this.fUpper, this.fKnee, this.fCannon, this.hUpper, this.hHock,
-      this.hCannon, this.pastern, this.neckA, this.neckB, this.dock, ...this.tailHair, this.pad]) this.geos.push(g);
+      this.hCannon, this.pastern, this.neckA, this.neckB, this.headTube, this.dock, ...this.tailHair, this.pad]) this.geos.push(g);
   }
 
   private mat<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
@@ -386,37 +397,38 @@ export class HorsesView {
     }
     const head = grp(neck2, 0, 0.36, 0.3);
     // cabeça em cunha apontando para a frente e para baixo
-    add(head, sph, 'coat', 'head', 0, 0, 0.03, 0.105, 0.12, 0.14);
-    add(head, sph, 'coat', 'head', 0, -0.1, -0.01, 0.095, 0.115, 0.12, 0.5);
-    add(head, sph, 'coat', 'head', 0, -0.17, 0.14, 0.085, 0.09, 0.24, 0.9);
-    add(head, sph, 'coat', 'head', 0, -0.33, 0.26, 0.072, 0.078, 0.1, 0.9);
-    add(head, sph, 'coat', 'head', 0, -0.37, 0.21, 0.055, 0.04, 0.07, 0.9);
+    // longa, afinando da ganacha ao focinho (eixo ~52° abaixo da horizontal)
+    add(head, this.headTube, 'coat', 'head', 0, 0, 0.02, 1, 1, 1, -0.67);
+    add(head, sph, 'coat', 'head', 0, 0.01, 0.0, 0.085, 0.09, 0.1); // nuca
+    add(head, sph, 'coat', 'head', 0, -0.475, 0.305, 0.045, 0.03, 0.06, 0.9); // beiço de baixo
     for (const s of [-1, 1]) {
-      add(head, sph, 'eye', 'head', s * 0.035, -0.37, 0.3, 0.018, 0.024, 0.02, 0.9);
-      if (!coat.nightmare) add(head, sph, 'eye', 'head', s * 0.094, -0.02, 0.07, 0.022, 0.024, 0.022);
+      // ganacha: o disco redondo da bochecha, bem marcado atrás e embaixo
+      add(head, sph, 'coat', 'head', s * 0.05, -0.11, -0.015, 0.032, 0.088, 0.095, 0.35);
+      add(head, sph, 'eye', 'head', s * 0.04, -0.432, 0.37, 0.016, 0.024, 0.018, 0.9); // narinas
+      if (!coat.nightmare) add(head, sph, 'eye', 'head', s * 0.088, -0.035, 0.1, 0.021, 0.024, 0.024);
     }
     add(head, box, 'hair', 'hair', 0, 0.06, 0.08, 0.07, 0.16, 0.025, 0.95);
     const ears: THREE.Group[] = [];
     for (const s of [-1, 1]) {
-      const e = grp(head, s * 0.055, 0.11, -0.02);
+      const e = grp(head, s * 0.05, 0.08, -0.03);
       ears.push(e);
-      add(e, cone, 'coat', 'head', 0, 0.06, 0, 0.032, 0.13, 0.022, -0.15, 0, -s * 0.18);
+      add(e, cone, 'coat', 'head', 0, 0.09, 0, 0.042, 0.19, 0.03, -0.1, 0, -s * 0.16);
     }
     // cabeçada e embocadura de couro escuro
-    add(head, ring, 'leather', 'head', 0, -0.3, 0.22, 0.08, 0.035, 0.085, 0.9 - Math.PI / 2);
+    add(head, ring, 'leather', 'head', 0, -0.31, 0.27, 0.072, 0.035, 0.088, 0.9 - Math.PI / 2);
     for (const s of [-1, 1]) {
-      add(head, box, 'leather', 'head', s * 0.1, -0.12, 0.09, 0.012, 0.3, 0.022, -0.46);
-      add(head, sph, 'iron', 'head', s * 0.07, -0.34, 0.2, 0.018, 0.018, 0.018);
+      add(head, box, 'leather', 'head', s * 0.096, -0.15, 0.1, 0.012, 0.36, 0.022, -0.5);
+      add(head, sph, 'iron', 'head', s * 0.064, -0.43, 0.27, 0.018, 0.018, 0.018);
     }
     if (coat.nightmare) {
       // máscara de osso, chifre de ferro e órbitas com brasa
-      add(head, sph, 'bone', 'head', 0, -0.05, 0.13, 0.11, 0.08, 0.2, 0.75);
+      add(head, sph, 'bone', 'head', 0, -0.12, 0.22, 0.1, 0.07, 0.24, 0.9);
       add(head, cone, 'iron', 'head', 0, 0.12, 0.12, 0.035, 0.26, 0.035, 0.5);
       for (const s of [-1, 1]) add(head, sph, 'hair', 'hair', s * 0.1, -0.01, 0.07, 0.036, 0.036, 0.036);
     } else {
       // testeira de ferro (chanfrão) com crista
-      add(head, box, 'iron', 'head', 0, -0.1, 0.2, 0.14, 0.022, 0.3, 0.9);
-      add(head, box, 'iron', 'head', 0, -0.085, 0.21, 0.02, 0.03, 0.26, 0.9);
+      add(head, box, 'iron', 'head', 0, -0.13, 0.25, 0.13, 0.022, 0.34, 0.9);
+      add(head, box, 'iron', 'head', 0, -0.115, 0.26, 0.02, 0.03, 0.3, 0.9);
     }
 
     // ── patas: ombro/coxa → joelho/jarrete → boleto → quartela e casco

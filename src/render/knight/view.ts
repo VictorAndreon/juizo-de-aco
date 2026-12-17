@@ -113,6 +113,8 @@ class KnightVisual {
   readonly meshes: THREE.SkinnedMesh[] = [];
   private readonly bases: MeshBase[] = [];
   sword: THREE.Group | null = null;
+  /** osso que segura a arma (o arco vai na mão esquerda) */
+  swordBone: number = B.HandR;
   /** espada dentro do grupo da mão (invertida no mordschlag) */
   private swordInner: THREE.Group | null = null;
   swordKey = '';
@@ -305,8 +307,8 @@ class KnightVisual {
       st.onPiece.quaternion.copy(_qs.copy(ch.quaternion).multiply(st.axisInv));
     }
     if (this.sword) {
-      this.sword.position.copy(this.bones[B.HandR].position);
-      this.sword.quaternion.copy(this.bones[B.HandR].quaternion);
+      this.sword.position.copy(this.bones[this.swordBone].position);
+      this.sword.quaternion.copy(this.bones[this.swordBone].quaternion);
     }
   }
 
@@ -332,6 +334,7 @@ export class KnightsView {
       if (sk !== v.swordKey) { v.swordKey = sk; v.rebuildSword(k); }
       if (!k.severed[B.HandR]) v.setGrip(k.combat.grip);
       v.applyMarks(k);
+      v.swordBone = v.bow && !k.severed[B.HandL] && !k.severed[B.ForearmL] ? B.HandL : B.HandR;
       v.sync(k, alpha);
       if (v.bow) {
         const c = k.combat;

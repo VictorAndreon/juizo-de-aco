@@ -976,6 +976,7 @@ async function boot() {
       tp.mounted = camK.mount >= 0 && !camK.dead ? 1 : 0;
       runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
       tp.aimLift = lp ? input.lockAim : 0;
+      tp.bow = camK.combat.act === 'draw' && camK.combat.phase === 'wind' ? 1 : 0;
       tp.update(focus, lp, dt, downed);
       // travado: a câmera enquadra o alvo e o mouse vertical sobe/desce a mira por cima disso
       if (lp) {
@@ -1060,6 +1061,14 @@ async function boot() {
       }
     }
 
+    // arco travado (Tab): a mesma mira, presa no peito do alvo, com a tensão
+    let xhLock = false;
+    if (!xhair && p && !p.dead && p.combat.bow && m.lockTarget >= 0 && !cine.active && !useOrbit() && camK === p) {
+      const dr = p.combat.act === 'draw' && p.combat.phase === 'wind' ? p.combat.draw : -1;
+      xhair = { label: dr >= 0 ? `tensão ${Math.round(dr * 100)}% · peito` : p.eq.arrows > 0 ? 'peito' : 'sem flechas', on: true, reach: dr >= 0.95 };
+      xhLock = true;
+    }
+
     // HUD
     tv = null;
     if (hud.visible) {
@@ -1076,8 +1085,9 @@ async function boot() {
       }
       if (!shown) hud.lockAt(null);
       const hudOk = !!p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible;
-      hud.aim(hudOk && !xhair ? m.inputs[p!.id].pitch : null);
+      hud.aim(hudOk && !xhair && !p!.combat.bow ? m.inputs[p!.id].pitch : null);
       hud.crosshair(hudOk ? xhair : null);
+      hud.crosshairAt(xhLock && shown ? lx : null, ly);
       let sx: number | null = null, sy = 0;
       if (hudOk && softId >= 0) {
         const c = views.kv.bonePos(softId, B.Chest);

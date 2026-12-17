@@ -64,6 +64,10 @@ export interface AnimInput {
   swordInYaw: boolean;
   /** agarrão: alvo da mão esquerda no referencial de yaw e quanto ela vai até ele (0 = na empunhadura/solta) */
   grabL: V3; grabAmt: number;
+  /** arco: na mão esquerda (a pose da arma vem desenhada para a direita e é espelhada); a direita puxa a corda */
+  bowLeft: boolean;
+  /** tensionando: o alvo da mão do agarrão é a corda (espelhado para a direita) */
+  bowString: boolean;
   /** montado: 0 = a pé, 1 = na sela; yaw do cavalo relativo ao corpo, empinar 0..1, inclinação na curva, andamento e fase */
   mount: number; mountYaw: number; mountRear: number; mountBank: number; mountGait: number; mountPhase: number;
   /** cabeça/ombros cortados etc. não afetam o fantasma */
@@ -74,7 +78,7 @@ export function newAnimInput(): AnimInput {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
     sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
-    grabL: v3(), grabAmt: 0, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
+    grabL: v3(), grabAmt: 0, bowLeft: false, bowString: false, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
   };
 }
 
@@ -212,11 +216,24 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   const chestP = wp.pos[B.Chest], chestR = wp.rot[B.Chest];
   if (!a.sword) { freeArm(pose, 'R', a); if (!grabArm(a, pose, wp, null)) freeArm(pose, 'L', a); return; }
   // ponto e direções no referencial de yaw
-  if (a.swordInYaw) { vCopy(_p, a.sword.p); vCopy(_d, a.sword.d); vCopy(_e, a.sword.e); }
+  const mx = a.bowLeft ? -1 : 1;
+  if (a.swordInYaw) { vSet(_p, a.sword.p.x * mx, a.sword.p.y, a.sword.p.z); vSet(_d, a.sword.d.x * mx, a.sword.d.y, a.sword.d.z); vSet(_e, a.sword.e.x * mx, a.sword.e.y, a.sword.e.z); }
   else {
-    qRot(_p, chestR, a.sword.p); vAdd(_p, _p, chestP);
-    qRot(_d, chestR, a.sword.d);
-    qRot(_e, chestR, a.sword.e);
+    qRot(_p, chestR, vSet(_w, a.sword.p.x * mx, a.sword.p.y, a.sword.p.z)); vAdd(_p, _p, chestP);
+    qRot(_d, chestR, vSet(_w, a.sword.d.x * mx, a.sword.d.y, a.sword.d.z));
+    qRot(_e, chestR, vSet(_w, a.sword.e.x * mx, a.sword.e.y, a.sword.e.z));
+  }
+  if (a.bowLeft) {
+    // arco na esquerda estendida; a direita na corda (alvo da "mão do agarrão" espelhado) ou solta
+    handFromBlade(_hand, _d, _e);
+    solveArm(pose, wp, 'L', _p, _hand);
+    if (a.grabAmt > 0) {
+      const g = smoothstep(0, 1, a.grabAmt);
+      vSet(_hip, lerp(-0.22, a.bowString ? -a.grabL.x : a.grabL.x, g), lerp(0.98, a.grabL.y, g), lerp(0.16, a.grabL.z, g));
+      handFromBlade(_handL, GRAB_DR, GRAB_E);
+      solveArm(pose, wp, 'R', _hip, _handL);
+    } else freeArm(pose, 'R', a);
+    return;
   }
   // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
   handFromBlade(_hand, _d, _e);
@@ -233,6 +250,7 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
 
 const GRAB_REST = v3(0.24, 0.98, 0.16);
 const GRAB_D = vNorm(v3(), v3(-0.9, -0.25, 0.35)), GRAB_E = v3(0, 0, 1);
+const GRAB_DR = vNorm(v3(), v3(0.9, -0.25, 0.35));
 
 /** Mão esquerda no agarrão: da empunhadura (ou do lado do corpo) até o alvo. false = sem agarrão. */
 function grabArm(a: AnimInput, pose: Pose, wp: WorldPose, hilt: V3 | null): boolean {

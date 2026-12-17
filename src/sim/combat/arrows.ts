@@ -41,7 +41,7 @@ export interface ArrowHost extends HitHost {
 export function bowMuzzle(k: Knight, yaw: number, out: V3): V3 {
   const ch = k.body.pos[B.Chest];
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
-  return vSet(out, ch.x + fx * 0.62 - fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 + fx * 0.05);
+  return vSet(out, ch.x + fx * 0.62 + fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 - fx * 0.05); // arco na mão esquerda: flecha à esquerda
 }
 
 /** Flechas guardadas ao mesmo tempo (as mais velhas paradas somem primeiro). */

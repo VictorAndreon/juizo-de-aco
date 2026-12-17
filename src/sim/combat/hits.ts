@@ -117,6 +117,8 @@ export class HitSystem {
     const w = k.eq.weapon;
     if (!w || k.dead || k.severed[B.HandR]) { bl.ok = false; bl.maxSpd = 0; bl.spd.fill(0); return; }
     const wt = WEAPONS[w.type];
+    // arco: na mão esquerda (ver animator, bowLeft)
+    const H = k.anim.bowLeft ? B.HandL : B.HandR;
     const rev = k.combat.grip === 'mordschlag';
     const S = wt.bladeLength - 0.13;
     const Z = (z: number) => (rev ? S - z : z);
@@ -124,10 +126,10 @@ export class HitSystem {
     for (let i = 0; i < N_PTS; i++) {
       const z = i < N_BLADE ? BLADE_START + (wt.bladeLength * (i + 1)) / N_BLADE : i === IDX_GUARD ? GUARD_Z : -wt.gripLength + 0.02;
       vSet(_l, GRIP_LOCAL.x, GRIP_LOCAL.y, GRIP_LOCAL.z + Z(z));
-      qRot(_p, k.body.rot[B.HandR], _l);
-      vSet(bl.cur[i], _p.x + k.body.pos[B.HandR].x, _p.y + k.body.pos[B.HandR].y, _p.z + k.body.pos[B.HandR].z);
-      qRot(_p, k.prevBody.rot[B.HandR], _l);
-      vSet(bl.prev[i], _p.x + k.prevBody.pos[B.HandR].x, _p.y + k.prevBody.pos[B.HandR].y, _p.z + k.prevBody.pos[B.HandR].z);
+      qRot(_p, k.body.rot[H], _l);
+      vSet(bl.cur[i], _p.x + k.body.pos[H].x, _p.y + k.body.pos[H].y, _p.z + k.body.pos[H].z);
+      qRot(_p, k.prevBody.rot[H], _l);
+      vSet(bl.prev[i], _p.x + k.prevBody.pos[H].x, _p.y + k.prevBody.pos[H].y, _p.z + k.prevBody.pos[H].z);
     }
     let mx = 0;
     for (let i = 0; i < N_PTS; i++) {
@@ -138,8 +140,8 @@ export class HitSystem {
       if (bl.lastSpd[i] > mx) mx = bl.lastSpd[i];
     }
     bl.maxSpd = mx;
-    qRot(bl.dir, k.body.rot[B.HandR], vSet(_l, 0, 0, rev ? -1 : 1));
-    qRot(bl.edge, k.body.rot[B.HandR], vSet(_l, 0, -1, 0));
+    qRot(bl.dir, k.body.rot[H], vSet(_l, 0, 0, rev ? -1 : 1));
+    qRot(bl.edge, k.body.rot[H], vSet(_l, 0, -1, 0));
     bl.reversed = rev;
     bl.ok = true;
   }

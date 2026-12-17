@@ -397,3 +397,13 @@
   a adaga. No BR luta de até 22 m.
 - Visual: arco com braços curvos, corda que acompanha a tensão e vibra, flecha encaixada; tronco gira 40° de lado.
   Sons de corda, cravada, quebra e resvalo. Prints: `npm run shots -- arco-`. 125 testes (+9 em `arqueiro.test.ts`).
+
+## Revisão visual 3: formas
+- Cavalo: pernas em perfil de torno (antebraço/gaskin afinando, joelho e jarrete angulosos com ponta do jarrete,
+  canela fina, boleto, quartela inclinada e casco). Pescoço é um tubo único em curva da cernelha à nuca, com crina em
+  cima; a testeira de ferro virou lâminas sobre a crista. Cauda de crina: sabugo curto e mechas que caem e balançam
+  atrasadas. Sela baixa e curva sobre o dorso, assento fino, arções pequenos, cilha fina, loros e estribos.
+- Cavaleiro montado: pé alvo logo à frente do quadril (perto do cotovelo do cavalo), canela vertical; o pé não
+  escapa mais para a garupa.
+- A pé: braços e pernas afinam no pulso e no tornozelo; bíceps/panturrilha com volume; olécrano e patela no pano e na
+  malha; joelheira e cotoveleira de placa maiores com ponta. Prints em `prints/revisao-3/` (cav-, junta-, arco-).

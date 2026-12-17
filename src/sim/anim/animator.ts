@@ -162,14 +162,14 @@ function mountedLegs(a: AnimInput, pose: Pose) {
   eul(_q, 6 + gal * 14 + a.mountRear * 22 + a.torsoPitch * 0.15, th / DEG, a.mountBank / DEG * 0.8 + a.torsoRoll * 0.2);
   qSlerp(pose.rot[B.Pelvis], pose.rot[B.Pelvis], _q, m);
   for (const [ft, sx] of [[_footR, -1], [_footL, 1]] as const) {
-    // assento de cavaleiro de armadura: estribo comprido, coxa descendo ao longo da sela (~35°), joelho meio dobrado,
-    // canela quase vertical e o pé embaixo do joelho; no galope ele sobe a pelve e o joelho dobra mais
-    const lx = sx * 0.3, lz = 0.02 - gal * 0.03, ly = 0.2;
+    // assento de cavaleiro de armadura: estribo comprido, a perna desce quase reta do quadril e o pé fica no estribo,
+    // um pouco à frente do quadril (logo atrás do cotovelo do cavalo); no galope ele sobe a pelve e firma o pé à frente
+    const lx = sx * 0.33, lz = 0.2 + gal * 0.06, ly = 0.1;
     const x = lx * c + lz * sn, z = -lx * sn + lz * c;
     ft.pos.x = lerp(ft.pos.x, x, m);
     ft.pos.z = lerp(ft.pos.z, z, m);
     ft.pos.y = lerp(ft.pos.y, ly, m);
-    ft.yaw = lerp(ft.yaw, th + sx * 0.25, m);
+    ft.yaw = lerp(ft.yaw, th + sx * 0.5, m);
     ft.pitch = lerp(ft.pitch, 18 * DEG, m);
   }
 }

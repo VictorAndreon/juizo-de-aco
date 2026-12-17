@@ -117,13 +117,19 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
   }
   // mangas
   addSide('cloth', B.UpperArmR, B.UpperArmL, () => [
-    lathe([[0.058, -0.31], [0.064, -0.2], [0.07, -0.08], [0.072, -0.01], [0.06, 0.05], [0.03, 0.075]], { segs: 14 }),
+    lathe([[0.05, -0.31], [0.055, -0.275], [0.066, -0.2], [0.073, -0.12], [0.072, -0.03], [0.06, 0.05], [0.03, 0.075]], { segs: 14 }),
   ], torsoCloth, (s) => ({ bone: s < 0 ? B.ForearmR : B.ForearmL, w: (_x, y) => ss(-0.24, -0.31, y) * 0.5 }));
-  addSide('cloth', B.ForearmR, B.ForearmL, () => lathe([[0.044, -0.25], [0.05, -0.16], [0.058, -0.05], [0.06, 0.02]], { segs: 12 }), torsoCloth);
+  addSide('cloth', B.ForearmR, B.ForearmL, () => [
+    lathe([[0.033, -0.25], [0.036, -0.22], [0.045, -0.15], [0.055, -0.08], [0.058, -0.035], [0.052, 0.005], [0.046, 0.03]], { segs: 12, sz: 0.84 }),
+    ellipsoid(0.03, 0.034, 0.024, [0, 0.0, -0.036], { ws: 10, hs: 6 }),
+  ], torsoCloth);
   // calças e botas
-  addSide('cloth', B.ThighR, B.ThighL, () => lathe([[0.072, -0.47], [0.085, -0.36], [0.098, -0.2], [0.102, -0.08], [0.098, 0.03]], { segs: 14 }), her2);
-  addSide('cloth', B.ShinR, B.ShinL, () => lathe([[0.05, -0.3], [0.06, -0.22], [0.068, -0.12], [0.064, -0.02], [0.07, 0.03]], { segs: 12 }), her2);
-  addSide('leather', B.ShinR, B.ShinL, () => lathe([[0.056, -0.42], [0.056, -0.36], [0.06, -0.26], [0.066, -0.22]], { segs: 12 }), LEATHER);
+  addSide('cloth', B.ThighR, B.ThighL, () => lathe([[0.062, -0.47], [0.07, -0.43], [0.09, -0.32], [0.101, -0.18], [0.104, -0.07], [0.098, 0.03]], { segs: 14 }), her2);
+  addSide('cloth', B.ShinR, B.ShinL, () => [
+    lathe([[0.05, -0.3], [0.056, -0.24], [0.067, -0.16], [0.066, -0.09], [0.056, -0.03], [0.058, 0.03]], { segs: 12, sz: 0.92 }),
+    ellipsoid(0.04, 0.046, 0.026, [0, -0.005, 0.044], { ws: 10, hs: 6 }),
+  ], her2);
+  addSide('leather', B.ShinR, B.ShinL, () => lathe([[0.046, -0.42], [0.044, -0.38], [0.049, -0.33], [0.057, -0.27], [0.064, -0.22]], { segs: 12 }), LEATHER);
   addSide('leather', B.FootR, B.FootL, () => [
     ellipsoid(0.052, 0.046, 0.13, [0, -0.034, 0.045], { ws: 14, hs: 8 }),
     cylinder(0.05, 0.054, 0.07, 10, [0, -0.01, -0.005]),
@@ -203,7 +209,7 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       const phi0 = s < 0 ? -Math.PI + 0.1 : 0.1, phi1 = s < 0 ? -0.1 : Math.PI - 0.1;
       add('mail', B.Pelvis, twoSided([[0.214, -0.44], [0.2, -0.28], [0.189, -0.14], [0.185, -0.06]], { sz: 0.82, phi0, phi1, segs: 12 }), MAIL, skirtBlend(s));
     }
-    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.075, -0.24], [0.078, -0.12], [0.08, -0.02], [0.068, 0.05], [0.035, 0.08]], { segs: 14 }), MAIL);
+    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.064, -0.24], [0.072, -0.17], [0.079, -0.07], [0.08, -0.02], [0.068, 0.05], [0.035, 0.08]], { segs: 14 }), MAIL);
     // sobreveste (tabardo) com a cor heráldica
     add('cloth', B.Chest, lathe([[0.19, -0.06], [0.204, 0.02], [0.217, 0.1], [0.212, 0.16], [0.182, 0.215]], { sz: 0.71, ridge: 0.05, ridgeSharp: 3, backFlat: 0.1 }), her);
     add('cloth', B.Abdomen, lathe([[0.18, -0.04], [0.175, 0.05], [0.18, 0.14], [0.194, 0.22]], { sz: 0.76 }), her);
@@ -265,11 +271,11 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
   // ---------------- braços ----------------
   cur = arms === 'mailsleeves' ? eq.armor.arms : eq.armor.chest;
   if (arms === 'mailsleeves' || chest === 'hauberk') {
-    addSide('mail', B.ForearmR, B.ForearmL, () => lathe([[0.05, -0.24], [0.056, -0.15], [0.064, -0.04], [0.068, 0.03]], { segs: 12 }), MAIL);
+    addSide('mail', B.ForearmR, B.ForearmL, () => lathe([[0.039, -0.24], [0.043, -0.2], [0.053, -0.13], [0.063, -0.06], [0.066, -0.01], [0.058, 0.035]], { segs: 12, sz: 0.86 }), MAIL);
   }
   cur = eq.armor.arms;
   if (arms === 'mailsleeves' && chest !== 'hauberk') {
-    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.072, -0.3], [0.076, -0.15], [0.079, -0.03], [0.066, 0.05], [0.034, 0.078]], { segs: 14 }), MAIL);
+    addSide('mail', B.UpperArmR, B.UpperArmL, () => lathe([[0.056, -0.3], [0.063, -0.25], [0.075, -0.14], [0.079, -0.03], [0.066, 0.05], [0.034, 0.078]], { segs: 14 }), MAIL);
   }
   if (arms === 'vambraces') {
     const big = gothic ? 1.12 : 1;
@@ -279,21 +285,22 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       lathe([[0.104 * big, -0.07], [0.11 * big, -0.03], [0.108 * big, -0.015]], { phi0: s < 0 ? -Math.PI : -0.3, phi1: s < 0 ? 0.3 : Math.PI, segs: 14, offset: [s * 0.01, 0, 0] }),
       lathe([[0.094, -0.11], [0.1, -0.075], [0.098, -0.062]], { phi0: s < 0 ? -Math.PI : -0.3, phi1: s < 0 ? 0.3 : Math.PI, segs: 14, offset: [s * 0.008, 0, 0] }),
       // braçal superior
-      lathe([[0.072, -0.27], [0.078, -0.26], [0.08, -0.16], [0.083, -0.1]], { segs: 16 }),
+      lathe([[0.064, -0.27], [0.07, -0.26], [0.077, -0.19], [0.083, -0.1]], { segs: 16 }),
     ], STEEL);
     addSide('plate', B.ForearmR, B.ForearmL, (s) => [
       // cotoveleira com asa
-      ellipsoid(0.068, 0.075, 0.06, [0, 0.0, -0.03], { phi0: Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      ellipsoid(0.07, 0.078, 0.066, [0, 0.0, -0.032], { phi0: Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      ellipsoid(0.026, 0.036, 0.024, [0, 0.0, -0.088], { ws: 8, hs: 6 }),
       lathe([[0.0, 0.0], [0.05, 0.004], [0.062, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.064, -0.0, -0.02] }),
       lathe([[0.062, 0.0], [0.05, -0.004], [0.0, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.064, -0.0, -0.02] }),
       // antebraço
-      lathe([[0.056, -0.225], [0.06, -0.215], [0.064, -0.12], [0.068, -0.05], [0.066, -0.035]], { segs: 16 }),
+      lathe([[0.046, -0.225], [0.05, -0.215], [0.054, -0.17], [0.063, -0.1], [0.068, -0.05], [0.066, -0.035]], { segs: 16, sz: 0.9 }),
     ], STEEL);
   }
   cur = eq.armor.gauntlets;
   if (gaunt === 'gauntlets') {
     addSide('plate', B.HandR, B.HandL, (s) => [
-      lathe([[0.05, -0.035], [0.056, -0.01], [0.07, 0.04], [0.074, 0.055]], { segs: 14 }),
+      lathe([[0.046, -0.035], [0.05, -0.01], [0.062, 0.035], [0.067, 0.052]], { segs: 14 }),
       box(0.07, 0.082, 0.096, [0, -0.08, 0.004]),
       box(0.074, 0.03, 0.1, [0, -0.115, 0.004]),
       ellipsoid(0.022, 0.034, 0.024, [s * 0.034, -0.058, 0.048]),
@@ -310,25 +317,29 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
   // ---------------- pernas ----------------
   cur = eq.armor.legs;
   if (legs === 'chausses') {
-    addSide('mail', B.ThighR, B.ThighL, () => lathe([[0.08, -0.47], [0.092, -0.36], [0.106, -0.2], [0.11, -0.08], [0.106, 0.0]], { segs: 14 }), MAIL);
-    addSide('mail', B.ShinR, B.ShinL, () => lathe([[0.058, -0.42], [0.062, -0.3], [0.074, -0.13], [0.07, -0.02], [0.074, 0.03]], { segs: 12 }), MAIL);
+    addSide('mail', B.ThighR, B.ThighL, () => lathe([[0.068, -0.47], [0.076, -0.43], [0.096, -0.31], [0.108, -0.17], [0.11, -0.07], [0.106, 0.0]], { segs: 14 }), MAIL);
+    addSide('mail', B.ShinR, B.ShinL, () => [
+      lathe([[0.047, -0.42], [0.048, -0.38], [0.058, -0.3], [0.073, -0.17], [0.071, -0.09], [0.06, -0.03], [0.064, 0.03]], { segs: 12, sz: 0.92 }),
+      ellipsoid(0.044, 0.05, 0.028, [0, -0.005, 0.046], { ws: 10, hs: 6 }),
+    ], MAIL);
     addSide('mail', B.FootR, B.FootL, () => ellipsoid(0.056, 0.05, 0.134, [0, -0.032, 0.045], { theta1: Math.PI * 0.6, ws: 14, hs: 6 }), MAIL);
   }
   if (legs === 'greaves') {
-    addSide('plate', B.ThighR, B.ThighL, (s) => lathe([[0.096, -0.43], [0.104, -0.42], [0.11, -0.3], [0.12, -0.15], [0.122, -0.06], [0.118, -0.04]], {
+    addSide('plate', B.ThighR, B.ThighL, (s) => lathe([[0.084, -0.43], [0.092, -0.42], [0.103, -0.32], [0.118, -0.16], [0.122, -0.06], [0.118, -0.04]], {
       phi0: s < 0 ? -2.3 : -1.9, phi1: s < 0 ? 1.9 : 2.3, segs: 16,
     }), STEEL);
     addSide('plate', B.ShinR, B.ShinL, (s) => [
       // joelheira com asa
-      ellipsoid(0.072, 0.08, 0.05, [0, 0.0, 0.05], { phi0: -Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      ellipsoid(0.076, 0.086, 0.06, [0, -0.005, 0.054], { phi0: -Math.PI * 0.5, phiLen: Math.PI, ws: 12, hs: 8 }),
+      ellipsoid(0.03, 0.04, 0.026, [0, -0.005, 0.1], { ws: 8, hs: 6 }),
       lathe([[0.0, 0.0], [0.055, 0.004], [0.066, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.072, -0.0, 0.035] }),
       lathe([[0.066, 0.0], [0.055, -0.004], [0.0, 0.0]], { axis: 'x', segs: 14, offset: [s * 0.072, -0.0, 0.035] }),
       // greva
-      lathe([[0.062, -0.4], [0.066, -0.39], [0.07, -0.3], [0.085, -0.14], [0.08, -0.05], [0.08, -0.035]], { segs: 18, ridge: 0.06 }),
+      lathe([[0.052, -0.4], [0.056, -0.39], [0.059, -0.33], [0.075, -0.22], [0.083, -0.14], [0.078, -0.07], [0.074, -0.045], [0.076, -0.035]], { segs: 18, ridge: 0.06 }),
     ], STEEL);
     addSide('plate', B.FootR, B.FootL, () => [
       ellipsoid(0.06, 0.052, 0.15, [0, -0.03, 0.055], { theta1: Math.PI * 0.55, ws: 16, hs: 7 }),
-      lathe([[0.062, -0.012], [0.066, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
+      lathe([[0.054, -0.012], [0.057, 0.0]], { segs: 12, sz: 1.2, offset: [0, -0.01, 0.0] }),
     ], STEEL);
   }
   cur = null;

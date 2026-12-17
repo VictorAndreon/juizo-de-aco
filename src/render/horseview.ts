@@ -184,13 +184,34 @@ export class HorsesView {
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   private readonly hoof = new THREE.CylinderGeometry(0.78, 1, 1, 12);
   private readonly ring = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true);
+  // patas afinando, joelho/jarrete angulosos (seção de 6 lados), canela fina com o tendão atrás, boleto e quartela
+  private readonly fUpper = limbGeometry([[0.08, 0.02], [0.05, 0.08], [-0.04, 0.105], [-0.14, 0.1], [-0.26, 0.08], [-0.38, 0.058], [-0.47, 0.045], [-0.53, 0.025]], 0.8, 1.05, 12, (y) => (y > -0.16 ? -0.015 : 0));
+  private readonly fKnee = limbGeometry([[0.065, 0.02], [0.045, 0.044], [-0.02, 0.048], [-0.06, 0.04], [-0.085, 0.02]], 0.85, 1, 6, () => 0.004);
+  private readonly fCannon = limbGeometry([[-0.02, 0.03], [-0.06, 0.029], [-0.12, 0.025], [-0.22, 0.025], [-0.27, 0.031], [-0.31, 0.039], [-0.34, 0.035], [-0.36, 0.015]], 0.78, 1.22, 10, () => -0.004);
+  private readonly hUpper = limbGeometry([[0.1, 0.03], [0.06, 0.1], [-0.04, 0.14], [-0.16, 0.12], [-0.3, 0.085], [-0.42, 0.056], [-0.5, 0.046], [-0.55, 0.025]], 0.55, 1, 12);
+  private readonly hHock = limbGeometry([[0.075, 0.02], [0.05, 0.046], [0, 0.052], [-0.05, 0.043], [-0.085, 0.02]], 0.72, 1.15, 6, () => -0.012);
+  private readonly hCannon = limbGeometry([[-0.02, 0.032], [-0.06, 0.03], [-0.13, 0.026], [-0.25, 0.026], [-0.3, 0.032], [-0.34, 0.04], [-0.37, 0.036], [-0.39, 0.015]], 0.78, 1.22, 10, () => -0.004);
+  private readonly pastern = limbGeometry([[0.02, 0.028], [0, 0.036], [-0.03, 0.03], [-0.08, 0.027], [-0.11, 0.034], [-0.135, 0.015]], 0.85, 1, 10);
+  // pescoço: duas peças lisas que se encaixam (curva contínua da cernelha à nuca); a base é larga entre as paletas
+  private readonly neckA = tubeUp([[-0.22, 0.03], [-0.17, 0.17], [-0.05, 0.215], [0.08, 0.205], [0.2, 0.18], [0.32, 0.155], [0.42, 0.14], [0.5, 0.1], [0.53, 0.02]], (y) => 0.6 + 0.3 * smooth(0.15, -0.15, y), 1, 16);
+  private readonly neckB = tubeUp([[-0.15, 0.03], [-0.11, 0.125], [0, 0.142], [0.12, 0.125], [0.24, 0.106], [0.34, 0.096], [0.42, 0.086], [0.47, 0.05], [0.49, 0.015]], 0.6, 1, 16);
+  // cauda: sabugo curto e o volume de crina que alarga até a ponta
+  private readonly dock = limbGeometry([[0.04, 0.02], [0, 0.05], [-0.1, 0.042], [-0.2, 0.03], [-0.25, 0.012]], 0.9, 1, 10);
+  private readonly tailHair = [0, 1, 2, 3, 4].map((i) => {
+    const r0 = 0.026 + i * 0.008, r1 = 0.034 + i * 0.008;
+    return limbGeometry(i < 4 ? [[0.03, r0 * 0.4], [0, r0], [-0.1, (r0 + r1) / 2], [-0.19, r1], [-0.22, r1 * 0.5]]
+      : [[0.03, r0 * 0.4], [0, r0], [-0.08, r1], [-0.17, r1 * 0.6], [-0.24, 0.01]], 0.85, 1, 10);
+  });
+  /** manta da sela: casca curva sobre o dorso */
+  private readonly pad = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true, -1.15, 2.3);
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
     this.coatMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.04 }));
     this.hairMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide }));
     this.eyeMat = this.mat(new THREE.MeshStandardNodeMaterial({ color: 0x050403, roughness: 0.12, metalness: 0.1 }));
-    for (const g of [this.sph, this.cyl, this.taper, this.cone, this.box, this.hoof, this.ring]) this.geos.push(g);
+    for (const g of [this.sph, this.cyl, this.taper, this.cone, this.box, this.hoof, this.ring, this.fUpper, this.fKnee, this.fCannon, this.hUpper, this.hHock,
+      this.hCannon, this.pastern, this.neckA, this.neckB, this.dock, ...this.tailHair, this.pad]) this.geos.push(g);
   }
 
   private mat<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
@@ -302,15 +323,17 @@ export class HorsesView {
     }
     // raiz do pescoço: preenche a frente da cernelha quando o pescoço sobe e desce
     add(body, sph, 'coat', 'body', 0, 1.1, 0.6, 0.16, 0.2, 0.2, 0.3);
-    // ── sela, cilha, estribos
-    add(body, box, 'leather', 'body', 0, 1.29, HORSE.saddleZ, 0.4, 0.07, 0.52);
-    add(body, box, 'leather', 'body', 0, 1.33, HORSE.saddleZ - 0.25, 0.3, 0.12, 0.06, -0.2);
-    add(body, box, 'leather', 'body', 0, 1.31, HORSE.saddleZ + 0.25, 0.24, 0.1, 0.06, 0.25);
-    add(body, box, 'leather', 'body', 0, 1.255, HORSE.saddleZ, 0.56, 0.03, 0.66);
-    add(body, ring, 'leather', 'body', 0, 0.98, 0.14, 0.345, 0.07, 0.338, Math.PI / 2);
+    // ── sela baixa curvada sobre o dorso (manta, assento, arção e patilha baixos), cilha fina, loros e estribos
+    const SZ = HORSE.saddleZ;
+    add(body, this.pad, 'leather', 'body', 0, 0.955, SZ, 0.245, 0.5, 0.29, -Math.PI / 2);
+    add(body, sph, 'leather', 'body', 0, 1.262, SZ, 0.2, 0.04, 0.26);
+    add(body, sph, 'leather', 'body', 0, 1.3, SZ + 0.22, 0.11, 0.055, 0.05, 0.3);
+    add(body, sph, 'leather', 'body', 0, 1.32, SZ - 0.24, 0.15, 0.07, 0.045, -0.35);
+    add(body, ring, 'leather', 'body', 0, 0.975, 0.2, 0.262, 0.035, 0.338, Math.PI / 2);
     for (const s of [-1, 1]) {
-      add(body, box, 'leather', 'body', s * 0.3, 1.02, HORSE.saddleZ + 0.02, 0.02, 0.5, 0.035);
-      add(body, box, 'iron', 'body', s * 0.3, 0.76, HORSE.saddleZ + 0.02, 0.05, 0.03, 0.12);
+      add(body, box, 'leather', 'body', s * 0.29, 0.8, 0.03, 0.012, 0.8, 0.028, 0, 0, s * 0.1);
+      add(body, ring, 'iron', 'body', s * 0.33, 0.415, 0.04, 0.055, 0.012, 0.065, Math.PI / 2);
+      add(body, box, 'iron', 'body', s * 0.33, 0.352, 0.04, 0.11, 0.01, 0.045);
     }
     let cloth: THREE.Mesh | null = null;
     if (trap === 1) {
@@ -324,41 +347,41 @@ export class HorsesView {
       // peitoral de ferro sobre o peito
       add(body, sph, 'iron', 'body', 0, 0.95, 0.8, 0.17, 0.18, 0.07);
     }
-    // cauda: três segmentos em mola (o sabugo sai da garupa)
+    // cauda: sabugo e cinco trechos de crina em mola, cada um mais largo, que caem e balançam
     const tail: THREE.Group[] = [];
     let tp: THREE.Object3D = grp(body, 0, 1.13, -0.93);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       const g = grp(tp, 0, 0, 0);
-      if (i > 0) g.position.set(0, -0.26, 0);
+      if (i === 1) g.position.set(0, -0.2, 0); else if (i > 1) g.position.set(0, -0.13, 0);
       tail.push(g);
-      if (i === 0) add(g, cyl, 'coat', 'body', 0, -0.08, 0, 0.05, 0.18, 0.045);
-      // cauda: um volume de crina que abre para baixo e mechas finas soltas por cima
-      add(g, cone, 'hair', 'hair', 0, -0.13, 0, 0.05 + i * 0.022, 0.3, 0.045 + i * 0.02);
-      for (let j = 0; j < 5; j++) {
-        const a = (j / 5) * TAU + i;
-        const spread = 0.012 + i * 0.014;
-        add(g, box, 'hair', 'hair', Math.cos(a) * spread, -0.15, Math.sin(a) * spread, 0.014, 0.3 + (j % 3) * 0.04, 0.014, Math.sin(a) * 0.1 * i, a, Math.cos(a) * 0.1 * i);
+      if (i === 0) add(g, this.dock, 'coat', 'body', 0, 0, 0, 1, 1, 1);
+      add(g, this.tailHair[i], 'hair', 'hair', 0, i === 0 ? -0.06 : 0, -0.01, 1, 1, 1);
+      for (let j = 0; j < 4; j++) {
+        const a = (j / 4) * TAU + i * 0.8;
+        const sp = 0.022 + i * 0.008;
+        add(g, box, 'hair', 'hair', Math.cos(a) * sp, -0.11, Math.sin(a) * sp, 0.01, 0.18 + ((j + i) % 3) * 0.04, 0.01, Math.sin(a) * 0.1, a, Math.cos(a) * 0.1);
       }
       tp = g;
     }
 
     // ── pescoço arqueado (base e alto) e cabeça
     const neck = grp(body, 0, 1.1, 0.6);
-    add(neck, sph, 'coat', 'neck', 0, 0.06, 0.02, 0.19, 0.31, 0.27, 0.45);
-    add(neck, sph, 'coat', 'neck', 0, 0.26, 0.12, 0.15, 0.22, 0.2, 0.5);
+    add(neck, this.neckA, 'coat', 'neck', 0, 0, 0, 1, 1, 1, 0.464);
     const neck2 = grp(neck, 0, 0.32, 0.16);
-    add(neck2, sph, 'coat', 'neck', 0, 0.06, 0.06, 0.135, 0.24, 0.165, 0.5);
-    // ponte entre a base e o alto do pescoço (segue o alto, cobre a dobra): volume contínuo até a nuca
-    add(neck2, sph, 'coat', 'neck', 0, -0.06, -0.01, 0.15, 0.22, 0.19, 0.55);
-    add(neck2, sph, 'coat', 'neck', 0, 0.24, 0.18, 0.11, 0.16, 0.13, 0.55);
-    // garganta mais fina embaixo, crista em cima
-    add(neck2, sph, 'coat', 'neck', 0, 0.16, 0.16, 0.09, 0.2, 0.08, 0.5);
-    if (trap === 2) for (let i = 0; i < 4; i++) add(i < 2 ? neck : neck2, box, 'iron', 'neck', 0, (i % 2) * 0.16 + 0.18, (i % 2) * 0.1 - 0.06, 0.26, 0.15, 0.06, 0.6 - (i % 2) * 0.1);
+    add(neck2, this.neckB, 'coat', 'neck', 0, 0, 0, 1, 1, 1, 0.695);
+    if (trap === 2) {
+      // crineira: lâminas de ferro curvas sobre a crista, seguindo o pescoço
+      for (const [g, th, sa, r] of [[neck, 0.464, 0.1, 0.2], [neck, 0.464, 0.3, 0.16], [neck2, 0.695, 0.08, 0.13], [neck2, 0.695, 0.25, 0.104]] as const) {
+        add(g, this.pad, 'iron', 'neck', 0, sa * Math.cos(th), sa * Math.sin(th), r * 0.62 + 0.014, 0.16, r + 0.014, th, Math.PI);
+      }
+    }
     const mane: THREE.Group[] = [];
     for (let i = 0; i < 3; i++) {
       // crina caída para o lado esquerdo do cavaleiro (direita do cavalo), em três trechos que tremulam
-      const g = grp(i < 1 ? neck : neck2, 0, i === 0 ? 0.24 : i === 1 ? 0.04 : 0.2, i === 0 ? -0.04 : i === 1 ? -0.06 : 0.06);
+      // na crista: a linha de cima do pescoço
+      const g = grp(i < 1 ? neck : neck2, 0, i === 0 ? 0.3 : i === 1 ? 0.12 : 0.25, i === 0 ? -0.03 : i === 1 ? -0.07 : 0.08);
       mane.push(g);
+      add(g, box, 'hair', 'hair', 0, 0, 0, 0.035, 0.045, 0.26, i === 0 ? 0.464 - Math.PI / 2 : 0.695 - Math.PI / 2);
       for (let j = 0; j < 5; j++) add(g, box, 'hair', 'hair', -0.055, 0.02 + j * 0.045, j * 0.03, 0.03, 0.2 + ((i + j) % 3) * 0.05, 0.065, 0, 0, -0.35);
     }
     const head = grp(neck2, 0, 0.36, 0.3);
@@ -403,26 +426,25 @@ export class HorsesView {
       const hip = grp(body, side * (front ? 0.16 : 0.15), 1.02, z);
       let knee: THREE.Group, fet: THREE.Group;
       if (front) {
-        add(hip, sph, 'coat', 'leg', 0, -0.1, 0.03, 0.075, 0.2, 0.11, 0.1, 0, 0, i);
-        add(hip, taper, 'coat', 'leg', 0, -0.29, 0.01, 0.075, 0.42, 0.095, 0.03, 0, 0, i);
+        add(hip, this.fUpper, 'coat', 'leg', 0, 0, 0.01, 1, 1, 1, 0, 0, 0, i);
         knee = grp(hip, 0, -0.5, 0);
-        add(knee, sph, 'coat', 'leg', 0, 0.01, 0.005, 0.05, 0.08, 0.055, 0, 0, 0, i);
-        add(knee, cyl, 'coat', 'leg', 0, -0.16, -0.005, 0.036, 0.3, 0.042, 0, 0, 0, i);
+        add(knee, this.fKnee, 'coat', 'leg', 0, 0, 0, 1, 1, 1, 0, 0, 0, i);
+        add(knee, this.fCannon, 'coat', 'leg', 0, 0, 0, 1, 1, 1, 0, 0, 0, i);
         fet = grp(knee, 0, -0.3, 0);
       } else {
-        add(hip, sph, 'coat', 'leg', 0, -0.12, 0.0, 0.07, 0.22, 0.15, 0.15, 0, 0, i);
-        add(hip, taper, 'coat', 'leg', 0, -0.32, -0.06, 0.075, 0.38, 0.12, 0.3, 0, 0, i);
+        // a perna de cima vai do quadril ao jarrete (12 cm atrás)
+        add(hip, this.hUpper, 'coat', 'leg', 0, 0, 0, 1, 1, 1, 0.235, 0, 0, i);
         knee = grp(hip, 0, -0.5, -0.12);
-        add(knee, sph, 'coat', 'leg', 0, 0.01, 0, 0.048, 0.075, 0.056, 0, 0, 0, i);
-        add(knee, sph, 'coat', 'leg', 0, 0.03, -0.055, 0.03, 0.04, 0.03, 0, 0, 0, i);
-        add(knee, cyl, 'coat', 'leg', 0, -0.165, 0, 0.037, 0.33, 0.044, 0, 0, 0, i);
+        add(knee, this.hHock, 'coat', 'leg', 0, 0, 0, 1, 1, 1, 0, 0, 0, i);
+        // ponta do jarrete
+        add(knee, cone, 'coat', 'leg', 0, 0.045, -0.06, 0.022, 0.07, 0.026, -0.45, 0, 0, i);
+        add(knee, this.hCannon, 'coat', 'leg', 0, 0, 0, 1, 1, 1, 0, 0, 0, i);
         fet = grp(knee, 0, -0.33, 0);
       }
-      add(fet, sph, 'coat', 'leg', 0, 0, -0.005, 0.048, 0.05, 0.052, 0, 0, 0, i);
       // pelos do boleto (cabeludo, de cavalo de guerra)
-      add(fet, box, 'hair', 'hair', 0, -0.04, -0.045, 0.06, 0.1, 0.03, -0.3);
+      add(fet, box, 'hair', 'hair', 0, -0.04, -0.045, 0.05, 0.09, 0.025, -0.3);
       // quartela inclinada para a frente e o casco com a sola no chão
-      add(fet, cyl, 'coat', 'leg', 0, -0.055, 0.03, 0.034, 0.12, 0.036, -0.5, 0, 0, i);
+      add(fet, this.pastern, 'coat', 'leg', 0, 0, 0, 1, 1, 1, -0.5, 0, 0, i);
       add(fet, hoof, 'hoof', 'hoof', 0, front ? -0.15 : -0.135, 0.065, 0.056, 0.085, 0.062, 0, 0, 0, i);
       legs.push({ hip, knee, fet, front, side, i });
     });
@@ -538,9 +560,11 @@ export class HorsesView {
       const swish = !moving ? Math.max(0, Math.sin(t * 0.6 + h.id * 1.1) - 0.5) * Math.sin(t * 7) * 0.9 : Math.sin(ph * TAU) * 0.15 * ampK;
       e.tailSV += (((swish - h.yawRate * 0.25) - e.tailS) * 50 - e.tailSV * 7) * dt;
       e.tailS += e.tailSV * dt;
+      // o sabugo levanta; a crina cai de volta (mais solta na ponta) e uma onda corre por ela com atraso
+      const flow = Math.min(1, sp / 3);
       for (let i = 0; i < e.tail.length; i++) {
-        e.tail[i].rotation.x = i === 0 ? e.tailA : -e.tailA * 0.25 * i + Math.sin(t * 3 + i - sp) * 0.04 * Math.min(1, sp / 3);
-        e.tail[i].rotation.z = e.tailS * (i === 0 ? 0.6 : 0.5);
+        e.tail[i].rotation.x = i === 0 ? e.tailA : -e.tailA * 0.24 + Math.sin(t * (2.2 + sp * 0.4) - i * 0.9) * (0.03 + 0.07 * flow) * Math.min(1, i / 2);
+        e.tail[i].rotation.z = e.tailS * (i === 0 ? 0.6 : 0.3) + Math.sin(t * 1.7 - i * 0.8 + h.id) * 0.04 * i * (0.4 + flow);
       }
 
       // olhos de brasa (só o pesadelo)
@@ -653,5 +677,43 @@ function trunkGeometry(): THREE.BufferGeometry {
   g.setIndex(idx);
   g.computeVertexNormals();
   // as pontas do tubo fecham num ponto de largura quase nula: basta a normal apontar para fora
+  return g;
+}
+
+/**
+ * Tubo de seção elíptica ao longo de -Y (do topo y = 0 para baixo) com o raio por altura (`prof`: [y, r], y
+ * decrescente), largura de lado `sx` e profundidade `sz` relativas, e o centro deslocado em z por `dz(y)`. As pontas
+ * fecham num ponto (raio ~0), então peças vizinhas se encaixam sem bola na junta.
+ */
+function limbGeometry(prof: [number, number][], sx: number | ((y: number) => number), sz: number, seg = 12, dz: (y: number) => number = () => 0): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [];
+  const n = prof.length;
+  for (let i = 0; i < n; i++) {
+    const [y, r] = prof[i];
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * TAU;
+      pos.push(Math.cos(a) * r * (typeof sx === 'number' ? sx : sx(y)), y, Math.sin(a) * r * sz + dz(y));
+    }
+  }
+  const row = seg + 1;
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) {
+    const a = i * row + j, b = a + row;
+    idx.push(a, a + 1, b, a + 1, b + 1, b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Tubo ao longo de +Y (base em y = 0), para pescoço: mesmo formato de `limbGeometry`, perfil com y crescente. */
+function tubeUp(prof: [number, number][], sx: number | ((y: number) => number), sz: number, seg = 16, dz: (y: number) => number = () => 0): THREE.BufferGeometry {
+  const g = limbGeometry(prof, sx, sz, seg, dz);
+  // o perfil já vem em y crescente: inverte o sentido das faces para a normal apontar para fora
+  const idx = g.getIndex()!;
+  for (let i = 0; i < idx.count; i += 3) { const t = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, t); }
+  g.computeVertexNormals();
   return g;
 }

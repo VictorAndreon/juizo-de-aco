@@ -13,6 +13,9 @@ export class ThirdPersonCam {
   sprint = 0;
   /** 0/1: montado (câmera mais alta e mais longe, para ver o cavalo e o caminho) */
   mounted = 0;
+  /** travado: a mira do mouse sobe/desce; a câmera acompanha um pouco (m por unidade de mira) */
+  aimLift = 0;
+  private liftK = 0;
   private mountK = 0;
   private combatK = 0;
   /** ombro: 1 direito, -1 esquerdo (troca suave) */
@@ -63,7 +66,8 @@ export class ThirdPersonCam {
     this.lockK += ((lockPos && !downed ? 1 : 0) - this.lockK) * (1 - Math.exp(-dt * 5));
     const L = this.lockK;
     if (lockPos) {
-      _dir.set(lockPos.x, lockPos.y + 0.1, lockPos.z);
+      this.liftK += (this.aimLift - this.liftK) * (1 - Math.exp(-dt * 10));
+      _dir.set(lockPos.x, lockPos.y + 0.1 + this.liftK * 0.45, lockPos.z);
       if (!this.lookPrimed) { this.look.copy(_dir); this.lookPrimed = true; } else this.look.lerp(_dir, 1 - Math.exp(-dt * 10));
     } else if (L < 0.01) this.lookPrimed = false;
     this.combatK += (this.combat - this.combatK) * (1 - Math.exp(-dt * 2.5));

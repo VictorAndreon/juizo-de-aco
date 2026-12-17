@@ -27,7 +27,7 @@ import { LessonHud } from './ui/lessonhud.ts';
 import { LESSONS, lessonById } from './game/lessons.ts';
 import { heightAt } from './sim/world/terrain.ts';
 import { StatsOverlay } from './ui/stats.ts';
-import { PlayerInput, lockPointer } from './ui/input.ts';
+import { PlayerInput, lockPointer, lockedPitch } from './ui/input.ts';
 import { Menu, type Settings } from './ui/menu.ts';
 import { Hud } from './ui/hud.ts';
 import { KeyHints } from './ui/keyhints.ts';
@@ -641,6 +641,7 @@ async function boot() {
         input.lockSwitch = 0;
       }
       if (m.lockTarget >= 0 && m.sim.knights[m.lockTarget].dead) m.lockTarget = -1;
+      if (!input.targetLocked && m.lockTarget >= 0) input.lockAim = 0;
       input.targetLocked = m.lockTarget >= 0;
       if (p) { meInfo.yaw = p.yaw; meInfo.state = p.state; meInfo.busy = p.combat.act !== 'none'; input.me = meInfo; } else input.me = null;
       frame = input.sample(m.lockTarget);
@@ -967,8 +968,10 @@ async function boot() {
       tp.sprint = running ? 1 : 0;
       tp.mounted = camK.mount >= 0 && !camK.dead ? 1 : 0;
       runFov += ((running ? 1 : 0) - runFov) * (1 - Math.exp(-dt * 4));
+      tp.aimLift = lp ? input.lockAim : 0;
       tp.update(focus, lp, dt, downed);
-      if (lp) { input.yaw = tp.yaw; input.pitch = (0.1 - tp.pitch) / 0.8; }
+      // travado: a câmera enquadra o alvo e o mouse vertical sobe/desce a mira por cima disso
+      if (lp) { input.yaw = tp.yaw; input.pitch = lockedPitch(tp.pitch, input.lockAim); }
     }
     if (wasCine && !cine.active) cineEndT = t;
 

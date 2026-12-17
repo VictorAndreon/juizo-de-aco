@@ -12,6 +12,16 @@ export function lockPointer(el: HTMLElement) {
   try { (el.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* sem pointer lock */ }
 }
 
+/** Travado no alvo: o mouse vertical sobe e desce a mira (altura do golpe) por cima do enquadramento automático. */
+export const LOCK_AIM = { min: -0.8, max: 1.0 };
+export function lockAimStep(aim: number, dy: number, sensitivity: number, invertY: boolean): number {
+  return Math.max(LOCK_AIM.min, Math.min(LOCK_AIM.max, aim - dy * sensitivity * (invertY ? -1 : 1)));
+}
+/** Altura do golpe travado: a da câmera (que olha o peito do alvo) mais o ajuste do mouse. */
+export function lockedPitch(camPitch: number, aim: number): number {
+  return Math.max(-1.2, Math.min(1.1, (0.1 - camPitch) / 0.8 + aim));
+}
+
 export class PlayerInput {
   readonly frame: InputFrame = neutralInput();
   yaw = 0;
@@ -37,6 +47,8 @@ export class PlayerInput {
   guardDir = false;
   /** O main avisa quando há alvo travado (aí o mouse escolhe o lado da guarda). */
   targetLocked = false;
+  /** Travado: quanto o mouse vertical subiu (+) ou desceu a mira. Zera ao travar. */
+  lockAim = 0;
   /** Lado escolhido (STANCE.*); começa em cima. */
   stance: number = STANCE.top;
   private flickX = 0;
@@ -88,7 +100,7 @@ export class PlayerInput {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled || !this.locked) return;
       if (this.picking()) { this.flick(e.movementX, e.movementY); return; }
-      if (this.targetLocked) { this.switchFlick(e.movementX); return; }
+      if (this.targetLocked) { this.switchFlick(e.movementX); this.lockAim = lockAimStep(this.lockAim, e.movementY, this.sensitivity, this.invertY); return; }
       this.yaw -= e.movementX * this.sensitivity;
       this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch - e.movementY * this.sensitivity * (this.invertY ? -1 : 1)));
     });

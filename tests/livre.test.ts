@@ -200,3 +200,23 @@ describe('câmera sobre o ombro', () => {
     expect(f.pitch).toBeCloseTo(0.3);
   });
 });
+
+describe('modo duelo (travado): mouse vertical mexe a mira', () => {
+  it('mouse para cima sobe a mira até corte vertical, para baixo desce até corte baixo; inverter troca', async () => {
+    const { lockAimStep, lockedPitch, LOCK_AIM } = await import('../src/ui/input.ts');
+    const { pickCut } = await import('../src/sim/combat/moves.ts');
+    const sens = 0.0015;
+    // câmera travada olhando o peito: pitch da câmera ~0,1 → golpe no meio
+    expect(pickCut(lockedPitch(0.1, 0), 1)).toBe('ml');
+    let a = 0;
+    for (let i = 0; i < 10; i++) a = lockAimStep(a, -40, sens, false); // mouse para cima
+    expect(a).toBeGreaterThan(0.55);
+    expect(pickCut(lockedPitch(0.1, a), 1)).toBe('v');
+    a = 0;
+    for (let i = 0; i < 10; i++) a = lockAimStep(a, 40, sens, false); // para baixo
+    expect(pickCut(lockedPitch(0.1, a), 1)).toBe('ll');
+    expect(lockAimStep(0, -40, sens, true)).toBeLessThan(0); // eixo invertido
+    for (let i = 0; i < 200; i++) a = lockAimStep(a, 100, sens, false);
+    expect(a).toBe(LOCK_AIM.min);
+  });
+});

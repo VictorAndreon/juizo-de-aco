@@ -36,7 +36,7 @@ Abra http://localhost:5173 (abre no menu). O anel que aparece em volta de quem t
 | F | empunhadura: normal → meia-espada → mordschlag |
 | E | executar quem está no chão ou atordoado |
 | B | enfaixar (estanca o sangue) |
-| Tab / botão do meio | travar no adversário |
+| Tab / botão do meio | travar no adversário (modo duelo: mouse ↑ ↓ sobe e desce a mira, puxão ← → troca de alvo) |
 | E (battle royale) | revistar baú, armeiro, carroça, cadáver; pegar arma do chão |
 | 1 / 2 / 3 · G | trocar entre as duas espadas e a adaga · largar a arma |
 | E (perto de um cavalo) | montar; E de novo desmonta (só devagar) |

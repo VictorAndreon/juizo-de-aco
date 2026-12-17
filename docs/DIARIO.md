@@ -331,3 +331,8 @@
   sem equilíbrio cai da sela, cavalo sem cavaleiro para, golpe no cavalo e morte, determinismo, cavalos na partida.
   108 testes. Não vi no browser: conferir no PC o tamanho do cavalo, a pose do cavaleiro na sela e as patas no galope.
 - O Pages só aceita publicar pelo branch padrão (`claude/clever-davinci-nlvxls`), então ele virou espelho da `main`.
+
+## Mira no modo duelo
+- Travado (Tab), o mouse só servia para trocar de alvo e a altura do golpe ficava presa no peito. Agora o mouse vertical
+  sobe e desce a mira por cima do enquadramento (respeita "Inverter o eixo vertical"), a câmera acompanha um pouco e a
+  mira zera ao travar. Puxão rápido ← → continua trocando de alvo. Teste em `livre.test.ts`. Não vi no browser.

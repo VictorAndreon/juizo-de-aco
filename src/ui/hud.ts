@@ -408,7 +408,7 @@ export class Hud {
 }
 
 function weaponName(t: string): string {
-  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante' } as Record<string, string>)[t] ?? t;
+  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante', axe: 'Machado dinamarquês', mace: 'Maça flangeada', spear: 'Lança' } as Record<string, string>)[t] ?? t;
 }
 
 /** Nível médio da armadura em texto (menu). */

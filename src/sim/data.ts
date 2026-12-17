@@ -5,7 +5,9 @@ import loadoutsJson from '../../data/loadouts.json' with { type: 'json' };
 import lootJson from '../../data/loot.json' with { type: 'json' };
 import type { Region } from './skeleton.ts';
 
-export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante';
+export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante' | 'axe' | 'mace' | 'spear';
+/** Armas de haste: a cabeça (machado, maça, ponta de lança) fica de headFrom (fração do comprimento) até a ponta. */
+export type WeaponHead = 'axe' | 'mace' | 'spear';
 export type QualityId = 'rusty' | 'common' | 'fine';
 export type LayerId = 'gambeson' | 'mail' | 'plate';
 export type Slot = 'helmet' | 'chest' | 'arms' | 'gauntlets' | 'legs';
@@ -14,6 +16,7 @@ export type GapId = 'visor' | 'face' | 'throat' | 'armpit' | 'groin' | 'elbow' |
 export interface WeaponType {
   name: string; hands: number; bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number; mass: number;
   speed: number; cut: number; thrust: number; blunt: number; decap: boolean; stamina: number; durability: number; tier: number;
+  head?: WeaponHead; headFrom?: number;
 }
 export interface Quality { name: string; sharp: number; durability: number; speed: number; weight: number }
 export interface Layer { name: string; cut: number; thrust: number; blunt: number; deflectCut: number; spark: boolean; severMul: number }

@@ -336,7 +336,8 @@ export class DuelBot {
     }
     const early = s.phase === 'wind' && s.t < s.dur * 0.6;
     const charged = s.charge > 0.12;
-    const heavy = (this.k.host.knights[s.id]?.eq.weapon?.type ?? '') === 'montante';
+    const wty = this.k.host.knights[s.id]?.eq.weapon?.type ?? '';
+    const heavy = wty === 'montante' || wty === 'axe';
     const roll = (charged || heavy ? 0.28 : 0.1) * (k.stamina > 40 ? 1 : 0);
     const step = early && dist > reach - 0.45 ? 0.3 : 0;
     const parry = (1 - e) * 0.62;

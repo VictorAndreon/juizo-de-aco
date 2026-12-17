@@ -305,8 +305,101 @@ export function buildKnightModel(eq: Equipment, look: KnightLook): ModelBuilder 
   return mb;
 }
 
+/** Geo com normais calculadas (peças feitas à mão). */
+function withNormals(pos: number[], idx: number[], uv: number[]): Geo {
+  const tmp = new THREE.BufferGeometry();
+  tmp.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  tmp.setIndex(idx);
+  tmp.computeVertexNormals();
+  const nrm = Array.from(tmp.getAttribute('normal').array as Float32Array);
+  tmp.dispose();
+  return { pos, nrm, uv, idx };
+}
+
+/** Lâmina losangular de z0 a z0+len (gume em -Y), perfil de folha opcional (largura máxima no meio). */
+function leafBlade(gy: number, z0: number, len: number, width: number, thick: number, leaf: boolean): Geo {
+  const segs = 12;
+  const pos: number[] = [], idx: number[] = [], uv: number[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const z = z0 + t * len;
+    const w = (width / 2) * (leaf ? Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.95)) * (1 - t * 0.25) + 0.02 * (1 - t) : 1 - t);
+    const th = thick * (1 - t * 0.7);
+    pos.push(0, gy - w, z, th, gy, z, 0, gy + w, z, -th, gy, z);
+    uv.push(0, z, 0.5, z, 1, z, 1.5, z);
+  }
+  for (let i = 0; i < segs; i++) for (let k = 0; k < 4; k++) {
+    const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4;
+    idx.push(a, c, b, b, c, d);
+  }
+  return withNormals(pos, idx, uv);
+}
+
+/** Lâmina de machado barbado: cunha do olho (no cabo) até o gume curvo em -Y. */
+function axeBlade(gy: number, zTop: number): Geo {
+  const n = 10;
+  const pos: number[] = [], idx: number[] = [], uv: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    // lado do cabo: olho curto no alto; gume: de baixo (barba) até acima do olho, curvo
+    const zi = zTop - 0.085 + t * 0.075;
+    const ang = -0.9 + t * 1.55;
+    const zo = zTop - 0.11 + Math.sin(ang) * 0.13;
+    const depth = 0.2 + Math.cos(ang) * 0.035 - (1 - t) * 0.02;
+    const th = 0.011;
+    pos.push(th, gy - 0.02, zi, -th, gy - 0.02, zi, 0, gy - depth, zo);
+    uv.push(0, zi, 1, zi, 0.5, zo);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = i * 3, b = a + 3;
+    idx.push(a, a + 2, b, b, a + 2, b + 2); // face +X
+    idx.push(a + 1, b + 1, a + 2, b + 1, b + 2, a + 2); // face -X
+    idx.push(a, b, a + 1, a + 1, b, b + 1); // costas (no cabo)
+  }
+  idx.push(0, 1, 2); idx.push(n * 3, n * 3 + 2, n * 3 + 1);
+  return withNormals(pos, idx, uv);
+}
+
+/** Armas de haste (machado, maça, lança): cabo de madeira escura e cabeça de aço. */
+function buildPolearmGeometry(def: { bladeLength: number; gripLength: number; head?: string; headFrom?: number }) {
+  const steel: Geo[] = [], wood: Geo[] = [];
+  const gy = -0.075;
+  const bl = def.bladeLength, gl = def.gripLength, hf = def.headFrom ?? 0.8;
+  const zBot = 0.045 - gl, zHead = 0.07 + hf * bl, zTop = 0.07 + bl;
+  const r = def.head === 'mace' ? 0.015 : 0.017;
+  const zEnd = def.head === 'spear' ? zHead + 0.02 : zTop - 0.01;
+  wood.push(cylinder(r, r * 0.92, zEnd - zBot, 10, [0, gy, (zEnd + zBot) / 2], [90, 0, 0]));
+  // ponteira de ferro no pé do cabo
+  steel.push(cylinder(r * 1.15, r * 1.1, 0.05, 10, [0, gy, zBot + 0.02], [90, 0, 0]));
+  if (def.head === 'axe') {
+    steel.push(axeBlade(gy, zTop));
+    // olho do machado e o pequeno espigão de trás
+    steel.push(box(0.03, 0.05, 0.09, [0, gy + 0.004, zTop - 0.045]));
+    steel.push(box(0.016, 0.03, 0.028, [0, gy + 0.035, zTop - 0.045]));
+    // tiras de ferro no cabo abaixo da cabeça
+    steel.push(box(0.04, 0.012, 0.16, [0, gy + r * 0.9, zTop - 0.16]), box(0.04, 0.012, 0.16, [0, gy - r * 0.9, zTop - 0.16]));
+  } else if (def.head === 'mace') {
+    const zc = (zHead + zTop) / 2, hl = zTop - zHead;
+    steel.push(ellipsoid(0.03, 0.03, hl * 0.5, [0, gy, zc]));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * 360, ar = (a * Math.PI) / 180, rr = 0.038;
+      steel.push(box(0.006, 0.05, hl * 0.86, [-Math.sin(ar) * rr, gy + Math.cos(ar) * rr, zc], [0, 0, a]));
+    }
+    steel.push(lathe([[0.0, -0.02], [0.022, -0.012], [0.016, 0.01], [0.0, 0.03]], { axis: 'z', segs: 10, offset: [0, gy, zTop] }));
+    // empunhadura de couro e rodela de mão
+    steel.push(lathe([[0.0, -0.006], [0.03, -0.004], [0.032, 0.0], [0.03, 0.004], [0.0, 0.006]], { axis: 'z', segs: 12, offset: [0, gy, 0.06] }));
+  } else {
+    // lança: alvado, asas e ponta de folha
+    steel.push(cylinder(r * 1.25, r * 0.95, 0.12, 10, [0, gy, zHead - 0.03], [90, 0, 0]));
+    steel.push(box(0.012, 0.11, 0.02, [0, gy, zHead + 0.03]));
+    steel.push(leafBlade(gy, zHead + 0.02, zTop - zHead - 0.02, 0.07, 0.012, true));
+  }
+  return { steel, grip: wood };
+}
+
 /** Espada no referencial da mão: cabo em Z passando por (0,-0.075,0); lâmina a partir de z=0.07 do punho. */
-export function buildSwordGeometry(def: { bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number }, kind: string) {
+export function buildSwordGeometry(def: { bladeLength: number; bladeWidth: number; gripLength: number; guardWidth: number; head?: string; headFrom?: number }, kind: string) {
+  if (def.head) return buildPolearmGeometry(def);
   const steel: Geo[] = [], grip: Geo[] = [];
   const gy = -0.075;
   const bl = def.bladeLength, bw = def.bladeWidth;

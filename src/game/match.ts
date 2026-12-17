@@ -68,6 +68,9 @@ export const LOADOUT_INFO: Record<string, { name: string; desc: string }> = {
   fullplate: { name: 'Placa completa', desc: 'elmo fechado, couraça gótica, espada longa fina' },
   mail: { name: 'Cota de malha', desc: 'capelo e loriga, espada de armas' },
   brute: { name: 'Bruto', desc: 'chapéu de ferro, brigantina, montante' },
+  axeman: { name: 'Machadeiro', desc: 'malha e manoplas, machado dinamarquês: corta fundo, decepa' },
+  maceman: { name: 'Maceiro', desc: 'couraça, maça flangeada: amassa a placa e atordoa' },
+  spearman: { name: 'Lanceiro', desc: 'brigantina, lança: estoca de longe' },
   gambeson: { name: 'Gibão', desc: 'só o gibão acolchoado e a adaga' },
 };
 

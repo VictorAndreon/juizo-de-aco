@@ -13,6 +13,8 @@ import { computeStrike, DMG, type StrikeResult } from './damage.ts';
 
 /** Pontos de amostragem da lâmina (ao longo do gume) + guarda + pomo. */
 const N_BLADE = 8;
+/** Golpe que pega com o cabo de uma arma de haste (fração da força). */
+export const HAFT_POWER = 0.35;
 const N_PTS = N_BLADE + 2;
 const IDX_GUARD = N_BLADE, IDX_POMMEL = N_BLADE + 1;
 
@@ -295,6 +297,13 @@ export class HitSystem {
     if (best === IDX_GUARD || best === IDX_POMMEL) kind = 'blunt';
     else if (best >= N_BLADE - 2 && vDot(vd, bl.dir) > 0.6) kind = 'thrust';
     else kind = 'cut';
+    // armas de haste: o cabo é pau (pancada fraca); a cabeça da maça só amassa
+    const wt0 = WEAPONS[a.eq.weapon!.type];
+    let powerMul = 1;
+    if (wt0.head && best < N_BLADE) {
+      if ((best + 1) / N_BLADE < (wt0.headFrom ?? 0.8)) { kind = 'blunt'; powerMul = HAFT_POWER; }
+      else if (wt0.head === 'mace') kind = 'blunt';
+    }
     // gume: componente do movimento perpendicular à lâmina alinhada ao fio
     const along = vDot(vd, bl.dir);
     vSet(_q, vd.x - bl.dir.x * along, vd.y - bl.dir.y * along, vd.z - bl.dir.z * along);
@@ -312,7 +321,7 @@ export class HitSystem {
     const rng = this.host.rng;
     this.debug?.({ attacker: a.id, victim: v.id, bone: b, t, angle, kind, speed });
     const res = computeStrike({
-      kind, speed, weapon: w.type, quality: w.quality, power: striking ? c.power : DMG.incidental.power, grip: c.grip,
+      kind, speed, weapon: w.type, quality: w.quality, power: (striking ? c.power : DMG.incidental.power) * powerMul, grip: c.grip,
       bone: b, region, t, angle, edge, layers: v.eq.layersAt(region), roll: rng.next(), roll2: rng.next(),
       victimWeight: v.weight, closedHelmet: v.eq.helmetClosed(),
     });

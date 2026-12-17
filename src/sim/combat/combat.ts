@@ -40,6 +40,8 @@ export const BUFFER_SEC = 0.35;
 export const ROLL_CUT_SEC = 0.4;
 /** investida (golpe correndo): força e vigor a mais */
 export const DASH = { power: 1.25, stamina: 6, speed: 1.6 };
+/** Golpe final do combo de cada arma de haste (multiplica a força). */
+export const COMBO_FINISH = { axe: 1.3, mace: 1.2, spear: 1.35 };
 
 const _tmp = newSwordPose();
 const ACT_IDX: Record<ActKind, number> = { none: 0, cut: 1, thrust: 2, mord: 3, kick: 4, recoil: 5, parried: 6, exec: 7, bandage: 8, loot: 9, grab: 10, hold: 11, held: 12 };
@@ -93,6 +95,10 @@ export class Combat {
   torsoYaw = 0; torsoPitch = 0; lunge = 0;
   /** velocidade de ação (arma, qualidade, peso, vigor) */
   speed = 1;
+  /** golpes encadeados nesta sequência (0 = primeiro) */
+  chain = 0;
+  /** força extra do golpe final do combo */
+  finisher = 1;
   /** execução em curso */
   exec: ExecState | null = null;
   /** alvo da execução (mundo) e ponto onde o executor deve ficar */
@@ -273,7 +279,7 @@ export class Combat {
       k.host.emit({ type: 'bandage', knight: k.id, done: false });
     }
     // troca de empunhadura (parado)
-    if (pressed & BTN.GRIP && this.act === 'none' && wt && w!.type !== 'dagger') {
+    if (pressed & BTN.GRIP && this.act === 'none' && wt && w!.type !== 'dagger' && !wt.head) {
       this.grip = this.grip === 'normal' ? (wt.hands > 1 ? 'half' : 'mordschlag') : this.grip === 'half' ? 'mordschlag' : 'normal';
       k.onGripChange();
     }
@@ -281,11 +287,13 @@ export class Combat {
     const want = this.buf;
     if (wt && comboOk && want & (BTN.ATTACK | BTN.THRUST)) {
       this.buf = 0; this.bufT = 0;
+      // lança: o clique estoca e o R varre com a ponta (golpe de lado)
+      const spear = wt.head === 'spear';
       if (want & BTN.ATTACK) {
         if (this.grip === 'mordschlag') this.startMord();
-        else if (this.grip === 'half') this.startThrust(input.pitch);
+        else if (this.grip === 'half' || spear) this.startThrust(input.pitch);
         else this.startCut(input);
-      } else if (want & BTN.THRUST && this.grip !== 'mordschlag') this.startThrust(input.pitch);
+      } else if (want & BTN.THRUST && this.grip !== 'mordschlag') { if (spear) this.startCut(input); else this.startThrust(input.pitch); }
     }
     if (this.buf & BTN.KICK && (this.act === 'none' || (this.phase === 'recover' && (this.act === 'cut' || this.act === 'thrust' || this.act === 'mord' || this.act === 'kick' || this.act === 'bandage' || this.act === 'loot')))) {
       this.buf = 0; this.bufT = 0;
@@ -434,6 +442,12 @@ export class Combat {
     return this.toYaw(o, ch.x + dx / l * 0.2, ch.y + up, ch.z + dz / l * 0.2);
   }
 
+  /** Conta golpes encadeados (o combo de cada arma usa isso). */
+  private chainStep(combo: boolean) {
+    this.chain = combo && this.act !== 'none' ? this.chain + 1 : 0;
+    this.finisher = 1;
+  }
+
   private startCut(input: InputFrame) {
     const k = this.k;
     const wt = WEAPONS[k.eq.weapon!.type];
@@ -446,6 +460,10 @@ export class Combat {
     this.cut = st === 2 ? 'v' : pickCut(st ? Math.min(input.pitch, 0.5) : input.pitch, side);
     // combo (ou saindo da cambalhota): armado mais curto; contra-golpe logo depois do parry: mais curto ainda
     const combo = this.act !== 'none' || this.rollT > 0;
+    this.chainStep(combo);
+    // machado: o 3º golpe da sequência desce de cima, mais pesado; maça: um sim, um não
+    const fin = wt.head === 'axe' ? this.chain % 3 === 2 : wt.head === 'mace' ? this.chain % 2 === 1 : false;
+    if (fin) { this.cut = 'v'; this.finisher = wt.head === 'axe' ? COMBO_FINISH.axe : COMBO_FINISH.mace; }
     const rip = this.riposte > 0 && this.act === 'none';
     this.start('cut', 'wind', (rip ? DMG.parry.riposteWind : combo ? 0.22 : dash ? 0.28 : 0.34) / this.speed);
     this.dash = dash;
@@ -466,6 +484,9 @@ export class Combat {
     const dash = k.anim.sprint && this.act === 'none';
     if (!this.cost(9 * wt.stamina + (dash ? DASH.stamina : 0))) return;
     this.thrustH = clamp(pitch * 2.2, -1, 1);
+    this.chainStep(this.act !== 'none');
+    // lança: a 3ª estocada seguida é a investida longa
+    if (wt.head === 'spear' && this.chain % 3 === 2) this.finisher = COMBO_FINISH.spear;
     const rip = this.riposte > 0 && this.act === 'none';
     this.start('thrust', 'wind', (rip ? DMG.parry.riposteWind : this.rollT > 0 ? 0.2 : 0.28) / this.speed);
     this.dash = dash;
@@ -485,7 +506,7 @@ export class Combat {
   }
 
   private beginStrike(dur: number) {
-    this.power = (this.rip ? this.ripPower : 1 + (DMG.charge.maxMul - 1) * clamp(this.charge / DMG.charge.maxSec, 0, 1)) * (this.dash ? DASH.power : 1);
+    this.power = (this.rip ? this.ripPower : 1 + (DMG.charge.maxMul - 1) * clamp(this.charge / DMG.charge.maxSec, 0, 1)) * (this.dash ? DASH.power : 1) * this.finisher;
     this.swingId++;
     this.hitVictims.clear();
     this.next('strike', dur);

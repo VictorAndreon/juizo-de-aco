@@ -9,7 +9,16 @@
     "longsword": { "name": "Espada longa", "hands": 2, "bladeLength": 0.98, "bladeWidth": 0.045, "gripLength": 0.27, "guardWidth": 0.24, "mass": 1.6,
       "speed": 1.0, "cut": 1.12, "thrust": 1.12, "blunt": 0.85, "decap": false, "stamina": 1.0, "durability": 120, "tier": 3 },
     "montante": { "name": "Montante", "hands": 2, "bladeLength": 1.32, "bladeWidth": 0.055, "gripLength": 0.42, "guardWidth": 0.4, "mass": 3.0,
-      "speed": 0.74, "cut": 1.45, "thrust": 1.0, "blunt": 1.25, "decap": true, "stamina": 1.45, "durability": 150, "tier": 4 }
+      "speed": 0.74, "cut": 1.45, "thrust": 1.0, "blunt": 1.25, "decap": true, "stamina": 1.45, "durability": 150, "tier": 4 },
+    "axe": { "name": "Machado dinamarquês", "hands": 2, "bladeLength": 0.95, "bladeWidth": 0.05, "gripLength": 0.36, "guardWidth": 0.04, "mass": 2.3,
+      "speed": 0.84, "cut": 1.38, "thrust": 0.3, "blunt": 1.05, "decap": true, "stamina": 1.25, "durability": 130, "tier": 3,
+      "head": "axe", "headFrom": 0.75 },
+    "mace": { "name": "Maça flangeada", "hands": 1, "bladeLength": 0.56, "bladeWidth": 0.05, "gripLength": 0.13, "guardWidth": 0.04, "mass": 1.5,
+      "speed": 1.04, "cut": 0, "thrust": 0.4, "blunt": 1.6, "decap": false, "stamina": 0.95, "durability": 170, "tier": 2,
+      "head": "mace", "headFrom": 0.68 },
+    "spear": { "name": "Lança", "hands": 2, "bladeLength": 1.55, "bladeWidth": 0.045, "gripLength": 0.45, "guardWidth": 0.04, "mass": 2.1,
+      "speed": 0.96, "cut": 0.6, "thrust": 1.38, "blunt": 0.45, "decap": false, "stamina": 1.05, "durability": 110, "tier": 3,
+      "head": "spear", "headFrom": 0.84 }
   },
   "qualities": {
     "rusty": { "name": "enferrujada", "sharp": 0.72, "durability": 0.6, "speed": 0.97, "weight": 1.0 },

@@ -4,6 +4,7 @@ import type { Knight } from '../sim/knight/knight.ts';
 import { findExecVictim } from '../sim/combat/execution.ts';
 import type { InteractHint } from '../sim/br/br.ts';
 import type { ThreatView } from './hud.ts';
+import { WEAPONS } from '../sim/data.ts';
 
 interface Row { k: string; t: string; hot?: boolean }
 const MAX_ROWS = 6;
@@ -28,6 +29,7 @@ export function keyRows(c: HintCtx): Row[] {
   const rows: Row[] = [];
   const add = (k: string, t: string, hot = false) => { if (!rows.some((r) => r.k === k)) rows.push({ k, t, hot }); };
   const armed = !!me.eq.weapon;
+  const head = me.eq.weapon ? WEAPONS[me.eq.weapon.type].head : undefined;
 
   if (cb.act === 'held') { add('Tudo', 'aperte para se soltar', true); return rows; }
   if (cb.act === 'hold') {
@@ -48,14 +50,23 @@ export function keyRows(c: HintCtx): Row[] {
   }
   if (me.state === 'roll' || cb.rollT > 0) { if (armed) add('Esq / R', 'golpe saindo do rolamento', true); }
   const combo = (cb.act === 'cut' || cb.act === 'thrust' || cb.act === 'mord') && cb.phase === 'recover';
-  if (combo && armed) { add('Esq', 'encadear'); add('Q', 'chute'); }
+  if (combo && armed) {
+    // o próximo golpe fecha o combo da arma de haste
+    const fin = head === 'axe' ? cb.chain % 3 === 1 : head === 'mace' ? cb.chain % 2 === 0 : head === 'spear' ? cb.chain % 3 === 1 : false;
+    if (fin) add('Esq', head === 'axe' ? 'machadada de cima' : head === 'mace' ? 'pancada de cima' : 'estocada longa', true);
+    else add('Esq', 'encadear');
+    add('Q', 'chute');
+  }
 
   const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
   if (fd < 5) {
     if (armed) {
-      add('Esq', c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)');
+      if (head === 'spear') { add('Esq', 'estocar (3ª seguida vai longe)'); add('R', 'varrer com a ponta'); }
+      else {
+        add('Esq', head === 'axe' ? 'machadada (A/D o lado)' : head === 'mace' ? 'pancada (amassa a placa)' : c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)');
+      }
       if (me.anim.sprint || fd > 2.4) add('Shift+Esq', 'investida');
-      add('R', 'estocada');
+      if (head !== 'spear') add('R', head ? 'estocada curta' : 'estocada');
       if (c.freeCam && !c.locked) add('S+Esq', 'recuo com corte');
     }
     if (c.guardDir && c.locked) add('Mouse', 'puxe ↑ ← → para pôr a guarda');
@@ -73,7 +84,7 @@ export function keyRows(c: HintCtx): Row[] {
     add('Shift', 'correr');
     add('Espaço', 'rolar');
     if (c.freeCam && !c.locked) add('Alt', 'olhar em volta');
-    if (armed) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');
+    if (armed && !head) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');
     if (c.freeCam && !c.locked) add('V', 'trocar ombro');
   }
   if (c.loot && fd < 5) add('E', c.loot.label);

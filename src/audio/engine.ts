@@ -404,7 +404,7 @@ export class AudioEngine {
     const stepFor = (s: string): SfxKind => s === 'stone' || s === 'metal' ? 'stepStone' : s === 'wood' ? 'stepWood' : s === 'water' ? 'stepWater' : s === 'auto' ? step : 'stepMud';
     for (const e of events) {
       switch (e.type) {
-        case 'swing': this.sfx(e.charged || e.weapon === 'montante' ? 'whooshHeavy' : 'whoosh', e.pos, Math.min(0.8, e.speed / 14), { send: 0.1 }); break;
+        case 'swing': this.sfx(e.charged || e.weapon === 'montante' || e.weapon === 'axe' ? 'whooshHeavy' : 'whoosh', e.pos, Math.min(0.8, e.speed / 14), { send: 0.1 }); break;
         case 'clash': if (!e.parry) this.sfx('clash', e.pos, Math.min(1, 0.45 + e.speed / 14), { send: 0.35 }); break;
         case 'parry':
           this.sfx(e.perfect ? 'parryPerfect' : 'parry', e.pos, e.perfect ? 1 : 0.85, { send: e.perfect ? 0.5 : 0.35 });

@@ -73,7 +73,8 @@ export function buildSwordObject(w: WeaponItem): THREE.Group {
   };
   const tint = w.quality === 'rusty' ? 0x8a6a58 : w.quality === 'fine' ? 0xd8dce2 : 0xc0c4ca;
   toMesh(steel, 'plate', tint);
-  toMesh(grip, 'leather', w.quality === 'fine' ? 0x5a2a1a : 0x6a5040);
+  // armas de haste: cabo de madeira escura
+  toMesh(grip, 'leather', def.head ? (w.quality === 'fine' ? 0x2e1c12 : 0x3a2a1e) : w.quality === 'fine' ? 0x5a2a1a : 0x6a5040);
   return g;
 }
 

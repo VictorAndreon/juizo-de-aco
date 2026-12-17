@@ -110,7 +110,8 @@ export class Hud {
         <div class="sil-wrap"></div>
         <div class="bars">
           <div class="bar hp"><i></i></div>
-          <div class="bar st"><i></i></div>
+          <div class="bar st"><i></i><b>fôlego</b></div>
+          <div class="bar hst hidden"><i></i><b>cavalo</b></div>
           <div class="hud-line"><span class="bleed"></span></div>
           <div class="hud-line small"><span class="weapon"></span><span class="band"></span></div>
         </div>
@@ -142,9 +143,10 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'th-lbl', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label', 'xh-st', 'xh-st-fill', 'xh-hit', 'softmark']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'hst', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'th-lbl', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label', 'xh-st', 'xh-st-fill', 'xh-hit', 'softmark']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
+    this.els.hstFill = r.querySelector('.hud-me .hst i') as HTMLElement;
     this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
     this.els.foe = r.querySelector('.hud-foe') as HTMLElement;
     this.els.foeName = r.querySelector('.foe-name') as HTMLElement;
@@ -174,6 +176,13 @@ export class Hud {
       this.els.stFill.style.width = `${me.stamina}%`;
       this.els.st.classList.toggle('low', me.stamina < 22 || me.combat.guardBreak > 0);
       this.els.hp.classList.toggle('low', me.hp < 35);
+      // fôlego do cavalo, embaixo do do cavaleiro, só montado
+      const horse = me.mount >= 0 ? me.host.horses?.[me.mount] : undefined;
+      this.els.hst.classList.toggle('hidden', !horse);
+      if (horse) {
+        this.els.hstFill.style.width = `${horse.stamina}%`;
+        this.els.hst.classList.toggle('low', horse.stamina < 22);
+      }
       const b = me.bleed;
       this.els.bleed.textContent = b > 0.05 ? (b > 3 ? 'sangrando muito' : b > 1 ? 'sangrando' : 'sangramento leve') : '';
       this.els.bleed.classList.toggle('pulse', b > 1);

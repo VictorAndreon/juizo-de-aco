@@ -364,3 +364,13 @@
   as frestas) e a mira dourada usa o alcance real de cada arma. Bots também. Anel que fecha diz "Dir: aparar".
 - Prints do cavalo saíram na nuvem com Chromium próprio (`CHROME=/caminho/chromium npm run shots -- cavalo`), preset
   médio (alto estoura o tempo no SwiftShader). 116 testes.
+
+## Revisão visual 1 e fôlego
+- Cavalo: tronco mais estreito e com o ventre recolhido no flanco, coxa de trás sem o calombo, antebraço e perna de cima
+  afinando até o joelho/jarrete (peça cônica nova), cauda em volume com mechas finas, peitoral de ferro menor.
+- Cavaleiro: estribo comprido de cavaleiro de armadura (o pé estava 55 cm abaixo do quadril e a coxa ficava na
+  horizontal); agora a coxa desce ~35° ao longo da sela e a canela fica quase vertical.
+- Fôlego: barra "cavalo" embaixo do "fôlego" quando montado. Cavaleiro gasta ×0,75 e recupera 26/s (era 20) depois de
+  0,5 s (era 0,7); cavalo gasta 7/s no galope (era 11), recupera 13/s (era 8), empinar 16 (era 22).
+- Prints novos de revisão: `npm run shots -- cav-` (andaduras de lado e 3/4, cavaleiro de perto, golpe, HUD montado) e
+  `duelo-lanca|machado|maca`. Parâmetros novos de `shot=cavalo`: `atk`, `pitch`, `oh`, `play` (câmera e HUD do jogo).

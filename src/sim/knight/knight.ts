@@ -21,6 +21,9 @@ import type { WorldDef } from '../world/types.ts';
 import { surfaceAt } from '../world/surface.ts';
 import { HORSE, type Horse } from '../horse.ts';
 
+/** fôlego: gasto ×0,75, recupera 26/s (menos o peso da armadura) depois de 0,5 s sem gastar */
+export const STAMINA = { costMul: 0.75, regen: 26, delay: 0.5 };
+
 export type DeathRegion = Extract<SimEvent, { type: 'death' }>['region'];
 
 export interface KnightHost {
@@ -363,7 +366,7 @@ export class Knight {
     if (this.training) { this.bleed = Math.max(0, this.bleed - DT * 2); this.hp = Math.min(100, Math.max(1, this.hp + 6 * DT)); }
     // stamina
     this.staminaDelay = Math.max(0, this.staminaDelay - DT);
-    if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (20 - this.weight * 6) * DT);
+    if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (STAMINA.regen - this.weight * 6) * DT);
     // equilíbrio (zerado em pé = queda, decidida em updateState)
     if (this.balance > 0 || this.state !== 'stand') this.balance = Math.min(100, this.balance + (28 + this.weight * 6) * DT);
     this.stun = Math.max(0, this.stun - DT);
@@ -390,8 +393,8 @@ export class Knight {
   }
 
   useStamina(n: number) {
-    this.stamina = Math.max(0, this.stamina - n);
-    this.staminaDelay = 0.7;
+    this.stamina = Math.max(0, this.stamina - n * STAMINA.costMul);
+    this.staminaDelay = STAMINA.delay;
   }
 
   private setState(s: BodyState, dur = 0) {
@@ -670,7 +673,7 @@ export class Knight {
     k.emitFootsteps(sp);
   }
 
-  private useStaminaSoft(n: number) { this.stamina = Math.max(0, this.stamina - n); this.staminaDelay = Math.max(this.staminaDelay, 0.4); }
+  private useStaminaSoft(n: number) { this.stamina = Math.max(0, this.stamina - n * STAMINA.costMul); this.staminaDelay = Math.max(this.staminaDelay, 0.3); }
 
   private emitFootsteps(speed: number) {
     if (this.state !== 'stand' || speed < 0.3) return;

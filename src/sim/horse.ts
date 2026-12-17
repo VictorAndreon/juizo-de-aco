@@ -21,10 +21,10 @@ export const HORSE = {
   saddleY: 1.32, saddleZ: -0.12,
   hp: 190,
   /** galope gasta fôlego; sem fôlego só trota */
-  gallopCost: 11, regen: 8,
+  gallopCost: 7, regen: 13,
   /** acima disso atropela quem estiver na frente */
   trample: 4.0,
-  rearDur: 1.25, rearCost: 22,
+  rearDur: 1.25, rearCost: 16,
   /** montar/desmontar (s) */
   mountDur: 0.55,
   /** distância para montar com E */

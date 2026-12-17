@@ -178,6 +178,8 @@ export class HorsesView {
   private readonly sph = new THREE.SphereGeometry(1, 14, 10);
   private readonly trunk = trunkGeometry();
   private readonly cyl = new THREE.CylinderGeometry(1, 0.85, 1, 10);
+  /** antebraço e perna de cima: músculo que afina até o joelho/jarrete */
+  private readonly taper = new THREE.CylinderGeometry(1, 0.5, 1, 12);
   private readonly cone = new THREE.ConeGeometry(1, 1, 8);
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
   private readonly hoof = new THREE.CylinderGeometry(0.78, 1, 1, 12);
@@ -188,7 +190,7 @@ export class HorsesView {
     this.coatMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.04 }));
     this.hairMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide }));
     this.eyeMat = this.mat(new THREE.MeshStandardNodeMaterial({ color: 0x050403, roughness: 0.12, metalness: 0.1 }));
-    for (const g of [this.sph, this.cyl, this.cone, this.box, this.hoof, this.ring]) this.geos.push(g);
+    for (const g of [this.sph, this.cyl, this.taper, this.cone, this.box, this.hoof, this.ring]) this.geos.push(g);
   }
 
   private mat<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
@@ -277,7 +279,7 @@ export class HorsesView {
       list.push({ geo, zone, leg });
     };
     const grp = (parent: THREE.Object3D, x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
-    const { sph, cyl, cone, box, hoof, ring } = this;
+    const { sph, cyl, taper, cone, box, hoof, ring } = this;
 
     const root = new THREE.Group();
     const fall = grp(root, 0, 0, 0);
@@ -290,7 +292,7 @@ export class HorsesView {
     add(body, this.trunk, 'coat', 'body', 0, 0, 0, 1, 1, 1);
     for (const s of [-1, 1]) {
       // paleta (escápula) e músculo da coxa marcando o contorno
-      add(body, sph, 'coat', 'body', s * 0.15, 1.05, 0.42, 0.07, 0.22, 0.14, -0.35);
+      add(body, sph, 'coat', 'body', s * 0.14, 1.06, 0.42, 0.065, 0.2, 0.13, -0.35);
     }
     // ── sela, cilha, estribos
     add(body, box, 'leather', 'body', 0, 1.29, HORSE.saddleZ, 0.4, 0.07, 0.52);
@@ -321,11 +323,13 @@ export class HorsesView {
       const g = grp(tp, 0, 0, 0);
       if (i > 0) g.position.set(0, -0.26, 0);
       tail.push(g);
-      if (i === 0) add(g, cyl, 'coat', 'body', 0, -0.12, 0, 0.055, 0.26, 0.05);
-      for (let j = 0; j < 7; j++) {
-        const a = (j / 7) * TAU;
-        const spread = 0.025 + i * 0.022;
-        add(g, box, 'hair', 'hair', Math.cos(a) * spread, -0.14, Math.sin(a) * spread, 0.045, 0.3 + (j % 3) * 0.05, 0.018, Math.sin(a) * 0.12 * i, a, Math.cos(a) * 0.12 * i);
+      if (i === 0) add(g, cyl, 'coat', 'body', 0, -0.08, 0, 0.05, 0.18, 0.045);
+      // cauda: um volume de crina que abre para baixo e mechas finas soltas por cima
+      add(g, cone, 'hair', 'hair', 0, -0.13, 0, 0.05 + i * 0.022, 0.3, 0.045 + i * 0.02);
+      for (let j = 0; j < 5; j++) {
+        const a = (j / 5) * TAU + i;
+        const spread = 0.012 + i * 0.014;
+        add(g, box, 'hair', 'hair', Math.cos(a) * spread, -0.15, Math.sin(a) * spread, 0.014, 0.3 + (j % 3) * 0.04, 0.014, Math.sin(a) * 0.1 * i, a, Math.cos(a) * 0.1 * i);
       }
       tp = g;
     }
@@ -386,18 +390,18 @@ export class HorsesView {
     const legs: Leg[] = [];
     const LEGS: [boolean, number, number][] = [[true, 1, 0.5], [true, -1, 0.5], [false, 1, -0.62], [false, -1, -0.62]];
     LEGS.forEach(([front, side, z], i) => {
-      const hip = grp(body, side * 0.16, 1.02, z);
+      const hip = grp(body, side * (front ? 0.16 : 0.15), 1.02, z);
       let knee: THREE.Group, fet: THREE.Group;
       if (front) {
-        add(hip, sph, 'coat', 'leg', 0, -0.1, 0.03, 0.1, 0.25, 0.14, 0.1, 0, 0, i);
-        add(hip, sph, 'coat', 'leg', 0, -0.32, 0, 0.075, 0.2, 0.085, 0, 0, 0, i);
+        add(hip, sph, 'coat', 'leg', 0, -0.1, 0.03, 0.075, 0.2, 0.11, 0.1, 0, 0, i);
+        add(hip, taper, 'coat', 'leg', 0, -0.29, 0.01, 0.075, 0.42, 0.095, 0.03, 0, 0, i);
         knee = grp(hip, 0, -0.5, 0);
         add(knee, sph, 'coat', 'leg', 0, 0, 0.005, 0.055, 0.062, 0.06, 0, 0, 0, i);
         add(knee, cyl, 'coat', 'leg', 0, -0.16, -0.005, 0.036, 0.3, 0.042, 0, 0, 0, i);
         fet = grp(knee, 0, -0.3, 0);
       } else {
-        add(hip, sph, 'coat', 'leg', 0, -0.14, 0.0, 0.125, 0.32, 0.19, 0.15, 0, 0, i);
-        add(hip, sph, 'coat', 'leg', 0, -0.36, -0.08, 0.07, 0.17, 0.09, 0.24, 0, 0, i);
+        add(hip, sph, 'coat', 'leg', 0, -0.12, 0.0, 0.07, 0.22, 0.15, 0.15, 0, 0, i);
+        add(hip, taper, 'coat', 'leg', 0, -0.32, -0.06, 0.075, 0.38, 0.12, 0.3, 0, 0, i);
         knee = grp(hip, 0, -0.5, -0.12);
         add(knee, sph, 'coat', 'leg', 0, 0, 0, 0.052, 0.06, 0.058, 0, 0, 0, i);
         add(knee, sph, 'coat', 'leg', 0, 0.03, -0.055, 0.03, 0.04, 0.03, 0, 0, 0, i);
@@ -607,8 +611,8 @@ function curve(pts: [number, number][], z: number): number {
  */
 function trunkGeometry(): THREE.BufferGeometry {
   const TOP: [number, number][] = [[-0.98, 1.0], [-0.93, 1.16], [-0.84, 1.25], [-0.68, 1.3], [-0.52, 1.31], [-0.34, 1.27], [-0.12, 1.235], [0.1, 1.25], [0.3, 1.33], [0.44, 1.335], [0.58, 1.24], [0.7, 1.1], [0.79, 0.96]];
-  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.8], [-0.84, 0.72], [-0.7, 0.73], [-0.55, 0.73], [-0.4, 0.7], [-0.2, 0.65], [0.05, 0.62], [0.32, 0.64], [0.52, 0.72], [0.68, 0.8], [0.79, 0.9]];
-  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.21], [-0.7, 0.245], [-0.52, 0.255], [-0.34, 0.25], [-0.1, 0.285], [0.12, 0.29], [0.3, 0.26], [0.46, 0.215], [0.62, 0.19], [0.72, 0.15], [0.79, 0.05]];
+  const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.82], [-0.84, 0.76], [-0.7, 0.78], [-0.55, 0.79], [-0.4, 0.75], [-0.2, 0.68], [0.05, 0.635], [0.3, 0.64], [0.5, 0.7], [0.66, 0.8], [0.79, 0.9]];
+  const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.14], [-0.86, 0.2], [-0.7, 0.23], [-0.52, 0.235], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.255], [0.3, 0.235], [0.46, 0.2], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
   const NZ = 30, NR = 22;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= NZ; i++) {
@@ -620,7 +624,7 @@ function trunkGeometry(): THREE.BufferGeometry {
       const a = -Math.PI / 2 + (j / NR) * Math.PI * 2;
       const c = Math.cos(a), sn = Math.sin(a);
       // superelipse (mais cheia que elipse) e o dorso mais estreito que a barriga
-      const ex = Math.sign(c) * Math.pow(Math.abs(c), 0.8), ey = Math.sign(sn) * Math.pow(Math.abs(sn), 0.85);
+      const ex = Math.sign(c) * Math.pow(Math.abs(c), 0.88), ey = Math.sign(sn) * Math.pow(Math.abs(sn), 0.9);
       const taper = 1 - 0.28 * Math.max(0, sn) * Math.max(0, sn);
       pos.push(ex * w * taper, yc + ey * hh, z);
       nor.push(0, 0, 0);

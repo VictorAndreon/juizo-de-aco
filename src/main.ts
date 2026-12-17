@@ -834,7 +834,7 @@ async function boot() {
   let si = -1;
   const aimDir = new THREE.Vector3();
   let menuYaw = 2.4;
-  const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || shot === 'cavalo' || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
+  const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || (shot === 'cavalo' && !params.has('play')) || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
   const loop = new FixedLoop(step, (alpha, dt, rawMs) => {
     if (loading || !match) return;
@@ -1362,12 +1362,15 @@ async function boot() {
     if (params.has('look')) (h as { look: number }).look = Number(params.get('look'));
     const gait = Number(params.get('gait') ?? 0);
     const inp = ins[player.id];
-    for (let i = 0; i < 60 * Number(params.get('at') ?? 3); i++) {
-      inp.yaw = h.yaw; inp.moveZ = gait > 0 ? 1 : 0;
-      inp.buttons = gait >= 3 ? BTN.SPRINT | BTN.JOG : gait === 2 ? BTN.JOG : 0;
+    // atk=s: golpe solto s segundos antes do quadro (pitch=p escolhe a altura)
+    const n = 60 * Number(params.get('at') ?? 3), atk = params.has('atk') ? n - Math.round(60 * Number(params.get('atk'))) : -9;
+    for (let i = 0; i < n; i++) {
+      inp.yaw = h.yaw; inp.moveZ = gait > 0 ? 1 : 0; inp.pitch = Number(params.get('pitch') ?? 0);
+      inp.buttons = (gait >= 3 ? BTN.SPRINT | BTN.JOG : gait === 2 ? BTN.JOG : 0) | (i >= atk && i < atk + 3 ? BTN.ATTACK : 0);
       sim.step(ins);
     }
-    orbit.target.set(h.pos.x, h.pos.y + 1.05, h.pos.z);
+    if (params.has('play')) hud.show(true);
+    orbit.target.set(h.pos.x, h.pos.y + 1.05 + Number(params.get('oh') ?? 0), h.pos.z);
     orbit.yaw = h.yaw + Math.PI / 2 + Number(params.get('dy') ?? 0); orbit.pitch = 0.1; orbit.dist = 5.6;
     if (params.has('oy')) orbit.yaw = Number(params.get('oy'));
     if (params.has('op')) orbit.pitch = Number(params.get('op'));

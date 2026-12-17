@@ -506,3 +506,7 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   `reach − 0,1` (4,2 m/s) e gira 1,6× mais rápido para ele. `strikeReach = reach + 0,6` é a borda da mira dourada.
   `HIT_SLACK` 5 cm só nos cortes. `tests/alcance.test.ts` garante acerto na borda e erro 0,7 m além.
 - **Anel do aviso:** rótulo "Dir quando fechar" → "Dir: aparar" → "Dir: AGORA" (agarrão: "Esq: golpe vence").
+
+## Fôlego mais generoso (17/12/2026)
+- Pedido do dono. `STAMINA` em knight.ts: gasto ×0,75, recupera 26/s menos 6×peso, pausa 0,5 s. Vale para todos
+  (bots e rede usam a mesma regra). Cavalo: galope 7/s, recupera 13/s, empinar 16. HUD mostra os dois, rotulados.

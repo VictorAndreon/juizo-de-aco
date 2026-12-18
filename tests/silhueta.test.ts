@@ -142,4 +142,19 @@ describe('pano da sobreveste', () => {
     }
     expect(span).toBeGreaterThan(0.5);
   });
+
+  it('manto e capuz do feiticeiro com a mesma trama fina', () => {
+    const wool = new THREE.Color(0x3a3338);
+    const g = buildKnightModel(Equipment.fromLoadout('sorcerer'), HER).geometries().get('cloth')!;
+    const col = g.getAttribute('color'), si = g.getAttribute('skinIndex'), uv = g.getAttribute('uv');
+    const span: Record<number, number> = {};
+    for (let i = 0; i < col.count; i++) {
+      if (Math.abs(col.getX(i) - wool.r) > 1e-4 || Math.abs(col.getZ(i) - wool.b) > 1e-4) continue;
+      const b = si.getX(i);
+      span[b] = Math.max(span[b] ?? 0, Math.abs(uv.getX(i)));
+    }
+    // manto: torno inteiro de raio ~0,216 → u até π·0,216 ≈ 0,68 sem a trama, ≈ 2,4 com ela
+    expect(span[B.Chest]).toBeGreaterThan(1.5);
+    expect(span[B.Head]).toBeGreaterThan(1.0);
+  });
 });

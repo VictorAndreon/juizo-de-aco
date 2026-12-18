@@ -118,6 +118,8 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       for (const j of jointBlends(bone)) if (!bl.some((b) => b.bone === j.bone)) bl.push(j);
     }
     const ok = bl.filter((b) => pieceOf(b.bone) === pieceOf(bone));
+    // lã do feiticeiro (capuz e manto): mesma trama fina da sobreveste, sem o losango de gibão
+    if (mat === 'cloth' && color === WOOL) g = weave(g);
     for (const x of Array.isArray(g) ? g : [g]) mb.add(mat, bone, x, color, ok);
   };
   const addSide = (mat: MatId, boneR: number, boneL: number, make: (s: number) => Geo | Geo[], color = 0xffffff, blend?: (s: number) => Blend | Blend[] | undefined) => {

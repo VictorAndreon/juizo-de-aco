@@ -10,7 +10,7 @@ import { ThirdPersonCam } from './render/tpcam.ts';
 import { HorsesView } from './render/horseview.ts';
 import { KnightsView } from './render/knight/view.ts';
 import { ArrowsView } from './render/bow.ts';
-import { bowMuzzle } from './sim/combat/arrows.ts';
+import { aimCast, bowAimAt, bowMuzzle, type AimHit } from './sim/combat/arrows.ts';
 import { PerfTuner } from './render/perf.ts';
 import { PRESETS, savedPreset, savePreset, type PresetName } from './render/presets.ts';
 import { Rain } from './render/rain.ts';
@@ -875,7 +875,8 @@ async function boot() {
   const aimIds: number[] = [];
   let si = -1;
   const aimDir = new THREE.Vector3();
-  const bowRay = { x: 0, y: 0, z: 0 }, bowM = { x: 0, y: 0, z: 0 };
+  const bowM = { x: 0, y: 0, z: 0 }, bowAng = { yaw: 0, pitch: 0 };
+  const aimHit: AimHit = { t: 0, knight: null, onTarget: false };
   let menuYaw = 2.4, menuSnap = true;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || (shot === 'cavalo' && !params.has('play')) || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
@@ -1054,27 +1055,16 @@ async function boot() {
     if (!freeAimOn) softId = -1;
     if (freeAimOn && p!.combat.bow) {
       // arco: a flecha sai na direção do ponto do centro da tela (a queda fica por conta de quem mira)
-      aimBodies.length = 0; aimIds.length = 0;
-      for (const o of sim.knights) {
-        if (o === p || o.dead || p!.isAlly(o) || o.distanceTo(p!) > 90) continue;
-        const pe = o.body.pos[B.Pelvis], he = o.body.pos[B.Head];
-        aimBodies.push({ x: pe.x, z: pe.z, pelvisY: pe.y, headY: he.y });
-        aimIds.push(o.id);
-      }
       gfx.camera.getWorldDirection(aimDir);
       const c = gfx.camera.position;
-      const hit = aimBodies.length ? rayPick(c.x, c.y, c.z, aimDir.x, aimDir.y, aimDir.z, aimBodies) : null;
-      let dist = hit ? Math.hypot(hit.x - c.x, hit.y - c.y, hit.z - c.z) : 140;
-      bowRay.x = aimDir.x * 140; bowRay.y = aimDir.y * 140; bowRay.z = aimDir.z * 140;
-      const f = sim.phys.rayStatic(c, bowRay);
-      const wall = f >= 0 && f * 140 < dist;
-      if (wall) dist = f * 140;
-      const tx = c.x + aimDir.x * dist, ty = c.y + aimDir.y * dist, tz = c.z + aimDir.z * dist;
-      const yaw = Math.atan2(tx - p!.pos.x, tz - p!.pos.z);
-      const mz = bowMuzzle(p!, yaw, bowM);
-      const pitch = Math.atan2(ty - mz.y, Math.hypot(tx - mz.x, tz - mz.z));
+      // raio da câmera pelo centro da tela contra os ossos, cavalos e o mundo (o mesmo que a flecha acerta);
+      // a flecha sai do arco em direção a esse ponto, a qualquer distância (perto a câmera sobre o ombro diverge muito)
+      const ah = aimCast(sim, p!, c, aimDir, 140, aimHit);
+      const dist = ah.t;
+      bowAimAt(p!, c.x + aimDir.x * dist, c.y + aimDir.y * dist, c.z + aimDir.z * dist, bowAng);
+      const { yaw, pitch } = bowAng;
       input.aim = { yaw, pitch, zone: null, face: yaw, bow: true };
-      const on = !!hit && !wall;
+      const on = ah.onTarget;
       const dr = p!.combat.act === 'draw' && p!.combat.phase === 'wind' ? p!.combat.draw : -1;
       xhair = { label: dr >= 0 ? `tensão ${Math.round(dr * 100)}%${on ? ` · ${Math.round(dist)} m` : ''}` : on ? `${Math.round(dist)} m` : p!.eq.arrows > 0 ? '' : 'sem flechas', on, reach: dr >= 0.95 };
       softId = -1;

@@ -44,6 +44,81 @@ export function bowMuzzle(k: Knight, yaw: number, out: V3): V3 {
   return vSet(out, ch.x + fx * 0.62 + fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 - fx * 0.05); // arco na mão esquerda: flecha à esquerda
 }
 
+/** O que a mira do arco vê: cavaleiros (ossos com o acolchoado da camada), cavalos e o mundo estático. */
+export interface AimWorld {
+  knights: readonly Knight[];
+  horses?: readonly Horse[];
+  phys: { rayStatic(from: V3, dir: V3, out?: RayHit): number };
+}
+export interface AimHit {
+  /** distância até o primeiro obstáculo no raio (max se nada) */
+  t: number;
+  /** cavaleiro sob a mira (ou null) */
+  knight: Knight | null;
+  /** alguém sob a mira ou passando rente a ele (até 1 m do peito): a flecha converge na profundidade dele */
+  onTarget: boolean;
+}
+const _ah = v3(), _ae = v3(), _aq = v3();
+/**
+ * Raio da mira (da câmera pelo centro da tela) contra o que a flecha acertaria. Quem atira, os aliados e o próprio
+ * cavalo não contam. Passando rente a um inimigo sem tocar, a distância vira a dele: de perto, a câmera sobre o
+ * ombro e a flecha saindo do arco divergem muito, e mirar "na beira" dele precisa cair na profundidade dele.
+ */
+export function aimCast(w: AimWorld, shooter: Knight, from: V3, dir: V3, max: number, out: AimHit): AimHit {
+  out.t = max; out.knight = null; out.onTarget = false;
+  vSet(_ae, from.x + dir.x * max, from.y + dir.y * max, from.z + dir.z * max);
+  vSet(_seg, dir.x * max, dir.y * max, dir.z * max);
+  const f = w.phys.rayStatic(from, _seg, _ray);
+  const wall = f >= 0 ? f * max : max;
+  let best = wall, near: Knight | null = null, nearD = 1.0, nearT = max;
+  for (const k of w.knights) {
+    if (k === shooter || k.dead || shooter.isAlly(k)) continue;
+    const ch = k.body.pos[B.Chest];
+    const cx = ch.x - from.x, cy = ch.y - from.y, cz = ch.z - from.z;
+    const along = cx * dir.x + cy * dir.y + cz * dir.z;
+    if (along <= 0 || along > best + 2) continue;
+    for (let bn = 0; bn < BONE_COUNT; bn++) {
+      if (k.severed[bn]) continue;
+      const bd = BONES[bn], bp = k.body.pos[bn], br = k.body.rot[bn];
+      qRot(_a, br, bd.capA); _a.x += bp.x; _a.y += bp.y; _a.z += bp.z;
+      qRot(_d, br, bd.capB); _d.x += bp.x; _d.y += bp.y; _d.z += bp.z;
+      const r = bd.radius + PAD[k.eq.regionLayerName(bd.region)];
+      const d2 = segSegDistSq(from, _ae, _a, _d, _ss);
+      if (d2 < r * r && _ss.s * max < best) { best = _ss.s * max; out.knight = k; }
+    }
+    // rente: distância do peito ao raio
+    vSet(_aq, cx - dir.x * along, cy - dir.y * along, cz - dir.z * along);
+    const perp = Math.hypot(_aq.x, _aq.y, _aq.z);
+    if (perp < nearD && along < wall) { nearD = perp; near = k; nearT = along; }
+  }
+  for (const h of w.horses ?? []) {
+    if (h.state === 'dead' || h.rider === shooter.id) continue;
+    const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+    vSet(_a, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_d, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
+    if (segSegDistSq(from, _ae, _a, _d, _ss) < 0.36 * 0.36 && _ss.s * max < best) { best = _ss.s * max; out.knight = null; }
+  }
+  if (out.knight) { out.t = best; out.onTarget = true; }
+  else if (near && nearT < best) { out.t = nearT; out.knight = near; out.onTarget = true; }
+  else out.t = best;
+  return out;
+}
+
+/**
+ * Ângulos de tiro para a flecha (saindo de `bowMuzzle`) passar pelo ponto (tx, ty, tz): a boca do arco depende do
+ * yaw, então itera. Reto, sem compensar a queda (a queda é de quem mira).
+ */
+export function bowAimAt(k: Knight, tx: number, ty: number, tz: number, out: { yaw: number; pitch: number }) {
+  const ch = k.body.pos[B.Chest];
+  let yaw = Math.atan2(tx - ch.x, tz - ch.z);
+  let m = bowMuzzle(k, yaw, _ah);
+  if (Math.hypot(tx - ch.x, tz - ch.z) > 0.9) {
+    for (let i = 0; i < 5; i++) { yaw = Math.atan2(tx - m.x, tz - m.z); m = bowMuzzle(k, yaw, _ah); }
+  }
+  out.yaw = yaw;
+  out.pitch = Math.atan2(ty - m.y, Math.hypot(tx - m.x, tz - m.z));
+  return out;
+}
+
 /** Flechas guardadas ao mesmo tempo (as mais velhas paradas somem primeiro). */
 const MAX_ARROWS = 160;
 const _a = v3(), _b = v3(), _d = v3(), _p = v3(), _l = v3(), _n = v3(), _seg = v3();
@@ -67,8 +142,7 @@ export class ArrowSystem {
       vel: v3(Math.sin(yaw) * cp * sp, Math.sin(pitch) * sp, Math.cos(yaw) * cp * sp), dir: v3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp),
       t: 0, knight: -1, horse: -1, bone: -1, local: v3(), localDir: v3(), skip: -1,
     };
-    // herda o movimento de quem atira (a cavalo)
-    a.vel.x += k.vel.x; a.vel.z += k.vel.z;
+    // não herda o movimento de quem atira: andando ou a galope, a flecha vai para onde a mira aponta
     this.list.push(a);
     if (this.list.length > MAX_ARROWS) {
       const i = this.list.findIndex((x) => x.state !== 'fly');

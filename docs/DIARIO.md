@@ -460,3 +460,9 @@
 - Agora os dois do fundo lutam em treino (`training` + `spar`: nem golpe, nem sangramento, nem execução matam), a luta não termina e nada recarrega. Caído ou agarrado, a troca espera ele levantar.
 - Pré-aquecimento: nos primeiros quadros de cada partida, um triângulo invisível de cada material (com e sem esqueleto), o coto e o arco são desenhados para os shaders compilarem no carregamento.
 - Pior quadro (SwiftShader, 480×270): 3,3 s → 0,57 s (a primeira cota de malha, malha grande subindo para a GPU); mediana 0,18 s, igual a um quadro normal ali.
+
+## Mira do arco: o que está sob a mira é o que se acerta
+- Causas: (1) o ponto da mira só via o inimigo até 9 m (e por uma coluna grosseira); sem ele a flecha mirava a 140 m pelo eixo da câmera, que fica ~0,7 m ao lado do arco, então de perto era preciso entortar o cursor; (2) a flecha herdava a velocidade de quem atira: a galope e andando de lado ela desviava.
+- Agora `aimCast` lança o raio da câmera pelo centro da tela contra os mesmos ossos (com o acolchoado da camada), cavalos e mundo que a flecha acerta, a qualquer distância; passando rente a um inimigo (até 1 m do peito), converge na profundidade dele. `bowAimAt` acha o yaw/pitch para a flecha sair do arco e passar por esse ponto. A queda continua por conta de quem mira.
+- A flecha não herda mais o movimento de quem atira. Montado com arco, o tronco gira até 86° (era 66°) na sela.
+- Testes em `tests/arqueiro-mira.test.ts`: perto (1,6/2,5/3,5 m, os dois ombros), na beira do ombro do alvo, 10 m, mirando ao lado (não acerta) e a galope com o alvo de lado.

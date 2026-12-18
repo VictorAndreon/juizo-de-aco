@@ -358,7 +358,9 @@ export class Knight {
     let aim = input.yaw;
     const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
     if (lock && !lock.dead && lock !== k) aim = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
-    const target = h.yaw + clamp(wrapAngle(aim - h.yaw), -1.15, 1.15) * s;
+    // com arco o tronco gira mais na sela (atirar de lado, como arqueiro montado)
+    const twist = k.combat.bow ? 1.5 : 1.15;
+    const target = h.yaw + clamp(wrapAngle(aim - h.yaw), -twist, twist) * s;
     k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(target - k.yaw), -8 * DT, 8 * DT));
     qFromYaw(k.yawQ, k.yaw);
     k.anim.sprint = h.speed > 6 && k.mountT >= 1;

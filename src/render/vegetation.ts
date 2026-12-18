@@ -58,15 +58,16 @@ const NEEDLE_IN = [0.018, 0.026, 0.02], NEEDLE_OUT = [0.06, 0.075, 0.055];
 function conifer(variant: number, detail: boolean): THREE.BufferGeometry {
   const g = new GeoBuilder(), r = rng(11 + variant * 7);
   const H = variant === 0 ? 11 : 13.5;
-  const whorls = detail ? (variant === 0 ? 7 : 9) : 3;
+  // de longe: menos saias, mas com a mesma silhueta (com 3 saias bem separadas virava uma pilha de cones soltos)
+  const whorls = detail ? (variant === 0 ? 7 : 9) : (variant === 0 ? 5 : 6);
   g.tube(0, -0.4, 0, 0, H, 0, 0.19, 0.03, detail ? 7 : 4, BARK_DARK, BARK);
-  const segs = detail ? 11 : 6;
+  const segs = detail ? 11 : 7;
   for (let w = 0; w < whorls; w++) {
     const f = w / (whorls - 1);
     const y0 = H * (variant === 0 ? 0.3 : 0.18) + f * H * (variant === 0 ? 0.62 : 0.74);
-    const R = (detail ? 1 : 1.15) * (variant === 0 ? 2.5 : 2.1) * Math.pow(1 - f * 0.88, 0.95) + 0.25;
-    const drop = R * (variant === 0 ? 0.55 : 0.75) * (detail ? 1 : 1.7);
-    const top = g.vert(0, y0 + (detail ? 0.5 : H * 0.22), 0, NEEDLE_IN[0], NEEDLE_IN[1], NEEDLE_IN[2]);
+    const R = (detail ? 1 : 1.06) * (variant === 0 ? 2.5 : 2.1) * Math.pow(1 - f * 0.88, 0.95) + 0.25;
+    const drop = R * (variant === 0 ? 0.55 : 0.75) * (detail ? 1 : 1.2);
+    const top = g.vert(0, y0 + (detail ? 0.5 : 0.9), 0, NEEDLE_IN[0], NEEDLE_IN[1], NEEDLE_IN[2]);
     const ring: number[] = [];
     const rot = r() * 6.28;
     for (let s = 0; s < segs * 2; s++) {

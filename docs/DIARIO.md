@@ -523,3 +523,11 @@
   Seed 1: 56 recipientes em ~0,28 km² (antes ~40 em ~0,58 km²): quase 3× mais saque por área.
 - 16 jogadores mantidos. Testes do mundo ajustados ao vale menor (árvores > 400, varredura de paredões até 270 m). Prints do vale
   reapontados.
+
+## Árvores e água na montanha
+- Água: o rio cortava as montanhas da borda num desfiladeiro estreito (leito de ~10 m). De longe o terreno usa LOD grosso (blocos de
+  4–8 células) que tapava metade do corte, e a fita de água (plana, sem LOD) aparecia em manchas no meio do morro. Agora o rio acaba
+  no pé das montanhas (RIVER_END = 0,86 do raio da borda): o leito sobe e sai da água sozinho, a fita de água para logo depois.
+- Árvores: nada acima de 0,9 do raio da borda nem em chão com declive > 0,6 (antes 0,9): na encosta alta elas flutuavam sobre o
+  terreno grosso. O reforço de densidade da borda passou para o pé do morro. Tronco apoiado no ponto mais baixo em volta (−8 cm).
+- Pinheiros de longe (> 70 m): 5–6 saias mais juntas em vez de 3 bem separadas, que pareciam uma pilha de cones soltos.

@@ -51,6 +51,8 @@ export function riverZ(x: number, seed: number): number { return -80 + DM.sin(x 
 const RIVER_LEVEL = -0.55;
 /** raio de referência das montanhas da borda (começam a subir em 0,84 dele) */
 const RIM = 336;
+/** onde o rio acaba (fração do RIM): no pé das montanhas da borda */
+const RIVER_END = 0.86;
 
 function baseHeight(x: number, z: number, seed: number): number {
   let h = fbm2(x / 260, z / 260, 4, seed) * 10 + fbm2(x / 70, z / 70, 3, seed + 1) * 2.2;
@@ -66,12 +68,15 @@ function baseHeight(x: number, z: number, seed: number): number {
   const V = VALLEY.village;
   const dv = DM.hypot(x - V.x, z - V.z);
   h = lerp(h, 2 + fbm2(x / 40, z / 40, 2, seed + 4) * 0.4, 1 - smoothstep(60, 95, dv));
-  // rio: margens baixas e leito raso
+  // rio: margens baixas e leito raso. Some no pé das montanhas (o leito sobe e sai da água): antes ele cortava a
+  // borda num desfiladeiro estreito que o LOD de longe tapava pela metade, e a água aparecia no meio do morro.
   const dr = Math.abs(z - riverZ(x, seed));
+  const h0 = h;
   h = Math.min(h, lerp(0.35, h, smoothstep(12, 70, dr)));
   // margens acima da água (o rio não alaga as baixadas em volta), depois o leito raso
   h = Math.max(h, lerp(RIVER_LEVEL + 0.3, h, smoothstep(26, 44, dr)));
   h = lerp(RIVER_LEVEL - 0.9, h, smoothstep(3.5, 9, dr));
+  h = lerp(h, h0, smoothstep(RIVER_END - 0.04, RIVER_END + 0.06, r));
   // estradas: alisa (puxa para a média larga)
   const dRoad = roadDist(x, z);
   if (dRoad < 8) {
@@ -314,23 +319,26 @@ export function valleyWorld(seed = 1): WorldDef {
   for (let gz = -357; gz <= 357; gz += 7) for (let gx = -357; gx <= 357; gx += 7) {
     const x = gx + (hashFloat(gx, gz, seed) - 0.5) * 6, z = gz + (hashFloat(gz, gx, seed + 1) - 0.5) * 6;
     const r = DM.hypot(x, z);
-    if (r > RIM + 4) continue;
+    // nada de árvore na encosta alta da borda: de longe o terreno (LOD grosso) não acompanha e elas flutuavam
+    if (r > RIM * 0.9) continue;
     const df = DM.hypot(x - FO.x, z - FO.z) / FO.r;
-    let dens = 0.85 * (1 - smoothstep(0.55, 1.1, df)) + 0.045 + smoothstep(0.86, 0.95, r / RIM) * 0.35;
+    let dens = 0.85 * (1 - smoothstep(0.55, 1.1, df)) + 0.045 + smoothstep(0.78, 0.86, r / RIM) * 0.3;
     dens *= 0.6 + fbm2(x / 60, z / 60, 2, seed + 11) * 0.8;
     if (hashFloat(x * 3.1, z * 1.7, seed + 2) > dens) continue;
     // nada de árvore em estrada, rio, castelo, vila, campos
     if (roadDist(x, z) < 6 || Math.abs(z - riverZ(x, seed)) < 10) continue;
     if (DM.hypot(x - C.x, z - C.z) < 60 || DM.hypot(x - V.x, z - V.z) < 70 || DM.hypot(x - F.x, z - F.z) < 70) continue;
     if (camps.some((c) => DM.hypot(x - c.x, z - c.z) < 7) || roadside.some((c) => DM.hypot(x - c.x, z - c.z) < 4)) continue;
-    if (slopeAt(terrain, x, z) > 0.9) continue;
+    if (slopeAt(terrain, x, z) > 0.6) continue;
     const kind = df < 0.9 ? (hashFloat(x, z, seed + 5) < 0.82 ? (hashFloat(z, x, seed) < 0.5 ? 0 : 1) : 2) : (hashFloat(x, z, seed + 6) < 0.5 ? 2 : 0);
-    trees.push({ x, y: H(x, z), z, s: 0.8 + hashFloat(z, x, seed + 3) * 0.6, kind, yaw: hashFloat(x, x, seed) * 6.28 });
+    // tronco apoiado no ponto mais baixo em volta (sem raiz no ar em chão inclinado)
+    const ty = Math.min(H(x, z), H(x + 0.7, z), H(x - 0.7, z), H(x, z + 0.7), H(x, z - 0.7)) - 0.08;
+    trees.push({ x, y: ty, z, s: 0.8 + hashFloat(z, x, seed + 3) * 0.6, kind, yaw: hashFloat(x, x, seed) * 6.28 });
   }
 
   // ---------- água, áreas, nascimento ----------
   const pts: { x: number; z: number }[] = [];
-  for (let x = -360; x <= 360; x += 10) pts.push({ x, z: riverZ(x, seed) });
+  for (let x = -360; x <= 360; x += 10) { const z = riverZ(x, seed); if (DM.hypot(x, z) < RIM * (RIVER_END + 0.08)) pts.push({ x, z }); }
   const water: WaterDef[] = [{ points: pts, width: 13, level: RIVER_LEVEL }];
   const areas: AreaDef[] = [
     { name: 'castelo', x: C.x, z: C.z, r: 40, acoustic: 'courtyard' },

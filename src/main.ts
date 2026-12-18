@@ -604,7 +604,12 @@ async function boot() {
   menu.onSettings = (st) => {
     applySettings(st);
     // prévia: o cavaleiro ao fundo passa a ser a classe escolhida
-    if (scene === 'menu' && match && match.cfg.mode === 'menu' && match.cfg.loadout !== st.loadout) void reloadMenuPreview();
+    if (scene === 'menu' && match && match.cfg.mode === 'menu' && match.cfg.loadout !== st.loadout) {
+      // troca rápida: o mesmo cavaleiro veste a outra classe (sem recarregar o pátio); morto, recarrega
+      const a = match.sim.knights[0];
+      if (a && !a.dead && a.state === 'stand' && !loading && LOADOUT_INFO[st.loadout]) { a.reequip(st.loadout); match.cfg.loadout = st.loadout; }
+      else void reloadMenuPreview();
+    }
   };
   hud.onRematch = rematch;
   hud.onMenu = () => void toMenu();

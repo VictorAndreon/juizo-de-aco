@@ -449,3 +449,7 @@
 - Pausa: quadro emoldurado com desfoque do fundo; mira, painel de teclas e aviso somem enquanto pausado.
 - HUD: barras com moldura e brilho, rótulos em Cinzel.
 - `node scripts/menu-check.ts <classes>` clica nas classes do menu e confere erros.
+
+## Prévia sem travar e rastro do golpe
+- Trocar a classe no menu não recarrega mais o pátio: o mesmo cavaleiro troca de equipamento na hora (`Knight.reequip`), sem recriar física, malhas e materiais. Só recarrega se ele estiver caído ou no meio de algo.
+- Rastro do golpe: fita aditiva curta (0,13 s) atrás da lâmina durante o golpe de corte, fraca no talo e forte na ponta; uma malha só para todos.

@@ -259,6 +259,16 @@ export class Knight {
     this.gearVersion++;
   }
 
+  /** Troca todo o equipamento pelo de outra classe (prévia do menu), sem recriar o cavaleiro. */
+  reequip(loadout: string) {
+    const n = Equipment.fromLoadout(loadout), e = this.eq;
+    for (const sl of Object.keys(e.armor) as (keyof typeof e.armor)[]) e.armor[sl] = n.armor[sl];
+    e.swords[0] = n.swords[0]; e.swords[1] = n.swords[1]; e.dagger = n.dagger;
+    e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows;
+    this.onArmorChanged();
+    this.onWeaponChanged();
+  }
+
   /** Arma da mão mudou (troca de slot, saque). */
   onWeaponChanged() {
     this.combat.grip = 'normal';

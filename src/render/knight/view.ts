@@ -11,6 +11,7 @@ import { matSet, wetness } from '../materials.ts';
 import { MAT_IDS, ModelBuilder, type Geo, type MatId } from './geo.ts';
 import { buildKnightModel, buildSwordGeometry, lookFor } from './model.ts';
 import { BowObject } from '../bow.ts';
+import { Trails } from '../trail.ts';
 
 let MATS: Record<MatId, THREE.MeshStandardNodeMaterial> | null = null;
 
@@ -116,7 +117,7 @@ class KnightVisual {
   /** osso que segura a arma (o arco vai na mão esquerda) */
   swordBone: number = B.HandR;
   /** espada dentro do grupo da mão (invertida no mordschlag) */
-  private swordInner: THREE.Group | null = null;
+  swordInner: THREE.Group | null = null;
   swordKey = '';
   armorKey = '';
   marksVer = -1;
@@ -249,7 +250,7 @@ class KnightVisual {
     this.bladeLength = def.bladeLength;
   }
 
-  private bladeLength = 1;
+  bladeLength = 1;
   /** arco na mão (dobra e corda por quadro) */
   bow: BowObject | null = null;
   /** Mordschlag: a espada gira 180° na mão (segura pela lâmina, a 0,2 m da ponta). Igual à forma física. */
@@ -321,9 +322,12 @@ class KnightVisual {
 export class KnightsView {
   readonly group = new THREE.Group();
   private readonly views = new Map<number, KnightVisual>();
-  constructor(scene: THREE.Scene) { scene.add(this.group); }
+  /** rastro da lâmina nos cortes */
+  private readonly trails: Trails;
+  constructor(scene: THREE.Scene) { scene.add(this.group); this.trails = new Trails(scene); }
 
   sync(sim: Sim, alpha: number) {
+    const now = performance.now() / 1000;
     for (const k of sim.knights) {
       let v = this.views.get(k.id);
       if (!v) { v = new KnightVisual(this.group); this.views.set(k.id, v); }
@@ -339,8 +343,14 @@ export class KnightsView {
       if (v.bow) {
         const c = k.combat;
         v.bow.update(c.draw, Math.max(0, 1 - c.shotT / 0.35) * c.shotPower, c.act === 'draw' && c.phase === 'wind' && k.eq.arrows > 0 && !k.severed[B.HandL]);
+      } else if (v.swordInner) {
+        const c = k.combat;
+        const on = (c.act === 'cut' || c.act === 'mord') && c.phase === 'strike' && !k.dead && !k.severed[B.HandR];
+        if (on) v.swordInner.updateWorldMatrix(true, false);
+        this.trails.sample(k.id, v.swordInner, v.bladeLength * 0.3, v.bladeLength, on, now);
       }
     }
+    this.trails.update(now);
   }
 
   /** Replay: copia a pose desenhada do cavaleiro `id` (false se ele não tem visual). */
@@ -359,7 +369,7 @@ export class KnightsView {
     return this.views.get(id)?.bones[bone].position ?? null;
   }
 
-  dispose() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); }
+  dispose() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); this.trails.dispose(); }
 }
 
 function armorKey(k: Knight): string {

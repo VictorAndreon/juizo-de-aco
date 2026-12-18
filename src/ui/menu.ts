@@ -1,5 +1,6 @@
 // Menu principal sombrio (DOM + CSS). O pátio com dois cavaleiros duelando na chuva fica ao fundo.
 import { LOADOUTS } from '../sim/data.ts';
+import { fillRange } from './hud.ts';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import { DIFFICULTY_ORDER, LOADOUT_INFO } from '../game/match.ts';
 import { PRESETS, type PresetName } from '../render/presets.ts';
@@ -37,6 +38,22 @@ const CONTROLS: [string, string][] = [
   ['E perto do cavalo', 'montar (de novo E desmonta, só devagar). Montado: W/A/S/D leva o cavalo para onde a câmera aponta (trote), Shift galopa (gasta o fôlego do cavalo), Espaço empina e pisoteia; a galope o cavalo atropela quem estiver na frente e o golpe sai com a força do galope'],
   ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo do centro da tela (modo duelo); sem ninguém, põe a câmera atrás de você'], ['Mouse travado', '↑ ↓ sobe e desce a mira (altura do golpe); puxão rápido ← → troca para o alvo vizinho'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
+
+/** Ficha da prévia: proteção, alcance, agilidade, força do golpe (1 a 5) e uma dica de jeito de lutar. */
+const CLASS_SHEET: Record<string, { s: [number, number, number, number]; tip: string }> = {
+  gambeson: { s: [1, 1, 5, 1], tip: 'Leve e rápido, mas cada golpe que entra machuca.' },
+  mail: { s: [2, 3, 4, 3], tip: 'A malha segura cortes; estocadas e pancadas passam.' },
+  duelist: { s: [4, 3, 3, 3], tip: 'Equilibrado: apare e estoque nas frestas da placa.' },
+  fullplate: { s: [5, 3, 2, 3], tip: 'Cortes resvalam na placa. Tema maças e frestas.' },
+  brute: { s: [3, 4, 2, 5], tip: 'Montante de golpes largos e pesados, lento para voltar.' },
+  axeman: { s: [2, 3, 3, 5], tip: 'Corta fundo e decepa o que não tem placa.' },
+  maceman: { s: [4, 2, 3, 4], tip: 'Amassa a placa e atordoa; precisa chegar perto.' },
+  spearman: { s: [3, 5, 3, 3], tip: 'Segura o inimigo na ponta da lança e estoca.' },
+  archer: { s: [1, 5, 4, 2], tip: 'Segure para tensionar; a flecha cai com a distância.' },
+};
+const SHEET_LABELS = ['Proteção', 'Alcance', 'Agilidade', 'Força'];
+/** Painéis em que a classe escolhida vale (a prévia aparece só neles). */
+const PREVIEW_PANELS = new Set(['duel', 'tourney', 'team', 'online', 'training']);
 
 export class Menu {
   readonly root: HTMLDivElement;
@@ -188,6 +205,14 @@ export class Menu {
           <table>${CONTROLS.map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>
         </section>
       </div>
+      <aside class="preview hidden">
+        <div class="pv-kicker">Sua classe</div>
+        <h2 class="pv-name"></h2>
+        <p class="pv-desc"></p>
+        <div class="pv-stats">${SHEET_LABELS.map((l, i) => `<div class="pv-row"><span>${l}</span><i class="pv-pips" data-i="${i}">${'<b></b>'.repeat(5)}</i></div>`).join('')}</div>
+        <p class="pv-tip"></p>
+        <span class="pv-load">o cavaleiro vem vindo…</span>
+      </aside>
       <div class="menu-foot">câmera livre · v0.2-br · F3 mostra o desempenho</div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
@@ -249,7 +274,14 @@ export class Menu {
     if (!me?.host) q('.n-status').textContent = status || 'Esperando o anfitrião começar.';
   }
 
+  /** A prévia da classe está na tela (o fundo do menu enquadra o cavaleiro escolhido). */
+  previewOn = false;
+  previewLoading(v: boolean) { this.root.querySelector('.preview')?.classList.toggle('loading', v); }
+
   open(panel: string) {
+    this.previewOn = PREVIEW_PANELS.has(panel);
+    this.root.querySelector('.preview')?.classList.toggle('hidden', !this.previewOn);
+    this.root.classList.toggle('with-preview', this.previewOn);
     for (const p of this.root.querySelectorAll<HTMLElement>('.panel')) p.classList.toggle('on', p.dataset.panel === panel);
     for (const b of this.root.querySelectorAll<HTMLElement>('nav button')) b.classList.toggle('on', b.dataset.p === panel);
   }
@@ -266,6 +298,18 @@ export class Menu {
       const k = i.dataset.s as keyof Settings;
       if (i.type === 'checkbox') i.checked = !!this.settings[k];
       else i.value = String(this.settings[k]);
+      if (i.type === 'range') fillRange(i);
+    }
+    const lo = this.settings.loadout, info = LOADOUT_INFO[lo], sh = CLASS_SHEET[lo];
+    const pv = this.root.querySelector('.preview');
+    if (pv && info) {
+      (pv.querySelector('.pv-name') as HTMLElement).textContent = info.name;
+      (pv.querySelector('.pv-desc') as HTMLElement).textContent = info.desc;
+      (pv.querySelector('.pv-tip') as HTMLElement).textContent = sh?.tip ?? '';
+      for (const r of pv.querySelectorAll<HTMLElement>('.pv-pips')) {
+        const v = sh ? sh.s[Number(r.dataset.i)] : 0;
+        r.querySelectorAll('b').forEach((b, k) => b.classList.toggle('on', k < v));
+      }
     }
     const sv = this.root.querySelector('.sens-v');
     if (sv) sv.textContent = `${Math.round(this.settings.sensitivity * 100)}%`;

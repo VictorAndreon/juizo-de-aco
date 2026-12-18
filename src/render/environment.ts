@@ -27,6 +27,8 @@ export class Environment {
   /** Luz de preenchimento fria vinda do lado da câmera: à noite os lutadores não viram silhuetas. */
   readonly fill: THREE.DirectionalLight;
   private fwd = new THREE.Vector3();
+  /** Reforço do preenchimento (a prévia do menu ilumina o cavaleiro escolhido). */
+  fillBoost = 0;
   readonly sky: THREE.Mesh;
   private uSky = { zenith: uniform(new THREE.Color()), horizon: uniform(new THREE.Color()), night: uniform(0), flash: uniform(0) };
   private torches: { def: LightDef; light: THREE.PointLight | null; flame: THREE.Sprite; seed: number; glow: THREE.Mesh[]; gI: UniformF }[] = [];
@@ -203,7 +205,7 @@ export class Environment {
     this.fwd.y = 0; if (this.fwd.lengthSq() < 1e-6) this.fwd.set(0, 0, -1); this.fwd.normalize();
     this.fill.position.copy(camPos).addScaledVector(this.fwd, -6).add(new THREE.Vector3(this.fwd.z * 3, 7, -this.fwd.x * 3));
     this.fill.target.position.copy(camPos).addScaledVector(this.fwd, 8);
-    this.fill.intensity = 0.12 + 0.62 * n;
+    this.fill.intensity = 0.12 + 0.62 * n + this.fillBoost;
 
     // tochas: escolhe as mais próximas para luzes reais
     const maxL = this.gfx.preset.maxPointLights;

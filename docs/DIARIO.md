@@ -442,3 +442,10 @@
 - Noite: luz de preenchimento fria vinda do lado da câmera (sem sombra) para os lutadores não virarem silhuetas; brilho médio do duelo 18→25.
 - Rótulo da mira maior, mais claro e sobre uma faixa escura.
 - Prints em prints/revisao-7/.
+
+## Prévia da classe e trato da UI
+- Menu: o cavaleiro ao fundo agora é a classe escolhida (troca ao clicar no cartão), lutando com um parceiro de treino; câmera de retrato à direita, de lado, com preenchimento de luz reforçado. Ficha da classe no alto à direita: nome, equipamento, proteção/alcance/agilidade/força em losangos e uma dica. Aparece nos painéis em que a classe vale (duelo, torneio, treino, times, online).
+- UI: molduras com cantos dourados (painel, ficha, pausa), cartões com relevo e selecionado em sangue, botões com filete interno, réguas e caixas de marcar próprias (losango, sem o azul do navegador), título e ornamento novos, navegação que desliza.
+- Pausa: quadro emoldurado com desfoque do fundo; mira, painel de teclas e aviso somem enquanto pausado.
+- HUD: barras com moldura e brilho, rótulos em Cinzel.
+- `node scripts/menu-check.ts <classes>` clica nas classes do menu e confere erros.

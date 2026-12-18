@@ -21,6 +21,9 @@ export const SCENES: Record<string, string> = {
   castelo: 'shot=castelo&seed=2',
   'castelo-raio': 'shot=castelo&flash=0.9&oy=2.6&op=0.12&od=9&oh=1.8',
   menu: 'shot=menu',
+  'menu-opcoes': 'shot=menu&panel=options',
+  'menu-br': 'shot=menu&panel=br',
+  pausa: 'scene=duel&shot=duelo&loadout=duelist&foe=mail&diff=campeao&seed=3&min=3&pause',
   // cavalo montado visto de lado: pelagem (look 0..15) e andadura (gait 0 parado, 1 passo, 2 trote, 3 galope)
   cavalo: 'shot=cavalo&look=1&gait=0&seed=2',
   'cavalo-galope': 'shot=cavalo&look=5&gait=3&seed=2',

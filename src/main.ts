@@ -182,6 +182,8 @@ function rideHint(sim: Sim, p: Knight | null) {
   return h ? { gallop: h.gait === 3, stamina: h.stamina, slow: Math.abs(h.speed) <= 3 } : null;
 }
 
+/** Parceiros de treino da prévia do menu (sem o arqueiro: dois arqueiros só trocam flechas de longe). */
+const SPARRING = ['duelist', 'mail', 'fullplate', 'brute', 'axeman', 'maceman', 'spearman'];
 const MENU_PAIRS: [string, string][] = [['duelist', 'fullplate'], ['brute', 'mail'], ['fullplate', 'mail'], ['duelist', 'brute'], ['mail', 'duelist']];
 
 async function boot() {
@@ -340,6 +342,7 @@ async function boot() {
       const p = match.player;
       if (p) { input.yaw = p.yaw; input.pitch = 0; }
       if (p && (auto || scene === 'menu')) match.autopilot('campeao');
+      if (cfg.mode === 'menu') menuSnap = true; else env.fillBoost = 0;
       // no duelo começa travado no adversário (Tab solta)
       const foe = match.foe;
       if ((scene === 'lesson' || (scene === 'duel' && !input.freeCam)) && foe) match.lockTarget = foe.id;
@@ -350,9 +353,23 @@ async function boot() {
     } finally { loading = false; }
   };
 
+  /** Fundo do menu: a classe escolhida (a prévia) contra um parceiro de treino que varia. Print do castelo mantém os pares fixos. */
   const menuCfg = (s: number): MatchCfg => {
-    const [a, b] = MENU_PAIRS[s % MENU_PAIRS.length];
-    return { mode: 'menu', seed: s, loadout: a, foe: b, difficulty: 'campeao', ai: 'bot' };
+    if (shot === 'castelo') { const [a, b] = MENU_PAIRS[s % MENU_PAIRS.length]; return { mode: 'menu', seed: s, loadout: a, foe: b, difficulty: 'campeao', ai: 'bot' }; }
+    const a = params.get('loadout') ?? menu.settings.loadout;
+    const foes = SPARRING.filter((k) => k !== a);
+    return { mode: 'menu', seed: s, loadout: LOADOUT_INFO[a] ? a : 'duelist', foe: foes[s % foes.length], difficulty: 'campeao', ai: 'bot', horses: false };
+  };
+  /** Troca a prévia do menu sem sobrepor carregamentos. */
+  let menuReloadPending = false;
+  const reloadMenuPreview = async () => {
+    if (scene !== 'menu') return;
+    if (loading) { menuReloadPending = true; return; }
+    menu.previewLoading(true);
+    seed++;
+    await load(menuCfg(seed));
+    menu.previewLoading(false);
+    if (menuReloadPending) { menuReloadPending = false; void reloadMenuPreview(); }
   };
   const duelCfg = (s: Settings, sd: number): MatchCfg => {
     const names = Object.keys(LOADOUT_INFO).filter((n) => n !== 'gambeson');
@@ -584,7 +601,11 @@ async function boot() {
   brhud.onMenu = () => void toMenu();
   brhud.onWatch = brWatch;
   menu.onPreset = (p) => { tuner.cancel(); savePreset(p); gfx.setPreset(p); env.applyShadowPreset(); };
-  menu.onSettings = applySettings;
+  menu.onSettings = (st) => {
+    applySettings(st);
+    // prévia: o cavaleiro ao fundo passa a ser a classe escolhida
+    if (scene === 'menu' && match && match.cfg.mode === 'menu' && match.cfg.loadout !== st.loadout) void reloadMenuPreview();
+  };
   hud.onRematch = rematch;
   hud.onMenu = () => void toMenu();
   hud.onResume = resume;
@@ -838,7 +859,7 @@ async function boot() {
   let si = -1;
   const aimDir = new THREE.Vector3();
   const bowRay = { x: 0, y: 0, z: 0 }, bowM = { x: 0, y: 0, z: 0 };
-  let menuYaw = 2.4;
+  let menuYaw = 2.4, menuSnap = true;
   const useOrbit = () => scene === 'bench' || scene === 'vale' || shot === 'sandbox' || shot === 'lineup' || shot === 'impact' || shot === 'gore' || shot === 'castelo' || (shot === 'cavalo' && !params.has('play')) || params.get('cam') === 'orbit' || (shot === 'br' && params.get('view') === 'wall');
 
   const loop = new FixedLoop(step, (alpha, dt, rawMs) => {
@@ -921,14 +942,32 @@ async function boot() {
         };
       }
     } else if (scene === 'menu' && shot !== 'castelo') {
-      // menu: órbita lenta em volta do duelo, os cavaleiros à direita da tela (o menu fica à esquerda)
+      // menu: câmera de retrato no cavaleiro da classe escolhida, à direita da tela (o menu fica à esquerda),
+      // de três quartos pelo lado de quem ele enfrenta; sem prévia, órbita lenta em volta do duelo
       const [a, b] = sim.knights;
       const pa = views.kv.bonePos(a.id, B.Pelvis), pb = views.kv.bonePos(b.id, B.Pelvis);
-      if (pa && pb) mid.lerp(camV.copy(pa).add(pb).multiplyScalar(0.5).setY(1.05), 1 - Math.exp(-dt * 1.5));
-      menuYaw += dt * 0.045;
-      const r = camV.set(Math.cos(menuYaw), 0, -Math.sin(menuYaw));
-      orbit.yaw = menuYaw; orbit.pitch = 0.13; orbit.dist = 6.4;
-      orbit.target.copy(mid).addScaledVector(r, menu.visible ? -1.5 : 0);
+      const prev = menu.visible && menu.previewOn && shot !== 'castelo';
+      if (prev && pa && pb) {
+        const dx = pb.x - pa.x, dz = pb.z - pa.z;
+        // quase de lado: o parceiro fica à esquerda, atrás do painel, e o cavaleiro da classe aparece inteiro
+        const want = Math.atan2(dx, dz) + 1.3 + Math.sin(t * 0.11) * 0.18;
+        camV.set(pa.x, a.pos.y + 1.8, pa.z); // olhar acima da cabeça: o cavaleiro fica abaixo da ficha
+        if (menuSnap) { menuYaw = want; mid.copy(camV); menuSnap = false; }
+        menuYaw += wrapAngle(want - menuYaw) * (1 - Math.exp(-dt * 0.9));
+        mid.lerp(camV, 1 - Math.exp(-dt * 4));
+        const d = 3.3, side = Math.tan(THREE.MathUtils.degToRad(gfx.camera.fov) / 2) * gfx.camera.aspect * d * 0.7;
+        const r = camV.set(Math.cos(menuYaw), 0, -Math.sin(menuYaw));
+        orbit.yaw = menuYaw; orbit.pitch = 0.04; orbit.dist = d;
+        env.fillBoost = 1.8;
+        orbit.target.copy(mid).addScaledVector(r, -side);
+      } else {
+        env.fillBoost = 0;
+        if (pa && pb) mid.lerp(camV.copy(pa).add(pb).multiplyScalar(0.5).setY(1.05), 1 - Math.exp(-dt * 1.5));
+        menuYaw += dt * 0.045;
+        const r = camV.set(Math.cos(menuYaw), 0, -Math.sin(menuYaw));
+        orbit.yaw = menuYaw; orbit.pitch = 0.13; orbit.dist = 6.4;
+        orbit.target.copy(mid).addScaledVector(r, menu.visible ? -1.5 : 0);
+      }
       orbit.update();
     } else if (scene === 'vale' && !shot) {
       // câmera livre: arrasta para girar, roda aproxima, WASD anda (Shift voa rápido), segue o chão
@@ -1210,6 +1249,7 @@ async function boot() {
     // ?champion=<id>: luta avulsa contra um campeão do torneio (não conta no torneio salvo)
     const ch = cfg.champion ? championById(cfg.champion) : undefined;
     if (ch) banner.show(ch, CHAMPIONS.indexOf(ch), 3);
+    if (params.has('pause')) hud.setPaused(true); // print da pausa (só a tela, o jogo segue)
   } else if (scene === 'bench') {
     const mp = params.get('map');
     await load({ mode: 'bench', seed, loadout: 'duelist', foe: 'duelist', difficulty: 'cavaleiro', ai: 'idle', map: mp === 'courtyard' || mp === 'valley' ? mp : undefined });

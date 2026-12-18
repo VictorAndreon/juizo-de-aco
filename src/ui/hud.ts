@@ -22,6 +22,9 @@ import { deathText, type KnightStats, type MatchResult } from '../game/match.ts'
 import { DMG } from '../sim/combat/damage.ts';
 
 /** Golpe vindo na direção do jogador, como o HUD o mostra (posição de tela do atacante, linha e tempo até chegar). */
+/** Pinta a parte cheia da régua (o Chrome não tem ::range-progress). */
+export const fillRange = (i: HTMLInputElement) => i.style.setProperty('--p', `${((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min) || 1)) * 100}%`);
+
 export interface ThreatView { x: number; y: number; h: 'high' | 'mid' | 'low'; side: number; thrust: boolean; eta: number; grab?: boolean }
 export type WarnMode = 'full' | 'dir' | 'off';
 
@@ -136,10 +139,12 @@ export class Hud {
         <div class="end-buttons"><button data-a="rematch">Revanche <kbd>R</kbd></button><button data-a="menu">Menu <kbd>Esc</kbd></button></div>
       </div>
       <div class="pause hidden">
+        <div class="pause-box">
         <h1>Pausa</h1>
         <div class="end-buttons col"><button data-a="resume">Continuar</button><button data-a="rematch">Recomeçar o duelo</button><button data-a="menu">Menu principal</button></div>
         <label class="pause-sens">Sensibilidade do mouse <input type="range" min="0.3" max="2.5" step="0.05"> <output></output></label>
-        <p class="hint">Clique na tela para voltar a lutar.</p>
+        <p class="hint">Clique fora do quadro para voltar a lutar.</p>
+        </div>
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
@@ -215,6 +220,7 @@ export class Hud {
   setSens(v: number) {
     const sr = this.root.querySelector('.pause-sens input') as HTMLInputElement;
     sr.value = String(v);
+    fillRange(sr);
     (this.root.querySelector('.pause-sens output') as HTMLElement).textContent = `${Math.round(v * 100)}%`;
   }
 
@@ -426,7 +432,7 @@ export class Hud {
 
   hideEnd() { this.els.end.classList.add('hidden'); this.endShown = false; }
 
-  setPaused(p: boolean) { this.paused = p; this.els.pause.classList.toggle('hidden', !p); }
+  setPaused(p: boolean) { this.paused = p; this.els.pause.classList.toggle('hidden', !p); document.body.classList.toggle('paused', p); }
   get isPaused() { return this.paused; }
 }
 

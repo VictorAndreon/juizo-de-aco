@@ -7,10 +7,10 @@ import type { Difficulty } from '../sim/ai/duelist.ts';
 import type { MatchCfg } from '../game/match.ts';
 import type { Sim } from '../sim/sim.ts';
 
-export const NET_VERSION = 1;
+export const NET_VERSION = 2;
 export const NET_PORT = 8787;
-/** Passos de entrada por mensagem do servidor (2 = 30 mensagens/s). */
-export const FRAMES_PER_MSG = 2;
+/** Passos de entrada por mensagem do servidor (1 = 60 mensagens/s: menos atraso; na LAN sobra banda). */
+export const FRAMES_PER_MSG = 1;
 /** De quantos em quantos passos o servidor manda o hash do estado. */
 export const HASH_EVERY = 60;
 
@@ -34,7 +34,8 @@ export function decodeInput(w: WireInput, out?: InputFrame): InputFrame {
 
 // ---- mensagens do cliente ----
 export type ClientMsg =
-  | { t: 'hello'; v: number; name: string }
+  /** b = impressão digital da sim do jogo compilado ('dev' no `npm run dev`) */
+  | { t: 'hello'; v: number; name: string; b?: string }
   | { t: 'create'; cfg: RoomCfg; loadout: string }
   | { t: 'join'; code: string; loadout: string }
   | { t: 'loadout'; loadout: string }

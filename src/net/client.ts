@@ -23,6 +23,10 @@ export interface LobbyState { code: string; cfg: RoomCfg; players: LobbyPlayer[]
 /** Passos guardados antes de começar a tocar (absorve a variação da rede). */
 export const PLAYOUT_TARGET = 2;
 
+declare const __SIM_ID__: string | undefined;
+/** Impressão digital da sim deste jogo (posta pelo `npm run build`). */
+export const SIM_ID: string = typeof __SIM_ID__ === 'string' ? __SIM_ID__ : 'dev';
+
 export class NetClient {
   readonly ws: Transport;
   lobby: LobbyState | null = null;
@@ -56,7 +60,7 @@ export class NetClient {
     this.ws = ws;
     ws.onopen = () => {
       this.connected = true;
-      this.ws.send(JSON.stringify({ t: 'hello', v: NET_VERSION, name } satisfies ClientMsg));
+      this.ws.send(JSON.stringify({ t: 'hello', v: NET_VERSION, name, b: SIM_ID } satisfies ClientMsg));
       for (const m of this.early) this.ws.send(m);
       this.early.length = 0;
     };
@@ -120,8 +124,8 @@ export class NetClient {
     const n = this.frames.length;
     if (!this.playing) { if (n < PLAYOUT_TARGET) return 0; this.playing = true; }
     if (n === 0) { this.playing = false; return 0; } // secou: junta de novo antes de seguir (evita tremer)
-    if (n > 30) return Math.min(n - PLAYOUT_TARGET, 8);
-    return n > PLAYOUT_TARGET + 3 ? 2 : 1;
+    if (n > 30) return Math.min(n - PLAYOUT_TARGET, 10);
+    return n > PLAYOUT_TARGET + 2 ? 2 : 1; // atrasou alguns passos: anda dois por vez até voltar ao alvo
   }
 
   /** Próximo passo (entradas de todos os cavaleiros), ou null. */

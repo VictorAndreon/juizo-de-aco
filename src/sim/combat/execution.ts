@@ -6,6 +6,7 @@ import { clamp, lerp, qRot, smoothstep, v3, vCopy, vNorm, vSet, type V3 } from '
 import { B } from '../skeleton.ts';
 import type { SwordPose } from '../anim/animator.ts';
 import type { Knight } from '../knight/knight.ts';
+import { DM } from '../dmath.ts';
 
 export type ExecKind = 'visor' | 'armpit' | 'decap';
 
@@ -41,7 +42,7 @@ export function executable(v: Knight): boolean {
 /** Melhor vítima à frente e ao alcance. */
 export function findExecVictim(k: Knight): Knight | null {
   let best: Knight | null = null, bd = EXEC.range;
-  const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+  const fx = DM.sin(k.yaw), fz = DM.cos(k.yaw);
   for (const o of k.host.knights) {
     if (o === k || k.isAlly(o) || !executable(o)) continue;
     // distância até o ponto mais próximo do corpo (pelve ou cabeça: caído, o corpo é comprido)
@@ -49,7 +50,7 @@ export function findExecVictim(k: Knight): Knight | null {
     for (const b of [B.Pelvis, B.Chest, B.Head]) {
       const p = o.body.pos[b];
       const dx = p.x - k.pos.x, dz = p.z - k.pos.z;
-      const l = Math.hypot(dx, dz);
+      const l = DM.hypot(dx, dz);
       if (l > 1e-3 && (dx * fx + dz * fz) / l < -0.2) continue; // atrás de mim
       d = Math.min(d, l);
     }
@@ -94,7 +95,7 @@ export function execTarget(e: ExecState, out: V3): V3 {
 /** Lado da axila mais perto do executor. */
 export function armpitSide(k: Knight, v: Knight): number {
   const r = v.body.pos[B.UpperArmR], l = v.body.pos[B.UpperArmL];
-  const dr = Math.hypot(r.x - k.pos.x, r.z - k.pos.z), dl = Math.hypot(l.x - k.pos.x, l.z - k.pos.z);
+  const dr = DM.hypot(r.x - k.pos.x, r.z - k.pos.z), dl = DM.hypot(l.x - k.pos.x, l.z - k.pos.z);
   return dr <= dl ? -1 : 1;
 }
 
@@ -105,10 +106,10 @@ export function armpitSide(k: Knight, v: Knight): number {
 export function stanceDir(k: Knight, v: Knight, kind: ExecKind, side: number, target: V3): V3 {
   const pel = v.body.pos[B.Pelvis], neck = v.body.pos[B.Neck];
   let ax = neck.x - pel.x, az = neck.z - pel.z;
-  const al = Math.hypot(ax, az);
+  const al = DM.hypot(ax, az);
   if (v.state === 'stand' || al < 0.15) {
     // em pé: do lado de onde o executor está
-    const dx = k.pos.x - target.x, dz = k.pos.z - target.z, l = Math.hypot(dx, dz) || 1;
+    const dx = k.pos.x - target.x, dz = k.pos.z - target.z, l = DM.hypot(dx, dz) || 1;
     return v3(dx / l, 0, dz / l);
   }
   ax /= al; az /= al;
@@ -124,7 +125,7 @@ export function stanceDir(k: Knight, v: Knight, kind: ExecKind, side: number, ta
   }
   let best = cands[0], bd = Infinity;
   for (const c of cands) {
-    const d = Math.hypot(target.x + c.x * 0.6 - k.pos.x, target.z + c.z * 0.6 - k.pos.z);
+    const d = DM.hypot(target.x + c.x * 0.6 - k.pos.x, target.z + c.z * 0.6 - k.pos.z);
     if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -168,9 +169,9 @@ export function execPose(e: ExecState, u: number, tl: V3, out: SwordPose, body: 
     } else if (s < 1) {
       // golpe: arco de trás-cima para frente-baixo passando pela vertical (ease-in)
       const a = s * s;
-      const ang0 = Math.atan2(-0.85, 0.55), ang1 = Math.atan2(dEnd.z, dEnd.y);
+      const ang0 = DM.atan2(-0.85, 0.55), ang1 = DM.atan2(dEnd.z, dEnd.y);
       const ang = lerp(ang0, ang1, a);
-      vSet(out.d, 0, Math.cos(ang), Math.sin(ang));
+      vSet(out.d, 0, DM.cos(ang), DM.sin(ang));
       out.d.x = lerp(0.05, dEnd.x, a);
       vNorm(out.d, out.d);
       vSet(out.p, lerp(-0.02, hEnd.x, a), lerp(1.72, hEnd.y, a), lerp(0.02, hEnd.z, a));
@@ -192,7 +193,7 @@ export function execPose(e: ExecState, u: number, tl: V3, out: SwordPose, body: 
   body.yaw = 0;
   const lift = 0.2 + L * 0.65;
   // direção da lâmina: de cima e um pouco do lado do executor para o alvo
-  const dl = Math.hypot(tl.x, tl.z) || 1;
+  const dl = DM.hypot(tl.x, tl.z) || 1;
   const toward = vSet(_w, tl.x / dl, 0, tl.z / dl);
   const d = vNorm(v3(), vSet(v3(), toward.x * 0.35, -1, toward.z * 0.35));
   if (e.kind === 'armpit' && !low) vNorm(d, vSet(d, toward.x * 0.75, -0.55, toward.z * 0.75));
@@ -211,17 +212,17 @@ export function execPose(e: ExecState, u: number, tl: V3, out: SwordPose, body: 
     vCopy(out.d, d);
   } else if (u < 0.84) {
     // cravada: torce
-    const tw = Math.sin((u - c) * 40) * 0.025;
+    const tw = DM.sin((u - c) * 40) * 0.025;
     vSet(out.p, h2.x + tw, h2.y, h2.z - tw);
     vCopy(out.d, d);
   } else {
     const s = smoothstep(0.84, 1, u);
-    vSet(out.p, lerp(h2.x, -0.12, s), lerp(h2.y + 0.25 * Math.sin(Math.PI * s), 1.05, s), lerp(h2.z, 0.3, s));
+    vSet(out.p, lerp(h2.x, -0.12, s), lerp(h2.y + 0.25 * DM.sin(Math.PI * s), 1.05, s), lerp(h2.z, 0.3, s));
     vNorm(out.d, vSet(out.d, lerp(d.x, -0.42, s), lerp(d.y, -0.55, s), lerp(d.z, 0.72, s)));
   }
   // gume: perpendicular à lâmina, para o lado
   vNorm(out.e, vSet(out.e, out.d.z, 0, -out.d.x));
-  if (Math.hypot(out.e.x, out.e.z) < 0.2) vSet(out.e, 1, 0, 0);
+  if (DM.hypot(out.e.x, out.e.z) < 0.2) vSet(out.e, 1, 0, 0);
 }
 
 /** Golpe final: a lâmina entra. Morte garantida (roteirizada), com o sangue e os eventos no ponto real. */

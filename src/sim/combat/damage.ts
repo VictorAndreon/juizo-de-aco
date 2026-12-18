@@ -6,6 +6,7 @@ import { BONES, type Region } from '../skeleton.ts';
 import type { ArmorItem, LayerHit } from '../knight/equipment.ts';
 import type { StrikeKind } from '../events.ts';
 import type { GripMode } from '../anim/animator.ts';
+import { DM } from '../dmath.ts';
 
 export const DMG = damageJson;
 
@@ -86,7 +87,7 @@ export function computeStrike(s: StrikeInput): StrikeResult {
   const kd = DMG.kinds[s.kind];
   if (s.speed < kd.minSpeed) return r;
   r.hit = true;
-  const E = Math.min(4, Math.pow(s.speed / kd.vRef, kd.expo));
+  const E = Math.min(4, DM.pow(s.speed / kd.vRef, kd.expo));
   const w = s.weapon ? WEAPONS[s.weapon] : null;
   let wmul = 1;
   if (w) wmul = s.kind === 'cut' ? w.cut : s.kind === 'thrust' ? w.thrust : s.kind === 'blunt' ? w.blunt : 1;

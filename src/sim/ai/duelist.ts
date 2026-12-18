@@ -13,6 +13,7 @@ import { Rng } from '../rng.ts';
 import { B, type Region } from '../skeleton.ts';
 import type { ActKind, Phase } from '../combat/combat.ts';
 import type { Knight } from '../knight/knight.ts';
+import { DM } from '../dmath.ts';
 
 export type Difficulty = 'escudeiro' | 'cavaleiro' | 'campeao' | 'carrasco';
 /** Jeito de lutar: agressividade (0..1) e peso de cada técnica (1 = normal). */
@@ -158,8 +159,8 @@ export class DuelBot {
     if (target.id !== this.targetId) { this.targetId = target.id; for (const s of this.snaps) Object.assign(s, newSnap()); this.threatKey = -1; this.plan = null; }
     this.record(target);
     const dx = target.pos.x - k.pos.x, dz = target.pos.z - k.pos.z;
-    const dist = Math.hypot(dx, dz);
-    const yawTo = Math.atan2(dx, dz);
+    const dist = DM.hypot(dx, dz);
+    const yawTo = DM.atan2(dx, dz);
     out.yaw = yawTo;
     out.lockTarget = target.dead ? -1 : target.id;
     out.pitch = 0;
@@ -358,8 +359,8 @@ export class DuelBot {
       const tf = dist / v;
       const lead = 1 - this.diff.error * 0.6;
       const tx = ch.x + target.vel.x * tf * lead, tz = ch.z + target.vel.z * tf * lead;
-      const hx = Math.hypot(tx - m.x, tz - m.z), hy = ch.y - 0.08 - m.y;
-      out.yaw = Math.atan2(tx - k.pos.x, tz - k.pos.z) + this.shotErr.yaw;
+      const hx = DM.hypot(tx - m.x, tz - m.z), hy = ch.y - 0.08 - m.y;
+      out.yaw = DM.atan2(tx - k.pos.x, tz - k.pos.z) + this.shotErr.yaw;
       out.pitch = ballistic(v, hx, hy) + this.shotErr.pitch;
       if (c.draw < this.loosAt || c.draw < ARROW.minDraw) out.buttons |= BTN.ATTACK;
       else this.shootCd = this.rng.range(0.4, 1.4) * (0.6 + this.diff.error);
@@ -537,7 +538,7 @@ export class DuelBot {
     const p = t.body.pos[bone];
     const lead = 0.3 * (1 - this.diff.error * 0.6);
     const x = p.x + t.vel.x * lead - k.pos.x, z = p.z + t.vel.z * lead - k.pos.z;
-    return Math.atan2(x, z) + this.aimErr;
+    return DM.atan2(x, z) + this.aimErr;
   }
 
   /** Quanto o inimigo (como o bot o vê) está aberto: 0 = guarda firme, 1 = indefeso. */
@@ -645,7 +646,7 @@ export class DuelBot {
   // ------------------------------------------------------------------ movimento
   private wobbleOff(): number {
     this.wobble += DT * (0.6 + this.style.aggression * 0.5);
-    return Math.sin(this.wobble * 2.1) * 0.18 + Math.sin(this.wobble * 0.73) * 0.12;
+    return DM.sin(this.wobble * 2.1) * 0.18 + DM.sin(this.wobble * 0.73) * 0.12;
   }
 
   /** Vai para a distância pedida, rodeando o inimigo; puxa para o centro perto das paredes. */
@@ -660,11 +661,11 @@ export class DuelBot {
     let mx = Math.abs(err) < 0.35 ? circle * this.circleDir : circle * 0.4 * this.circleDir;
     // limites da arena: vetor para o centro no referencial do olhar
     const R = k.host.world.radius;
-    const r = Math.hypot(k.pos.x, k.pos.z);
+    const r = DM.hypot(k.pos.x, k.pos.z);
     if (r > R * 0.7) {
       const pull = clamp((r - R * 0.7) / (R * 0.2), 0, 1);
       const wx = -k.pos.x / r, wz = -k.pos.z / r;
-      const cy = Math.cos(yawTo), sy = Math.sin(yawTo);
+      const cy = DM.cos(yawTo), sy = DM.sin(yawTo);
       mz += (wx * sy + wz * cy) * pull;
       mx += (-wx * cy + wz * sy) * pull;
     }
@@ -680,5 +681,5 @@ export function ballistic(v: number, x: number, y: number): number {
   const g = ARROW.gravity, v2 = v * v;
   const disc = v2 * v2 - g * (g * x * x + 2 * y * v2);
   if (disc < 0 || x < 1e-3) return Math.PI / 4;
-  return Math.atan((v2 - Math.sqrt(disc)) / (g * x));
+  return DM.atan((v2 - Math.sqrt(disc)) / (g * x));
 }

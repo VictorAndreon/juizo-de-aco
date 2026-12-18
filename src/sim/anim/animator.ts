@@ -7,6 +7,7 @@ import {
 } from '../math.ts';
 import { Pose, WorldPose, forwardKinematics } from './pose.ts';
 import { distributeTwist, handFromBlade, newTwoBone, solveTwoBone, toLocal } from './ik.ts';
+import { DM } from '../dmath.ts';
 
 /** Pose da espada no referencial do peito: ponto da empunhadura da mão direita, direção da lâmina e do fio. */
 export interface SwordPose { p: V3; d: V3; e: V3 }
@@ -96,7 +97,7 @@ const _footL: FootTarget = { pos: v3(), yaw: 0, pitch: 0 };
 /** Pelve + pés: postura de guarda misturada com a marcha. */
 function lowerBody(a: AnimInput, pose: Pose) {
   const vx = a.localVel.x, vz = a.localVel.z;
-  const speed = Math.hypot(vx, vz);
+  const speed = DM.hypot(vx, vz);
   const moving = smoothstep(0.08, 0.6, speed);
   const run = smoothstep(2.2, 3.6, speed);
   const dirx = speed > 1e-3 ? vx / speed : 0, dirz = speed > 1e-3 ? vz / speed : 1;
@@ -104,9 +105,9 @@ function lowerBody(a: AnimInput, pose: Pose) {
   const stanceYaw = lerp(-22, -6, moving) * (1 - run);
   const lean = lerp(4, 12, run) * dirz + a.torsoPitch * 0.15;
   const bobPhase = a.gaitPhase * 2;
-  const bob = (0.018 + run * 0.03) * moving * (0.5 - 0.5 * Math.cos(bobPhase));
+  const bob = (0.018 + run * 0.03) * moving * (0.5 - 0.5 * DM.cos(bobPhase));
   const limp = Math.max(a.limpR, a.limpL);
-  const limpDip = limp * moving * 0.05 * Math.max(0, Math.sin(a.gaitPhase + (a.limpR > a.limpL ? 0 : Math.PI)));
+  const limpDip = limp * moving * 0.05 * Math.max(0, DM.sin(a.gaitPhase + (a.limpR > a.limpL ? 0 : Math.PI)));
   vSet(pose.pelvis, 0, 0.95 - 0.04 * (1 - moving) - run * 0.04 - bob - limpDip - a.crouch, 0);
   eul(pose.rot[B.Pelvis], lean, stanceYaw + a.torsoYaw * 0.35, -dirx * 4 * moving + a.torsoRoll * 0.3);
 
@@ -123,13 +124,13 @@ function lowerBody(a: AnimInput, pose: Pose) {
     const u = (((a.gaitPhase + off) / (Math.PI * 2)) % 1 + 1) % 1;
     let o: number, h: number;
     if (u < stanceFrac) { o = lerp(0.5, -0.5, u / stanceFrac); h = 0; }
-    else { const s = (u - stanceFrac) / (1 - stanceFrac); o = lerp(-0.5, 0.5, smoothstep(0, 1, s)); h = Math.sin(Math.PI * s); }
+    else { const s = (u - stanceFrac) / (1 - stanceFrac); o = lerp(-0.5, 0.5, smoothstep(0, 1, s)); h = DM.sin(Math.PI * s); }
     const walkX = sx + dirx * o * stride * stanceFrac, walkZ = dirz * o * stride * stanceFrac;
     ft.pos.x = lerp(gx, walkX, moving);
     ft.pos.z = lerp(gz, walkZ, moving);
     ft.pos.y = ANKLE_HEIGHT + h * lift * moving;
     ft.yaw = lerp(sx < 0 ? -32 : -4, sx < 0 ? -8 : 8, moving) * DEG;
-    ft.pitch = (u >= stanceFrac ? -12 * Math.sin(Math.PI * ((u - stanceFrac) / (1 - stanceFrac))) : 0) * moving * DEG;
+    ft.pitch = (u >= stanceFrac ? -12 * DM.sin(Math.PI * ((u - stanceFrac) / (1 - stanceFrac))) : 0) * moving * DEG;
   }
   // chute com a perna direita
   if (a.kick > 0) {
@@ -155,10 +156,10 @@ function lowerBody(a: AnimInput, pose: Pose) {
 
 function mountedLegs(a: AnimInput, pose: Pose) {
   const m = a.mount;
-  const th = a.mountYaw, c = Math.cos(th), sn = Math.sin(th);
+  const th = a.mountYaw, c = DM.cos(th), sn = DM.sin(th);
   // galope: o cavaleiro se levanta um pouco nos estribos e se curva; empinando, deita no pescoço
   const gal = a.mountGait >= 3 ? 1 : a.mountGait === 2 ? 0.4 : 0;
-  const post = a.mountGait === 2 ? Math.max(0, Math.sin(a.mountPhase * 2)) * 0.04 : 0;
+  const post = a.mountGait === 2 ? Math.max(0, DM.sin(a.mountPhase * 2)) * 0.04 : 0;
   pose.pelvis.x = lerp(pose.pelvis.x, 0, m);
   pose.pelvis.z = lerp(pose.pelvis.z, 0, m);
   pose.pelvis.y = lerp(pose.pelvis.y, 0.95 + gal * 0.05 + post, m);
@@ -184,7 +185,7 @@ function legsIK(pose: Pose, wp: WorldPose) {
     vCopy(_hip, wp.pos[thigh]);
     vCopy(_ank, ft.pos);
     // joelho aponta para a frente do pé, um pouco para fora
-    vSet(_pole, Math.sin(ft.yaw) + (thigh === B.ThighR ? -0.15 : 0.15), 0.1, Math.cos(ft.yaw));
+    vSet(_pole, DM.sin(ft.yaw) + (thigh === B.ThighR ? -0.15 : 0.15), 0.1, DM.cos(ft.yaw));
     solveTwoBone(_hip, _ank, THIGH_LEN, SHIN_LEN, _pole, -1, _tb);
     toLocal(pose.rot[thigh], wp.rot[B.Pelvis], _tb.upper);
     toLocal(pose.rot[shin], _tb.upper, _tb.lower);
@@ -195,7 +196,7 @@ function legsIK(pose: Pose, wp: WorldPose) {
 
 /** Tronco e cabeça. */
 function upperBody(a: AnimInput, pose: Pose) {
-  const run = smoothstep(2.2, 3.6, Math.hypot(a.localVel.x, a.localVel.z));
+  const run = smoothstep(2.2, 3.6, DM.hypot(a.localVel.x, a.localVel.z));
   const ty = a.torsoYaw, tp = a.torsoPitch, tr = a.torsoRoll;
   // montado: o quadril segue o cavalo; barriga e peito desfazem essa volta para o peito olhar a mira
   const back = a.mount > 0 ? (-a.mountYaw / DEG) * a.mount * 0.5 : 0;
@@ -284,7 +285,7 @@ function solveArm(pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot:
 
 function freeArm(pose: Pose, side: 'R' | 'L', a: AnimInput) {
   const s = side === 'R' ? -1 : 1;
-  const swing = Math.sin(a.gaitPhase + (side === 'R' ? Math.PI : 0)) * clamp(Math.hypot(a.localVel.x, a.localVel.z) / 4, 0, 1);
+  const swing = DM.sin(a.gaitPhase + (side === 'R' ? Math.PI : 0)) * clamp(DM.hypot(a.localVel.x, a.localVel.z) / 4, 0, 1);
   const ua = side === 'R' ? B.UpperArmR : B.UpperArmL, fa = side === 'R' ? B.ForearmR : B.ForearmL, ha = side === 'R' ? B.HandR : B.HandL;
   eul(pose.rot[ua], -18 - swing * 35, 0, s * 14);
   eul(pose.rot[fa], -35 - Math.max(0, swing) * 30, s * -10, 0);
@@ -362,7 +363,7 @@ function getupPose(a: AnimInput, pose: Pose) {
 
 function crawlPose(a: AnimInput, pose: Pose) {
   const ph = a.gaitPhase;
-  const s = Math.sin(ph), c = Math.cos(ph);
+  const s = DM.sin(ph), c = DM.cos(ph);
   vSet(pose.pelvis, 0, 0.17, 0);
   eul(pose.rot[B.Pelvis], 88, 0, s * 5);
   eul(pose.rot[B.Abdomen], -8, s * 6, 0);

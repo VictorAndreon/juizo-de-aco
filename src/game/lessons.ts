@@ -3,6 +3,7 @@
 import { BTN, type InputFrame } from '../sim/input.ts';
 import type { Knight } from '../sim/knight/knight.ts';
 import type { SimEvent } from '../sim/events.ts';
+import { DM } from '../sim/dmath.ts';
 
 export interface LessonCtx {
   /** segundos desde o começo da lição */
@@ -37,8 +38,8 @@ const PITCHES = [0, 0.4, -0.3, 0.4, 0];
 
 /** Encara o alvo e fica a `want` m (com folga), sem golpear. */
 function face(c: LessonCtx, out: InputFrame, want: number) {
-  const dx = c.me.pos.x - c.foe.pos.x, dz = c.me.pos.z - c.foe.pos.z, d = Math.hypot(dx, dz);
-  out.yaw = Math.atan2(dx, dz); out.lockTarget = c.me.id; out.pitch = 0; out.moveX = 0; out.buttons = 0; out.slot = -1;
+  const dx = c.me.pos.x - c.foe.pos.x, dz = c.me.pos.z - c.foe.pos.z, d = DM.hypot(dx, dz);
+  out.yaw = DM.atan2(dx, dz); out.lockTarget = c.me.id; out.pitch = 0; out.moveX = 0; out.buttons = 0; out.slot = -1;
   out.moveZ = d > want + 0.25 ? 1 : d < want - 0.3 ? -0.6 : 0;
   return d;
 }

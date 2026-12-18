@@ -20,6 +20,7 @@ import type { SimEvent, VoiceCat } from '../events.ts';
 import type { WorldDef } from '../world/types.ts';
 import { surfaceAt } from '../world/surface.ts';
 import { HORSE, type Horse } from '../horse.ts';
+import { DM } from '../dmath.ts';
 
 /** fôlego: gasto ×0,75, recupera 26/s (menos o peso da armadura) depois de 0,5 s sem gastar */
 export const STAMINA = { costMul: 0.75, regen: 26, delay: 0.5 };
@@ -295,7 +296,7 @@ export class Knight {
     const w = e.weapon;
     if (!w || this.severed[B.HandR]) return;
     const hp = this.body.pos[B.HandR], hr = this.body.rot[B.HandR];
-    this.host.dropItem(w, hp, hr, { x: Math.sin(this.yaw) * 1.2, y: 0.5, z: Math.cos(this.yaw) * 1.2 });
+    this.host.dropItem(w, hp, hr, { x: DM.sin(this.yaw) * 1.2, y: 0.5, z: DM.cos(this.yaw) * 1.2 });
     if (e.active === 2) e.dagger = null; else e.swords[e.active] = null;
     e.active = e.swords[0] ? 0 : e.swords[1] ? 1 : e.dagger ? 2 : -1;
     this.combat.interrupt();
@@ -349,7 +350,7 @@ export class Knight {
     // a sela já está onde o cavalo chegou neste passo, mas o ragdoll ainda vai andar um passo de física com a
     // velocidade do alvo: o alvo é a sela de antes do passo, senão o cavaleiro escorrega à frente da sela
     _v.x -= h.pos.x - h.prevPos.x; _v.y -= h.pos.y - h.prevPos.y; _v.z -= h.pos.z - h.prevPos.z;
-    const hop = k.mountDir !== 0 && k.mountT > 0 && k.mountT < 1 ? Math.sin(Math.PI * k.mountT) * 0.35 : 0;
+    const hop = k.mountDir !== 0 && k.mountT > 0 && k.mountT < 1 ? DM.sin(Math.PI * k.mountT) * 0.35 : 0;
     const nx = lerp(k.mountFrom.x, _v.x, s), ny = lerp(k.mountFrom.y, _v.y - 0.95, s) + hop, nz = lerp(k.mountFrom.z, _v.z, s);
     vSet(k.vel, (nx - k.pos.x) / DT, (ny - k.pos.y) / DT, (nz - k.pos.z) / DT);
     vSet(k.pos, nx, ny, nz);
@@ -357,7 +358,7 @@ export class Knight {
     k.onGround = true;
     let aim = input.yaw;
     const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
-    if (lock && !lock.dead && lock !== k) aim = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+    if (lock && !lock.dead && lock !== k) aim = DM.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
     // com arco o tronco gira mais na sela (atirar de lado, como arqueiro montado)
     const twist = k.combat.bow ? 1.5 : 1.15;
     const target = h.yaw + clamp(wrapAngle(aim - h.yaw), -twist, twist) * s;
@@ -462,14 +463,14 @@ export class Knight {
 
   startRoll(input: InputFrame) {
     const mx = input.moveX, mz = input.moveZ;
-    const has = Math.hypot(mx, mz) > 0.2;
+    const has = DM.hypot(mx, mz) > 0.2;
     // direção no mundo
-    const cy = Math.cos(input.yaw), sy = Math.sin(input.yaw);
+    const cy = DM.cos(input.yaw), sy = DM.sin(input.yaw);
     let wx: number, wz: number;
-    if (has) { wx = sy * mz - cy * mx; wz = cy * mz + sy * mx; } else { wx = -Math.sin(this.yaw); wz = -Math.cos(this.yaw); }
-    const l = Math.hypot(wx, wz) || 1; wx /= l; wz /= l;
+    if (has) { wx = sy * mz - cy * mx; wz = cy * mz + sy * mx; } else { wx = -DM.sin(this.yaw); wz = -DM.cos(this.yaw); }
+    const l = DM.hypot(wx, wz) || 1; wx /= l; wz /= l;
     // direção relativa ao corpo
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const fx = DM.sin(this.yaw), fz = DM.cos(this.yaw);
     const along = wx * fx + wz * fz, side = wx * fz - wz * fx; // side > 0 = esquerda (+X local)
     this.rollDir = Math.abs(along) >= Math.abs(side) ? (along >= 0 ? 'f' : 'b') : side > 0 ? 'l' : 'r';
     const dur = 0.72 + this.weight * 0.3;
@@ -518,8 +519,8 @@ export class Knight {
     const prone = chestF.y < 0;
     const head = this.body.pos[B.Head], pel = this.body.pos[B.Pelvis];
     let hx = head.x - pel.x, hz = head.z - pel.z;
-    const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
-    this.yaw = prone ? Math.atan2(hx, hz) : Math.atan2(-hx, -hz);
+    const hl = DM.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
+    this.yaw = prone ? DM.atan2(hx, hz) : DM.atan2(-hx, -hz);
     qFromYaw(this.yawQ, this.yaw);
     // cápsula vai para a pelve
     this.teleportCapsule(pel.x, this.pos.y, pel.z);
@@ -564,13 +565,13 @@ export class Knight {
     if (!this.eq.weapon || !(c.act === 'cut' || c.act === 'thrust')) return null;
     if (!(c.phase === 'wind' || (c.phase === 'strike' && c.t < 0.12))) return null;
     const reach = WEAPONS[this.eq.weapon.type].reach;
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+    const fx = DM.sin(this.yaw), fz = DM.cos(this.yaw);
     const ok = (o: Knight) => {
       if (o === this || o.dead || o.state !== 'stand' || (this.team >= 0 && o.team === this.team)) return -1;
-      const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z, d = Math.hypot(dx, dz);
+      const dx = o.pos.x - this.pos.x, dz = o.pos.z - this.pos.z, d = DM.hypot(dx, dz);
       if (d < 0.5 || d > reach + STEP_IN.extra || Math.abs(o.pos.y - this.pos.y) > 1) return -1;
       const cos = (dx * fx + dz * fz) / d;
-      return cos < Math.cos(STEP_IN.cone) ? -1 : d - cos;
+      return cos < DM.cos(STEP_IN.cone) ? -1 : d - cos;
     };
     if (lock) return ok(lock) >= 0 ? lock : null;
     let best: Knight | null = null, bs = Infinity;
@@ -582,10 +583,10 @@ export class Knight {
     const k = this;
     const J = k.host.phys.J;
     // direção pedida no mundo (relativa à câmera)
-    const cy = Math.cos(input.yaw), sy = Math.sin(input.yaw);
+    const cy = DM.cos(input.yaw), sy = DM.sin(input.yaw);
     const mx = clamp(input.moveX, -1, 1), mz = clamp(input.moveZ, -1, 1);
     vSet(k.moveWorld, sy * mz - cy * mx, 0, cy * mz + sy * mx);
-    const mag = Math.min(1, Math.hypot(k.moveWorld.x, k.moveWorld.z));
+    const mag = Math.min(1, DM.hypot(k.moveWorld.x, k.moveWorld.z));
     const sprint = !!(input.buttons & BTN.SPRINT) && mag > 0.3 && k.stamina > 1 && k.state === 'stand' && k.turnRateMul >= 1 && !k.combat.busy && !k.combat.guard;
     k.anim.sprint = sprint;
     let desired = 0;
@@ -594,7 +595,7 @@ export class Knight {
     const hp = k.state === 'stand' && !k.dead ? k.combat.holdPartner() : null;
     if (hp) {
       // agarrados: os dois se encaram a um palmo; quem segura pode arrastar (devagar), quem é seguro vai junto
-      const dx = hp.pos.x - k.pos.x, dz = hp.pos.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+      const dx = hp.pos.x - k.pos.x, dz = hp.pos.z - k.pos.z, d = DM.hypot(dx, dz) || 1;
       const holder = k.combat.act === 'hold';
       const pull = clamp((d - GRAP.dist) * 5, -1.5, 1.5) * (holder ? 0.35 : 0.65);
       let vx = dx / d * pull, vz = dz / d * pull;
@@ -603,26 +604,26 @@ export class Knight {
         // segue quem arrasta
         const o = hp.vel; vx += o.x * 0.9; vz += o.z * 0.9;
       }
-      desired = Math.hypot(vx, vz);
+      desired = DM.hypot(vx, vz);
       if (desired > 1e-4) { tx = vx / desired; tz = vz / desired; }
-      const targetYaw = Math.atan2(dx, dz);
+      const targetYaw = DM.atan2(dx, dz);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -6 * DT, 6 * DT));
     } else if (ex && k.state === 'stand') {
       // execução: vai até o ponto de apoio e encara o alvo
       const sx = k.combat.execStand.x - k.pos.x, sz = k.combat.execStand.z - k.pos.z;
-      const d = Math.hypot(sx, sz);
+      const d = DM.hypot(sx, sz);
       desired = Math.min(2.2, d * 6);
       if (d > 1e-3) { tx = sx / d; tz = sz / d; }
       const p = k.combat.execPoint;
-      const targetYaw = Math.atan2(p.x - k.pos.x, p.z - k.pos.z);
+      const targetYaw = DM.atan2(p.x - k.pos.x, p.z - k.pos.z);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -7 * DT, 7 * DT));
     } else if (k.combat.act === 'loot' && k.combat.lootStand && k.state === 'stand' && !k.dead) {
       // saque: um passo até o baú/cadáver e encara o que revista
       const st = k.combat.lootStand, at = k.combat.lootAt!;
-      const sx = st.x - k.pos.x, sz = st.z - k.pos.z, d = Math.hypot(sx, sz);
+      const sx = st.x - k.pos.x, sz = st.z - k.pos.z, d = DM.hypot(sx, sz);
       desired = d > 0.08 ? Math.min(1.3, d * 4) : 0;
       if (d > 1e-3) { tx = sx / d; tz = sz / d; }
-      const targetYaw = Math.atan2(at.x - k.pos.x, at.z - k.pos.z);
+      const targetYaw = DM.atan2(at.x - k.pos.x, at.z - k.pos.z);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -6 * DT, 6 * DT));
     } else if (k.state === 'stand' && !k.dead) {
       const walk = 1.75 - 0.3 * k.weight, run = 4.3 - 0.9 * k.weight, jogV = 2.85 - 0.55 * k.weight;
@@ -634,34 +635,34 @@ export class Knight {
       desired *= 1 - limp * 0.45;
       if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
       // andar para trás é mais lento
-      const back = tx * Math.sin(k.yaw) + tz * Math.cos(k.yaw);
+      const back = tx * DM.sin(k.yaw) + tz * DM.cos(k.yaw);
       if (back < -0.3) desired *= 0.72;
       if (sprint) k.useStaminaSoft(9 * DT);
       // giro: correndo vira para onde corre; senão encara a câmera (ou o alvo travado)
       let targetYaw = input.yaw;
       const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
-      if (lock && !lock.dead && lock !== k) targetYaw = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
-      if (sprint) targetYaw = Math.atan2(tx, tz);
+      if (lock && !lock.dead && lock !== k) targetYaw = DM.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+      if (sprint) targetYaw = DM.atan2(tx, tz);
       // passo para dentro do golpe: avança até o alvo que está um pouco além do alcance e se vira para ele
       const si = k.stepInTarget(lock && !lock.dead && lock !== k ? lock : null);
       if (si) {
-        const dx = si.pos.x - k.pos.x, dz = si.pos.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+        const dx = si.pos.x - k.pos.x, dz = si.pos.z - k.pos.z, d = DM.hypot(dx, dz) || 1;
         const want = WEAPONS[k.eq.weapon!.type].reach - STEP_IN.keep;
         const v = clamp((d - want) * 6, 0, STEP_IN.speed);
         const vx = tx * desired + (dx / d) * v, vz = tz * desired + (dz / d) * v;
-        desired = Math.hypot(vx, vz);
+        desired = DM.hypot(vx, vz);
         if (desired > 1e-4) { tx = vx / desired; tz = vz / desired; }
-        targetYaw = Math.atan2(dx, dz);
+        targetYaw = DM.atan2(dx, dz);
       }
       const rate = (sprint ? 6 : 8) * k.turnRateMul * (k.stun > 0 ? 0.4 : 1) * (si ? 1.6 : 1);
       k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(targetYaw - k.yaw), -rate * DT, rate * DT));
     } else if (k.state === 'roll') {
       const t = k.stateT / k.stateDur;
-      const prof = Math.pow(Math.sin(Math.PI * clamp(t * 1.05, 0, 1)), 0.6) * 1.28;
+      const prof = DM.pow(DM.sin(Math.PI * clamp(t * 1.05, 0, 1)), 0.6) * 1.28;
       tx = k.rollVel.x; tz = k.rollVel.z; desired = prof;
     } else if (k.state === 'crawl' && k.execBy < 0 && !k.dead) {
       desired = 0.35 * mag; if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
-      if (mag > 0.2) k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(Math.atan2(tx, tz) - k.yaw), -1.2 * DT, 1.2 * DT));
+      if (mag > 0.2) k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(DM.atan2(tx, tz) - k.yaw), -1.2 * DT, 1.2 * DT));
     }
     qFromYaw(k.yawQ, k.yaw);
     // aceleração
@@ -684,7 +685,7 @@ export class Knight {
     k.onGround = k.char.GetGroundState() === J.EGroundState_OnGround;
     if (k.onGround && k.vel.y < 0) k.vel.y = 0;
     // fase da marcha
-    const sp = Math.hypot(k.vel.x, k.vel.z);
+    const sp = DM.hypot(k.vel.x, k.vel.z);
     const run = smoothstep(2.2, 3.6, sp);
     const stride = lerp(1.2, 2.3, run) * clamp(sp / lerp(1.6, 4.2, run), 0.4, 1.3);
     if (k.state === 'crawl') k.gaitPhase += sp / 0.5 * Math.PI * 2 * DT;
@@ -716,7 +717,7 @@ export class Knight {
     a.t = this.stateDur > 0 ? clamp(this.stateT / this.stateDur, 0, 1) : 0;
     a.rollDir = this.rollDir;
     // velocidade local
-    const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw);
+    const c = DM.cos(-this.yaw), s = DM.sin(-this.yaw);
     a.localVel.x = this.vel.x * c + this.vel.z * s;
     a.localVel.z = -this.vel.x * s + this.vel.z * c;
     a.gaitPhase = this.gaitPhase;
@@ -741,12 +742,12 @@ export class Knight {
     const gp = this.ghost.pos[B.Pelvis], gr = this.ghost.rot[B.Pelvis];
     if (this.ghostPrimed) {
       vSet(this.ghostVel, (gp.x - this.prevGhostPel.x) / DT, (gp.y - this.prevGhostPel.y) / DT, (gp.z - this.prevGhostPel.z) / DT);
-      const l = Math.hypot(this.ghostVel.x, this.ghostVel.y, this.ghostVel.z);
+      const l = DM.hypot(this.ghostVel.x, this.ghostVel.y, this.ghostVel.z);
       if (l > 9) vSet(this.ghostVel, this.ghostVel.x * 9 / l, this.ghostVel.y * 9 / l, this.ghostVel.z * 9 / l);
       qMul(_q, gr, qConj(_q2, this.prevGhostRot));
       qToRotVec(this.ghostAng, qNorm(_q, _q));
       vSet(this.ghostAng, this.ghostAng.x / DT, this.ghostAng.y / DT, this.ghostAng.z / DT);
-      const la = Math.hypot(this.ghostAng.x, this.ghostAng.y, this.ghostAng.z);
+      const la = DM.hypot(this.ghostAng.x, this.ghostAng.y, this.ghostAng.z);
       if (la > 14) vSet(this.ghostAng, this.ghostAng.x * 14 / la, this.ghostAng.y * 14 / la, this.ghostAng.z * 14 / la);
     } else { vSet(this.ghostVel, 0, 0, 0); vSet(this.ghostAng, 0, 0, 0); this.ghostPrimed = true; this.prevGhost.copy(this.ghost); }
     vCopy(this.prevGhostPel, gp); qCopy(this.prevGhostRot, gr);
@@ -809,7 +810,7 @@ export class Knight {
     // cambaleio/queda: a cápsula segue a pelve
     const tgt = this.ghost.pos[B.Pelvis];
     const dx = pel.x - tgt.x, dz = pel.z - tgt.z;
-    const off = Math.hypot(dx, dz);
+    const off = DM.hypot(dx, dz);
     if (this.state === 'down' || this.state === 'dead' || this.state === 'crawl') {
       this.push.x = dx * 6; this.push.z = dz * 6;
     } else if (off > 0.12 && this.state === 'stand') {
@@ -839,7 +840,7 @@ export class Knight {
 
   /** Reação visual a golpe (tronco e cabeça vão para trás). src = direção de onde veio, em mundo. */
   hitReact(src: V3, amt: number) {
-    const c = Math.cos(-this.yaw), s = Math.sin(-this.yaw);
+    const c = DM.cos(-this.yaw), s = DM.sin(-this.yaw);
     vSet(this.anim.hitReact, src.x * c + src.z * s, 0, -src.x * s + src.z * c);
     this.anim.hitReactAmt = Math.max(this.anim.hitReactAmt, amt);
   }
@@ -900,7 +901,7 @@ export class Knight {
     const ln = qRot(v3(), inv, worldN);
     // junta com uma marca próxima
     for (const m of this.marks) {
-      if (m.bone === bone && Math.hypot(m.p.x - lp.x, m.p.y - lp.y, m.p.z - lp.z) < 0.05) {
+      if (m.bone === bone && DM.hypot(m.p.x - lp.x, m.p.y - lp.y, m.p.z - lp.z) < 0.05) {
         m.dent = Math.min(1, m.dent + dent); m.cut = Math.min(1, m.cut + cut); m.blood = Math.min(1, m.blood + blood);
         this.marksVersion++;
         return;

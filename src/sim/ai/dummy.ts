@@ -2,6 +2,7 @@
 import { BTN, type InputFrame } from '../input.ts';
 import type { Knight } from '../knight/knight.ts';
 import { executable } from '../combat/execution.ts';
+import { DM } from '../dmath.ts';
 
 export type DummyMode = 'idle' | 'guard' | 'attack' | 'duel';
 
@@ -11,9 +12,9 @@ export function dummyInput(mode: DummyMode, k: Knight, target: Knight | null, ti
   out.moveX = 0; out.moveZ = 0; out.buttons = 0; out.pitch = 0;
   if (!target || target.dead || k.dead) return out;
   const dx = target.pos.x - k.pos.x, dz = target.pos.z - k.pos.z;
-  out.yaw = Math.atan2(dx, dz);
+  out.yaw = DM.atan2(dx, dz);
   out.lockTarget = target.id;
-  const dist = Math.hypot(dx, dz);
+  const dist = DM.hypot(dx, dz);
   if (mode === 'idle') return out;
   if (mode === 'guard') { out.buttons = BTN.GUARD; return out; }
   // alvo no chão ou atordoado: chega perto e executa

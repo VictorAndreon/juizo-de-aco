@@ -10,6 +10,7 @@ import type { PhysicsWorld } from './physics/jolt.ts';
 import type { SimEvent } from './events.ts';
 import type { Rng } from './rng.ts';
 import type { Knight } from './knight/knight.ts';
+import { DM } from './dmath.ts';
 
 export const HORSE = {
   walk: 2.0, trot: 4.6, gallop: 9.4, back: 1.3,
@@ -119,7 +120,7 @@ export class Horse {
   /** Pode ser montado agora. */
   get free() { return !this.dead && this.rider < 0 && this.state === 'stand'; }
 
-  fwd(out: V3): V3 { return vSet(out, Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  fwd(out: V3): V3 { return vSet(out, DM.sin(this.yaw), 0, DM.cos(this.yaw)); }
 
   /** Ponto da sela (onde fica a pelve de quem monta), com o balanço da passada e o empinar. */
   saddle(out: V3): V3 {
@@ -127,10 +128,10 @@ export class Horse {
     const bob = this.bob();
     const rz = HORSE.saddleZ - this.rear * 0.25;
     // a sela fica 0,43 m à frente do quadril de trás, em volta do qual o corpo balança (galope) e senta (freada)
-    const dy = -Math.sin(this.pitch()) * 0.43 - this.crouch();
+    const dy = -DM.sin(this.pitch()) * 0.43 - this.crouch();
     // na curva o corpo deita para dentro em volta dos cascos: a sela vai junto (senão o cavaleiro fica no ar ao lado)
-    const sl = Math.sin(this.lean) * HORSE.saddleY;
-    return vSet(out, this.pos.x + f.x * rz - sl * f.z, this.pos.y + HORSE.saddleY * Math.cos(this.lean) + bob + this.rear * 0.32 + dy, this.pos.z + f.z * rz + sl * f.x);
+    const sl = DM.sin(this.lean) * HORSE.saddleY;
+    return vSet(out, this.pos.x + f.x * rz - sl * f.z, this.pos.y + HORSE.saddleY * DM.cos(this.lean) + bob + this.rear * 0.32 + dy, this.pos.z + f.z * rz + sl * f.x);
   }
 
   /** Andando o corpo vai mais baixo (as patas abrem em tesoura e o casco alcança o chão nas pontas da passada). */
@@ -142,7 +143,7 @@ export class Horse {
 
   /** Inclinação do corpo para a frente (rad, + = frente desce): balanço do galope e arranque/freada. Sem o empinar. */
   pitch(): number {
-    const rock = this.gait === 3 ? Math.sin(this.gaitPhase - Math.PI / 2) * (Math.abs(this.speed) > 8 ? 0.07 : 0.055) : 0;
+    const rock = this.gait === 3 ? DM.sin(this.gaitPhase - Math.PI / 2) * (Math.abs(this.speed) > 8 ? 0.07 : 0.055) : 0;
     return (rock + this.surge * 0.05) * (this.state === 'stand' ? 1 : 0.3);
   }
 
@@ -152,7 +153,7 @@ export class Horse {
     // passo e trote: dois solavancos por passada, no alto na suspensão entre as diagonais; galope: um, depois que as
     // da frente saem do chão (mesmas fases das patas no render)
     const ph = this.gait === 3 ? this.gaitPhase - Math.PI * 1.2 : this.gaitPhase * 2 + Math.PI * 0.62;
-    return amp * Math.sin(ph) * (this.state === 'stand' ? 1 : 0.3);
+    return amp * DM.sin(ph) * (this.state === 'stand' ? 1 : 0.3);
   }
 
   /** Passo do cavalo (antes dos cavaleiros). `input` é o de quem monta, ou null. */
@@ -175,15 +176,15 @@ export class Horse {
       if (u >= 1) { h.state = 'stand'; h.stateT = 0; h.rear = 0; }
     } else if (input && rider) {
       // para onde quem monta manda (relativo à câmera), com giro limitado pela velocidade
-      const cy = Math.cos(input.yaw), sy = Math.sin(input.yaw);
+      const cy = DM.cos(input.yaw), sy = DM.sin(input.yaw);
       const mx = clamp(input.moveX, -1, 1), mz = clamp(input.moveZ, -1, 1);
       const wx = sy * mz - cy * mx, wz = cy * mz + sy * mx;
-      const mag = Math.min(1, Math.hypot(wx, wz));
+      const mag = Math.min(1, DM.hypot(wx, wz));
       const gallop = !!(input.buttons & BTN.SPRINT) && h.stamina > 4;
       const trot = !!(input.buttons & BTN.JOG);
       const top = gallop ? HORSE.gallop : trot ? HORSE.trot : HORSE.walk;
       if (mag > 0.2) {
-        const diff = wrapAngle(Math.atan2(wx, wz) - h.yaw);
+        const diff = wrapAngle(DM.atan2(wx, wz) - h.yaw);
         const ad = Math.abs(diff);
         turn = clamp(diff * 5, -turnRate, turnRate); // giro desejado (rad/s)
         if (ad < 1.3) target = top * mag * (1 - ad * 0.35);
@@ -272,7 +273,7 @@ export class Horse {
     const L = 2.05;
     const s = clamp(((x - ax) * f.x + (z - az) * f.z) / L, 0, 1);
     const px = ax + f.x * L * s, pz = az + f.z * L * s;
-    return { d: Math.hypot(x - px, z - pz), s };
+    return { d: DM.hypot(x - px, z - pz), s };
   }
 
   /** A galope atropela; devagar só empurra para o lado. */
@@ -290,7 +291,7 @@ export class Horse {
         const side = (k.pos.x - this.pos.x) * f.z - (k.pos.z - this.pos.z) * f.x;
         const sg = side >= 0 ? 1 : -1;
         vSet(_d, f.x + f.z * sg * 0.6, 0.15, f.z - f.x * sg * 0.6);
-        const l = Math.hypot(_d.x, _d.z); _d.x /= l; _d.z /= l;
+        const l = DM.hypot(_d.x, _d.z); _d.x /= l; _d.z /= l;
         this.host.horseStrike(this, k, this.speed * 1.45, _d, 1.2 + this.speed * 0.06);
         if (!k.dead) k.thrown(vSet(v3(), _d.x, 0, _d.z), 2 + this.speed * 0.45);
         this.speed *= 0.82;
@@ -314,7 +315,7 @@ export class Horse {
     const { s } = this.segDist(k.pos.x, k.pos.z);
     const ax = this.pos.x - f.x * 0.95 + f.x * 2.05 * s, az = this.pos.z - f.z * 0.95 + f.z * 2.05 * s;
     let dx = k.pos.x - ax, dz = k.pos.z - az;
-    const l = Math.hypot(dx, dz);
+    const l = DM.hypot(dx, dz);
     if (l < 1e-4) { dx = f.z; dz = -f.x; } else { dx /= l; dz /= l; }
     const pen = r - d;
     k.push.x += dx * pen * 10; k.push.z += dz * pen * 10;

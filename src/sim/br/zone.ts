@@ -3,6 +3,7 @@
 import { clamp, smoothstep } from '../math.ts';
 import type { Rng } from '../rng.ts';
 import type { SimEvent } from '../events.ts';
+import { DM } from '../dmath.ts';
 
 export interface ZoneStage { wait: number; shrink: number; r: number; dps: number }
 
@@ -42,7 +43,7 @@ export class Zone {
     let c: Circle = { x: rng.range(-30, 30), z: rng.range(-30, 30), r: ZONE_START_R };
     this.circles.push(c);
     for (const st of ZONE_STAGES) {
-      const dx = end.x - c.x, dz = end.z - c.z, d = Math.hypot(dx, dz);
+      const dx = end.x - c.x, dz = end.z - c.z, d = DM.hypot(dx, dz);
       const step = Math.min(d, (c.r - st.r) * 0.5);
       // desvio lateral pela seed, sem sair do anel anterior
       const j = Math.max(0, (c.r - st.r) * 0.5 - step) * rng.range(-0.6, 0.6);
@@ -67,7 +68,7 @@ export class Zone {
   get dps(): number { return this.phase === 'closed' ? ZONE_STAGES[ZONE_STAGES.length - 1].dps * 1.5 : this.def.dps; }
 
   /** Distância para dentro (+) ou para fora (−) da borda do fogo. */
-  inside(x: number, z: number, c: Circle = this.cur): number { return c.r - Math.hypot(x - c.x, z - c.z); }
+  inside(x: number, z: number, c: Circle = this.cur): number { return c.r - DM.hypot(x - c.x, z - c.z); }
 
   step(dt: number, emit: (e: SimEvent) => void) {
     if (this.phase === 'closed') { this.elapsed += dt; return; }

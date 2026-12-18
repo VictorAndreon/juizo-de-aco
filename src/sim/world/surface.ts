@@ -1,6 +1,7 @@
 // Superfície sob um ponto (passos, respingos, IA): água do rio, topo de estática (pedra, madeira) ou o splat do terreno.
 import { heightAt } from './terrain.ts';
 import type { WorldDef, SurfaceMat } from './types.ts';
+import { DM } from '../dmath.ts';
 
 export type Surface = 'stone' | 'wood' | 'mud' | 'grass' | 'ash' | 'metal' | 'water';
 
@@ -16,7 +17,7 @@ function polyDist(pts: { x: number; z: number }[], x: number, z: number): number
     if (Math.abs(a.x - x) > 40 && Math.abs(b.x - x) > 40) continue;
     const dx = b.x - a.x, dz = b.z - a.z;
     const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+    best = Math.min(best, DM.hypot(x - a.x - dx * t, z - a.z - dz * t));
   }
   return best;
 }
@@ -38,8 +39,8 @@ export function surfaceAt(w: WorldDef, x: number, y: number, z: number): Surface
     if (Math.abs(y - top) > 0.2) continue;
     // ponto no referencial da caixa (giro só em y nas estáticas)
     const dx = x - s.pos.x, dz = z - s.pos.z;
-    const q = s.rot, yaw = 2 * Math.atan2(q.y, q.w);
-    const c = Math.cos(-yaw), sn = Math.sin(-yaw);
+    const q = s.rot, yaw = 2 * DM.atan2(q.y, q.w);
+    const c = DM.cos(-yaw), sn = DM.sin(-yaw);
     const lx = dx * c + dz * sn, lz = -dx * sn + dz * c;
     if (Math.abs(lx) <= s.half.x + 0.05 && Math.abs(lz) <= s.half.z + 0.05) return MAT_SURF[s.mat];
   }

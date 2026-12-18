@@ -1,4 +1,5 @@
 // Matemática mínima da simulação (sem three.js). Objetos simples para poder serializar e rodar em Node.
+import { DM } from './dmath.ts';
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
 
@@ -77,15 +78,15 @@ export function qRot(o: V3, q: Q4, v: V3): V3 {
   return o;
 }
 export function qFromAxisAngle(o: Q4, ax: number, ay: number, az: number, angle: number): Q4 {
-  const h = angle * 0.5, s = Math.sin(h);
-  o.x = ax * s; o.y = ay * s; o.z = az * s; o.w = Math.cos(h); return o;
+  const h = angle * 0.5, s = DM.sin(h);
+  o.x = ax * s; o.y = ay * s; o.z = az * s; o.w = DM.cos(h); return o;
 }
 export function qFromYaw(o: Q4, yaw: number): Q4 { return qFromAxisAngle(o, 0, 1, 0, yaw); }
 /** Euler em radianos, ordem Y (yaw) * X (pitch) * Z (roll) aplicada como q = qy*qx*qz. */
 export function qFromEulerYXZ(o: Q4, x: number, y: number, z: number): Q4 {
-  const cx = Math.cos(x / 2), sx = Math.sin(x / 2);
-  const cy = Math.cos(y / 2), sy = Math.sin(y / 2);
-  const cz = Math.cos(z / 2), sz = Math.sin(z / 2);
+  const cx = DM.cos(x / 2), sx = DM.sin(x / 2);
+  const cy = DM.cos(y / 2), sy = DM.sin(y / 2);
+  const cz = DM.cos(z / 2), sz = DM.sin(z / 2);
   o.x = sx * cy * cz + cx * sy * sz;
   o.y = cx * sy * cz - sx * cy * sz;
   o.z = cx * cy * sz - sx * sy * cz;
@@ -99,8 +100,8 @@ export function qSlerp(o: Q4, a: Q4, b: Q4, t: number): Q4 {
   let k0: number, k1: number;
   if (cos > 0.9995) { k0 = 1 - t; k1 = t; }
   else {
-    const th = Math.acos(cos), s = Math.sin(th);
-    k0 = Math.sin((1 - t) * th) / s; k1 = Math.sin(t * th) / s;
+    const th = DM.acos(cos), s = DM.sin(th);
+    k0 = DM.sin((1 - t) * th) / s; k1 = DM.sin(t * th) / s;
   }
   o.x = a.x * k0 + bx * k1; o.y = a.y * k0 + by * k1; o.z = a.z * k0 + bz * k1; o.w = a.w * k0 + bw * k1;
   return qNorm(o, o);
@@ -154,26 +155,26 @@ export function qToRotVec(o: V3, q: Q4): V3 {
   if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
   const s = Math.sqrt(x * x + y * y + z * z);
   if (s < 1e-9) { o.x = 2 * x; o.y = 2 * y; o.z = 2 * z; return o; }
-  const ang = 2 * Math.atan2(s, w);
+  const ang = 2 * DM.atan2(s, w);
   o.x = (x / s) * ang; o.y = (y / s) * ang; o.z = (z / s) * ang; return o;
 }
 export function qAngle(a: Q4, b: Q4): number {
   const d = Math.abs(qDot(a, b));
-  return 2 * Math.acos(Math.min(1, d));
+  return 2 * DM.acos(Math.min(1, d));
 }
 /** Twist de q em torno do eixo unitário (decomposição swing-twist). Retorna o ângulo de twist. */
 export function qTwistAngle(q: Q4, axis: V3): number {
   const p = q.x * axis.x + q.y * axis.y + q.z * axis.z;
-  let ang = 2 * Math.atan2(p, q.w);
+  let ang = 2 * DM.atan2(p, q.w);
   return wrapAngle(ang);
 }
 export function qIsFinite(q: Q4): boolean { return Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w); }
 /** Yaw (em torno de Y) do vetor +Z rotacionado por q. */
 export function qYaw(q: Q4): number {
   const f = qRot(v3(), q, { x: 0, y: 0, z: 1 });
-  return Math.atan2(f.x, f.z);
+  return DM.atan2(f.x, f.z);
 }
-export function yawDir(o: V3, yaw: number): V3 { o.x = Math.sin(yaw); o.y = 0; o.z = Math.cos(yaw); return o; }
+export function yawDir(o: V3, yaw: number): V3 { o.x = DM.sin(yaw); o.y = 0; o.z = DM.cos(yaw); return o; }
 
 // ---------- Geometria ----------
 /** Distância ao quadrado entre segmentos [p1,q1] e [p2,q2]; retorna s,t em out. */

@@ -15,6 +15,7 @@ import type { Knight } from '../knight/knight.ts';
 import { GRAP, breakAt, grabTarget, resolveHoldMove, type HoldMove } from './grapple.ts';
 import { bowMuzzle } from './arrows.ts';
 import { EXEC, armpitSide, chooseKind, execKill, execPose, execStandoff, execTarget, findExecVictim, stanceDir, type ExecState } from './execution.ts';
+import { DM } from '../dmath.ts';
 
 export type ActKind = 'none' | 'cut' | 'thrust' | 'mord' | 'kick' | 'recoil' | 'parried' | 'exec' | 'bandage' | 'loot' | 'grab' | 'hold' | 'held' | 'draw';
 export type Phase = 'wind' | 'strike' | 'recover';
@@ -70,12 +71,12 @@ const BOW_TORSO = 0.3;
 const BOW_TWIST = 22;
 const _bp = v3(), _bd = v3(), _be = v3();
 function pitchX(o: V3, v: V3, a: number, py = 0): V3 {
-  const c = Math.cos(a), s = Math.sin(a), y = v.y - py;
+  const c = DM.cos(a), s = DM.sin(a), y = v.y - py;
   return vSet(o, v.x, py + y * c + v.z * s, v.z * c - y * s);
 }
 /** Pose do arco erguido com a mira `pitch` (rad, + para cima) já descontada a parte do tronco. */
 function yawY(v: V3, a: number): V3 {
-  const c = Math.cos(a), s = Math.sin(a);
+  const c = DM.cos(a), s = DM.sin(a);
   return vSet(v, v.x * c - v.z * s, v.y, v.x * s + v.z * c);
 }
 function bowAimPose(o: SwordPose, pitch: number, twist = 0): SwordPose {
@@ -245,8 +246,8 @@ export class Combat {
   covers(att: Knight): boolean {
     const k = this.k;
     if (!this.guard || k.state !== 'stand' || this.threatId !== att.id || this.threatT < DMG.parry.read) return false;
-    const dx = att.pos.x - k.pos.x, dz = att.pos.z - k.pos.z, l = Math.hypot(dx, dz) || 1;
-    return (dx * Math.sin(k.yaw) + dz * Math.cos(k.yaw)) / l > DMG.parry.front;
+    const dx = att.pos.x - k.pos.x, dz = att.pos.z - k.pos.z, l = DM.hypot(dx, dz) || 1;
+    return (dx * DM.sin(k.yaw) + dz * DM.cos(k.yaw)) / l > DMG.parry.front;
   }
 
   /** Acompanha o golpe mais perto vindo na direção deste cavaleiro (a guarda vai para a linha depois de `read`). */
@@ -455,7 +456,7 @@ export class Combat {
     if (!h || k.stamina < GRAP.struggleCost) return;
     k.useStamina(GRAP.struggleCost);
     this.struggle++;
-    const dx = h.pos.x - k.pos.x, dz = h.pos.z - k.pos.z, l = Math.hypot(dx, dz) || 1;
+    const dx = h.pos.x - k.pos.x, dz = h.pos.z - k.pos.z, l = DM.hypot(dx, dz) || 1;
     k.hitReact(v3(dx / l, 0, dz / l), 0.3);
     if (this.struggle < breakAt(h, k)) return;
     this.freeFromHold();
@@ -488,7 +489,7 @@ export class Combat {
   /** Ponto do mundo no referencial de yaw deste cavaleiro (origem nos pés). */
   private toYaw(o: V3, wx: number, wy: number, wz: number): V3 {
     const k = this.k;
-    const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw);
+    const cy = DM.cos(k.yaw), sy = DM.sin(k.yaw);
     const dx = wx - k.pos.x, dz = wz - k.pos.z;
     return vSet(o, dx * cy - dz * sy, wy - k.pos.y, dx * sy + dz * cy);
   }
@@ -497,7 +498,7 @@ export class Combat {
   private collar(o: V3, other: Knight, up = 0.12): V3 {
     const k = this.k;
     const ch = other.body.pos[B.Chest];
-    const dx = k.pos.x - other.pos.x, dz = k.pos.z - other.pos.z, l = Math.hypot(dx, dz) || 1;
+    const dx = k.pos.x - other.pos.x, dz = k.pos.z - other.pos.z, l = DM.hypot(dx, dz) || 1;
     return this.toYaw(o, ch.x + dx / l * 0.2, ch.y + up, ch.z + dz / l * 0.2);
   }
 
@@ -597,10 +598,10 @@ export class Combat {
           if (u >= 1 && (this.rip || !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec))) this.beginStrike(0.36 / this.speed);
           chase = 30;
         } else if (this.phase === 'strike') {
-          const s = 0.5 - 0.5 * Math.cos(Math.PI * u);
+          const s = 0.5 - 0.5 * DM.cos(Math.PI * u);
           cutPose(tgt, this.cut, s);
           const tw = cutTwist(this.cut, s);
-          yaw = tw.yaw; pitch = tw.pitch; lunge = (this.dash ? 0.3 : 0.12) * Math.sin(Math.PI * u);
+          yaw = tw.yaw; pitch = tw.pitch; lunge = (this.dash ? 0.3 : 0.12) * DM.sin(Math.PI * u);
           assist = 0.32; chase = 60;
           if (u >= 1) this.next('recover', 0.34 / this.speed);
         } else {
@@ -641,8 +642,8 @@ export class Combat {
           if (u >= 1 && (this.rip || !(input.buttons & BTN.ATTACK && this.charge < DMG.charge.maxSec))) this.beginStrike(0.3 / this.speed);
           chase = 30;
         } else if (this.phase === 'strike') {
-          mordPose(tgt, 0.5 - 0.5 * Math.cos(Math.PI * u));
-          pitch = lerp(-10, 22, u); yaw = lerp(-8, 6, u); lunge = 0.2 * Math.sin(Math.PI * u);
+          mordPose(tgt, 0.5 - 0.5 * DM.cos(Math.PI * u));
+          pitch = lerp(-10, 22, u); yaw = lerp(-8, 6, u); lunge = 0.2 * DM.sin(Math.PI * u);
           assist = 0.5; chase = 60;
           if (u >= 1) this.next('recover', 0.4 / this.speed);
         } else {
@@ -656,7 +657,7 @@ export class Combat {
       case 'kick':
         this.kick = u;
         lerpSword(tgt, this.out, this.baseGuard(input), 0.1);
-        pitch = -8 * Math.sin(Math.PI * u);
+        pitch = -8 * DM.sin(Math.PI * u);
         if (u >= 1) { this.kick = 0; this.end(); }
         break;
       case 'grab': {
@@ -704,11 +705,11 @@ export class Combat {
           else if (u < GRAP.at) lerpSword(tgt, POMMEL_WIND, POMMEL_HIT, smoothstep(0.25, GRAP.at, u));
           else lerpSword(tgt, POMMEL_HIT, HOLD_POSE, smoothstep(GRAP.at + 0.1, 1, u));
           yaw = u < 0.25 ? 12 * smoothstep(0, 0.25, u) : lerp(12, -14, smoothstep(0.25, GRAP.at, u)) * (1 - smoothstep(0.6, 1, u));
-          pitch = 6 + 6 * Math.sin(Math.PI * u);
+          pitch = 6 + 6 * DM.sin(Math.PI * u);
           assist = u < 0.7 ? 0.35 : 0; chase = 48;
         } else {
           lerpSword(tgt, this.from, HOLD_POSE, 1);
-          const arc = Math.sin(Math.PI * u);
+          const arc = DM.sin(Math.PI * u);
           if (m === 'throw') { yaw = -10 - 35 * arc; pitch = 6 + 14 * arc; lunge = 0.22 * arc; }
           else if (m === 'shove') { yaw = -10 + 18 * arc; pitch = 6 + 16 * arc; lunge = 0.32 * arc; }
           else { yaw = -10 + 12 * arc; pitch = 6 + 10 * arc; }
@@ -766,7 +767,7 @@ export class Combat {
       case 'parried':
         lerpSword(tgt, this.from, PARRIED_POSE, smoothstep(0, 0.35, u));
         if (u > 0.6) lerpSword(tgt, PARRIED_POSE, this.baseGuard(input), smoothstep(0.6, 1, u));
-        yaw = -20 * Math.sin(Math.PI * u); pitch = -10 * Math.sin(Math.PI * u);
+        yaw = -20 * DM.sin(Math.PI * u); pitch = -10 * DM.sin(Math.PI * u);
         chase = 18;
         if (u >= 1) this.end();
         break;
@@ -774,7 +775,7 @@ export class Combat {
         // agachado mexendo no baú/cadáver, espada abaixada
         lerpSword(tgt, this.from, BANDAGE_POSE, smoothstep(0, 0.2, u));
         if (u > 0.85) lerpSword(tgt, BANDAGE_POSE, this.baseGuard(input), smoothstep(0.85, 1, u));
-        pitch = 30 * Math.sin(Math.PI * Math.min(1, u * 1.1)); this.crouch = 0.22 * Math.sin(Math.PI * Math.min(1, u * 1.1));
+        pitch = 30 * DM.sin(Math.PI * Math.min(1, u * 1.1)); this.crouch = 0.22 * DM.sin(Math.PI * Math.min(1, u * 1.1));
         chase = 12;
         {
           // mão esquerda: levanta a tampa/abre o cinto e remexe lá dentro
@@ -783,10 +784,10 @@ export class Combat {
           if (this.lootAt) {
             // na direção do baú/cadáver, até onde o braço alcança
             this.toYaw(L, this.lootAt.x, this.lootAt.y + 0.3, this.lootAt.z);
-            const h = Math.hypot(L.x, L.z) || 1, r = Math.min(h, 0.95);
+            const h = DM.hypot(L.x, L.z) || 1, r = Math.min(h, 0.95);
             L.x = L.x / h * r; L.z = L.z / h * r; L.y = clamp(L.y, 0.5, 1.05);
           } else vSet(L, 0.14, 0.6, 0.9);
-          L.x += Math.sin(tt * 8.5) * 0.1; L.y += Math.max(0, Math.sin(tt * 5.3)) * 0.12; L.z += Math.sin(tt * 6.7 + 1) * 0.07;
+          L.x += DM.sin(tt * 8.5) * 0.1; L.y += Math.max(0, DM.sin(tt * 5.3)) * 0.12; L.z += DM.sin(tt * 6.7 + 1) * 0.07;
           lunge = 0.3 * grab;
         }
         if (u >= 1) { this.end(); this.crouch = 0; k.host.finishLoot?.(k); }
@@ -794,7 +795,7 @@ export class Combat {
       case 'bandage':
         lerpSword(tgt, this.from, BANDAGE_POSE, smoothstep(0, 0.25, u));
         if (u > 0.85) lerpSword(tgt, BANDAGE_POSE, this.baseGuard(input), smoothstep(0.85, 1, u));
-        pitch = 22 * Math.sin(Math.PI * Math.min(1, u * 1.15)); yaw = 12 * Math.sin(Math.PI * u);
+        pitch = 22 * DM.sin(Math.PI * Math.min(1, u * 1.15)); yaw = 12 * DM.sin(Math.PI * u);
         chase = 12;
         if (u >= 1) {
           k.eq.bandages--;
@@ -807,7 +808,7 @@ export class Combat {
         const e = this.exec!;
         execTarget(e, this.execPoint);
         // alvo no referencial de yaw
-        const cy = Math.cos(k.yaw), sy = Math.sin(k.yaw);
+        const cy = DM.cos(k.yaw), sy = DM.sin(k.yaw);
         const dx = this.execPoint.x - k.pos.x, dy = this.execPoint.y - k.pos.y, dz = this.execPoint.z - k.pos.z;
         _tl.x = dx * cy - dz * sy; _tl.y = dy; _tl.z = dx * sy + dz * cy;
         // ponto de apoio: ao lado do corpo, à distância ideal
@@ -826,11 +827,11 @@ export class Combat {
       }
     }
     // saída: persegue o alvo (rápido no golpe, suave na guarda)
-    if (this.hitstop <= 0) lerpSword(this.out, this.out, tgt, 1 - Math.exp(-DT * chase));
+    if (this.hitstop <= 0) lerpSword(this.out, this.out, tgt, 1 - DM.exp(-DT * chase));
     this.handAssist = assist;
-    this.grabAmt += (grab - this.grabAmt) * (1 - Math.exp(-DT * 16));
+    this.grabAmt += (grab - this.grabAmt) * (1 - DM.exp(-DT * 16));
     if (this.grabAmt < 0.01 && grab === 0) this.grabAmt = 0;
-    const kk = 1 - Math.exp(-DT * 18);
+    const kk = 1 - DM.exp(-DT * 18);
     this.torsoYaw += (yaw - this.torsoYaw) * kk;
     this.torsoPitch += (pitch - this.torsoPitch) * kk;
     this.lunge += (lunge - this.lunge) * kk;
@@ -840,7 +841,7 @@ export class Combat {
   /** Pose de repouso: guarda (orientada pela ameaça) ou empunhadura parada. */
   private restPose(input: InputFrame) {
     lerpSword(this.target, this.baseGuard(input), this.baseGuard(input), 0);
-    lerpSword(this.out, this.out, this.target, 1 - Math.exp(-DT * (this.guard ? 24 : 10)));
+    lerpSword(this.out, this.out, this.target, 1 - DM.exp(-DT * (this.guard ? 24 : 10)));
   }
 
   private baseGuard(input: InputFrame): SwordPose {
@@ -871,7 +872,7 @@ export class Combat {
     const k = this.k;
     let yaw = input.yaw;
     const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
-    if (lock && !lock.dead && lock !== k) yaw = Math.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
+    if (lock && !lock.dead && lock !== k) yaw = DM.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
     // o corpo ainda virando não desvia a flecha além do que o arco alcança
     const turn = wrapAngle(yaw - k.yaw);
     if (Math.abs(turn) > 0.6) yaw = k.yaw + Math.sign(turn) * 0.6;
@@ -895,7 +896,7 @@ export class Combat {
     // corda no referencial do peito: da mão do arco até a frente do queixo, um pouco à direita
     vSet(_bp, lerp(-0.06, -0.02, draw), lerp(0.15, 0.24, draw), lerp(0.44, 0.1, draw));
     pitchX(_bp, _bp, ap, BOW_PIVOT_Y);
-    const c = Math.cos(k.yaw), s = Math.sin(k.yaw);
+    const c = DM.cos(k.yaw), s = DM.sin(k.yaw);
     return this.toYaw(o, ch.x + _bp.x * c + _bp.z * s, ch.y + _bp.y, ch.z - _bp.x * s + _bp.z * c);
   }
 

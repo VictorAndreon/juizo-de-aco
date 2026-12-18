@@ -18,6 +18,7 @@ import { heightAt } from '../sim/world/terrain.ts';
 import { VALLEY } from '../sim/world/valley.ts';
 import { LessonRun, lessonById } from './lessons.ts';
 import { championById, championDiff, championName } from './tourney.ts';
+import { DM } from '../sim/dmath.ts';
 
 const DIFF_SKILL: Record<string, number> = { escudeiro: 0.3, cavaleiro: 0.55, campeao: 0.8, carrasco: 0.95 };
 
@@ -266,7 +267,7 @@ export class Match {
   private mountAll() {
     const { sim } = this;
     for (const k of sim.knights) {
-      const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+      const fx = DM.sin(k.yaw), fz = DM.cos(k.yaw);
       const h = sim.addHorse({ x: k.pos.x - fz * 1.2, y: k.pos.y, z: k.pos.z + fx * 1.2 }, k.yaw);
       sim.mountHorse(k, h);
       if (this.bots[k.id]) this.riders[k.id] = new RiderBot(k, this.cfg.seed * 3 + k.id, DIFF_SKILL[this.cfg.difficulty] ?? 0.6);
@@ -283,9 +284,9 @@ export class Match {
       for (const line of sim.world.roads ?? []) {
         for (let i = 0; i < line.length; i++) {
           const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
-          const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+          const yaw = DM.atan2(b.x - a.x, b.z - a.z);
           // 3,5 m para o lado da estrada, virado ao longo dela
-          pts.push({ x: line[i].x + Math.cos(yaw) * 3.5, z: line[i].z - Math.sin(yaw) * 3.5, yaw });
+          pts.push({ x: line[i].x + DM.cos(yaw) * 3.5, z: line[i].z - DM.sin(yaw) * 3.5, yaw });
         }
       }
       const r = new Rng(cfg.seed * 389 + 11);
@@ -301,7 +302,7 @@ export class Match {
       const p = this.player;
       if (!p || cfg.near) return;
       // à esquerda do jogador, 2 m (no alcance de E), virado para o mesmo lado
-      const x = p.pos.x + Math.cos(p.yaw) * 2, z = p.pos.z - Math.sin(p.yaw) * 2;
+      const x = p.pos.x + DM.cos(p.yaw) * 2, z = p.pos.z - DM.sin(p.yaw) * 2;
       put(x, z, p.yaw, p.pos.y);
     }
   }

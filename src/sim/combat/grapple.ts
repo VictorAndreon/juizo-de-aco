@@ -7,6 +7,7 @@ import { DMG, computeStrike } from './damage.ts';
 import { applyStrike } from './hits.ts';
 import type { Knight } from '../knight/knight.ts';
 import type { GrappleMove } from '../events.ts';
+import { DM } from '../dmath.ts';
 
 export const GRAP = DMG.grapple;
 export type HoldMove = 'throw' | 'disarm' | 'pommel' | 'shove';
@@ -14,11 +15,11 @@ export type HoldMove = 'throw' | 'disarm' | 'pommel' | 'shove';
 /** Quem está ao alcance da mão esquerda: à frente, em pé, livre (não agarrando nem agarrado). */
 export function grabTarget(k: Knight, reach: number = GRAP.reach): Knight | null {
   let best: Knight | null = null, bd = reach;
-  const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+  const fx = DM.sin(k.yaw), fz = DM.cos(k.yaw);
   for (const o of k.host.knights) {
     if (o === k || o.dead || o.state !== 'stand' || o.invulnerable || o.execBy >= 0 || o.combat.holdId >= 0) continue;
     if (k.team >= 0 && o.team === k.team) continue;
-    const dx = o.pos.x - k.pos.x, dz = o.pos.z - k.pos.z, d = Math.hypot(dx, dz);
+    const dx = o.pos.x - k.pos.x, dz = o.pos.z - k.pos.z, d = DM.hypot(dx, dz);
     if (d > bd || d < 1e-3 || Math.abs(o.pos.y - k.pos.y) > 0.6) continue;
     if ((dx * fx + dz * fz) / d < GRAP.cone) continue;
     bd = d; best = o;
@@ -46,7 +47,7 @@ const _f = v3(), _s = v3();
 /** Direção horizontal de a para v. */
 function dirTo(o: V3, a: Knight, v: Knight): V3 {
   vSet(o, v.pos.x - a.pos.x, 0, v.pos.z - a.pos.z);
-  const l = Math.hypot(o.x, o.z) || 1;
+  const l = DM.hypot(o.x, o.z) || 1;
   o.x /= l; o.z /= l;
   return o;
 }
@@ -73,15 +74,15 @@ export function resolveHoldMove(a: Knight, v: Knight | null, move: HoldMove) {
   switch (move) {
     case 'throw': {
       // pelo quadril: o outro passa por cima da perna e cai para o lado direito de quem segura
-      vSet(_s, -Math.cos(a.yaw), 0, Math.sin(a.yaw));
-      const dx = fwd.x * 0.55 + _s.x * 0.85, dz = fwd.z * 0.55 + _s.z * 0.85, l = Math.hypot(dx, dz) || 1;
+      vSet(_s, -DM.cos(a.yaw), 0, DM.sin(a.yaw));
+      const dx = fwd.x * 0.55 + _s.x * 0.85, dz = fwd.z * 0.55 + _s.z * 0.85, l = DM.hypot(dx, dz) || 1;
       v.thrown(v3(dx / l, 0, dz / l), GRAP.throwSpeed);
       host.emit({ type: 'voice', knight: v.id, cat: 'painLight', intensity: 0.6 });
       break;
     }
     case 'disarm': {
       // torce o braço da espada: ela voa para o lado esquerdo de quem segura
-      vSet(_s, Math.cos(a.yaw), 0, -Math.sin(a.yaw));
+      vSet(_s, DM.cos(a.yaw), 0, -DM.sin(a.yaw));
       v.dropWeapon(v3(_s.x * 0.7 + fwd.x * 0.3, 0, _s.z * 0.7 + fwd.z * 0.3));
       v.stun = Math.max(v.stun, 0.12);
       break;

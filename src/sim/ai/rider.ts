@@ -5,6 +5,7 @@ import { clamp, wrapAngle } from '../math.ts';
 import { Rng } from '../rng.ts';
 import type { Knight } from '../knight/knight.ts';
 import type { Horse } from '../horse.ts';
+import { DM } from '../dmath.ts';
 
 type Phase = 'charge' | 'wheel';
 
@@ -36,9 +37,9 @@ export class RiderBot {
     out.buttons = 0; out.moveX = 0; out.moveZ = 0; out.lockTarget = -1; out.slot = -1;
     if (!target || target.dead) { out.yaw = k.yaw; out.pitch = 0; return out; }
     const dx = target.pos.x - k.pos.x, dz = target.pos.z - k.pos.z;
-    const dist = Math.hypot(dx, dz) || 1e-3;
+    const dist = DM.hypot(dx, dz) || 1e-3;
     const tx = dx / dist, tz = dz / dist;
-    const hf = { x: Math.sin(h.yaw), z: Math.cos(h.yaw) };
+    const hf = { x: DM.sin(h.yaw), z: DM.cos(h.yaw) };
     const ahead = hf.x * tx + hf.z * tz;
     let sprint = true;
     this.phaseT++;
@@ -49,7 +50,7 @@ export class RiderBot {
       this.wheelX = clamp(k.pos.x + hf.x * 16, -this.hx, this.hx);
       this.wheelZ = clamp(k.pos.z + hf.z * 16, -this.hz, this.hz);
       if (this.rng.next() < 0.3) this.side = -this.side;
-    } else if (this.phase === 'wheel' && (Math.hypot(this.wheelX - k.pos.x, this.wheelZ - k.pos.z) < 6 || dist > 30 || this.phaseT > 60 * 7)) { this.phase = 'charge'; this.phaseT = 0; this.cdx = tx; this.cdz = tz; }
+    } else if (this.phase === 'wheel' && (DM.hypot(this.wheelX - k.pos.x, this.wheelZ - k.pos.z) < 6 || dist > 30 || this.phaseT > 60 * 7)) { this.phase = 'charge'; this.phaseT = 0; this.cdx = tx; this.cdz = tz; }
     let gx = this.wheelX, gz = this.wheelZ;
     if (this.phase === 'charge') {
       // ponto de passagem: ao lado do alvo, do lado da espada (direita de quem vem), e 12 m além dele na linha da investida
@@ -59,15 +60,15 @@ export class RiderBot {
       gx = clamp(gx, -this.hx - 6, this.hx + 6); gz = clamp(gz, -this.hz - 6, this.hz + 6);
     }
     let wx = gx - k.pos.x, wz = gz - k.pos.z;
-    const wl = Math.hypot(wx, wz) || 1e-3;
+    const wl = DM.hypot(wx, wz) || 1e-3;
     wx /= wl; wz /= wl;
     // curva fechada: tira do galope para virar mais rápido
-    const turn = Math.abs(wrapAngle(Math.atan2(wx, wz) - h.yaw));
+    const turn = Math.abs(wrapAngle(DM.atan2(wx, wz) - h.yaw));
     if (turn > 0.9 || h.stamina < 10) sprint = false;
     // o olhar (e o golpe) vai para o alvo; o movimento é decomposto no referencial do olhar
-    const a = Math.atan2(tx, tz);
+    const a = DM.atan2(tx, tz);
     out.yaw = a;
-    const fx = Math.sin(a), fz = Math.cos(a), rx = -Math.cos(a), rz = Math.sin(a);
+    const fx = DM.sin(a), fz = DM.cos(a), rx = -DM.cos(a), rz = DM.sin(a);
     out.moveZ = wx * fx + wz * fz;
     out.moveX = wx * rx + wz * rz;
     out.buttons |= BTN.JOG;

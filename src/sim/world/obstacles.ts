@@ -1,5 +1,6 @@
 // Consulta rápida de obstáculos no plano (paredes, cercas, carroças, troncos) para a IA desviar. Grade de 8 m.
 import type { WorldDef } from './types.ts';
+import { DM } from '../dmath.ts';
 
 interface Ob { x: number; z: number; c: number; s: number; hx: number; hz: number; y0: number; y1: number; r: number }
 
@@ -22,9 +23,9 @@ export class Obstacles {
     for (const s of w.statics) {
       if (s.noCollide) continue;
       // yaw do quaternion (giro só em Y)
-      const yaw = 2 * Math.atan2(s.rot.y, s.rot.w);
-      const o: Ob = { x: s.pos.x, z: s.pos.z, c: Math.cos(yaw), s: Math.sin(yaw), hx: s.half.x, hz: s.half.z, y0: s.pos.y - s.half.y, y1: s.pos.y + s.half.y, r: 0 };
-      add(o, Math.hypot(s.half.x, s.half.z));
+      const yaw = 2 * DM.atan2(s.rot.y, s.rot.w);
+      const o: Ob = { x: s.pos.x, z: s.pos.z, c: DM.cos(yaw), s: DM.sin(yaw), hx: s.half.x, hz: s.half.z, y0: s.pos.y - s.half.y, y1: s.pos.y + s.half.y, r: 0 };
+      add(o, DM.hypot(s.half.x, s.half.z));
     }
     for (const t of w.trees ?? []) {
       const r = (t.kind === 2 ? 0.22 : 0.18) * t.s;
@@ -39,7 +40,7 @@ export class Obstacles {
     for (const o of l) {
       if (o.y1 < y + 0.4 || o.y0 > y + 1.8) continue;
       const dx = x - o.x, dz = z - o.z;
-      if (o.r > 0) { if (dx * dx + dz * dz < (o.r + margin) ** 2) return true; continue; }
+      if (o.r > 0) { if (dx * dx + dz * dz < (o.r + margin) * (o.r + margin)) return true; continue; }
       const lx = dx * o.c - dz * o.s, lz = dx * o.s + dz * o.c;
       if (Math.abs(lx) < o.hx + margin && Math.abs(lz) < o.hz + margin) return true;
     }

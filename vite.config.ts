@@ -1,6 +1,19 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+import { simBuildId } from './src/net/build-id.ts';
+
+/** Impressão digital da sim no jogo compilado (o servidor do online recusa um jogo de outra versão). */
+function simId(): Plugin {
+  const id = simBuildId();
+  return {
+    name: 'sim-id',
+    apply: 'build',
+    config: () => ({ define: { __SIM_ID__: JSON.stringify(id) } }),
+    generateBundle() { this.emitFile({ type: 'asset', fileName: 'sim-id.txt', source: id }); },
+  };
+}
 
 export default defineConfig({
+  plugins: [simId()],
   // no `npm run dev`, /ws vai para o servidor do online (`npm run server`, porta 8787)
   server: { port: 5173, host: true, proxy: { '/ws': { target: 'ws://localhost:8787', ws: true } } },
   preview: { port: 4173, host: true },

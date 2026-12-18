@@ -11,6 +11,7 @@ import type { Horse } from '../horse.ts';
 import type { SimEvent, StrikeKind } from '../events.ts';
 import type { Rng } from '../rng.ts';
 import { computeStrike, DMG, type StrikeResult } from './damage.ts';
+import { DM } from '../dmath.ts';
 
 /** Pontos de amostragem da lâmina (ao longo do gume) + guarda + pomo. */
 const N_BLADE = 8;
@@ -134,7 +135,7 @@ export class HitSystem {
     let mx = 0;
     for (let i = 0; i < N_PTS; i++) {
       const c = bl.cur[i], p = bl.prev[i];
-      const s = wasOk ? Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) / DT : 0;
+      const s = wasOk ? DM.hypot(c.x - p.x, c.y - p.y, c.z - p.z) / DT : 0;
       bl.spd[i] = s;
       if (s > mx) mx = s;
       if (bl.lastSpd[i] > mx) mx = bl.lastSpd[i];
@@ -327,7 +328,7 @@ export class HitSystem {
     vSet(_l, pos.x - bp.x, pos.y - bp.y, pos.z - bp.z);
     qRot(_l, qConj(_iq, br), _l);
     const t = regionT(b, _l);
-    const angle = (Math.atan2(_l.x, _l.z) * 180) / Math.PI;
+    const angle = (DM.atan2(_l.x, _l.z) * 180) / Math.PI;
     const region = bd.region;
     const w = a.eq.weapon!;
     const rng = this.host.rng;
@@ -352,7 +353,7 @@ export class HitSystem {
     if (!bl.ok || !c.striking || bl.maxSpd < 4 || c.hitVictims.has(HORSE_ID0 + h.id)) return;
     const dx = h.pos.x - a.pos.x, dz = h.pos.z - a.pos.z;
     if (dx * dx + dz * dz > 4.5 * 4.5) return;
-    const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+    const fx = DM.sin(h.yaw), fz = DM.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
     // tronco (de trás para a frente) e pescoço com a cabeça
     vSet(_hA, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_hB, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
     vSet(_hC, h.pos.x + fx * 0.6, y + 1.35 + h.rear * 0.4, h.pos.z + fz * 0.6); vSet(_hD, h.pos.x + fx * 1.05, y + 1.65 + h.rear * 0.5, h.pos.z + fz * 1.05);
@@ -378,7 +379,7 @@ export class HitSystem {
       else if (wt.head === 'mace' || wt.head === 'bow') { kind = 'blunt'; mul = wt.blunt; }
     }
     const base = kind === 'thrust' ? 30 : kind === 'cut' ? 26 : 18;
-    const dmg = base * Math.max(0.2, mul) * clamp(Math.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);
+    const dmg = base * Math.max(0.2, mul) * clamp(DM.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);
     c.hitVictims.add(HORSE_ID0 + h.id);
     c.hitstop = Math.max(c.hitstop, clamp(0.035 + dmg * 0.002, 0.035, 0.1));
     this.host.emit({ type: 'horseHit', horse: h.id, attacker: a.id, pos: vCopy(v3(), _p), dir: vd, damage: dmg, kind });
@@ -407,8 +408,8 @@ export class HitSystem {
     }
     if (bestBone < 0) return;
     c.kickHit = true;
-    const fwd = vSet(v3(), Math.sin(a.yaw), 0, Math.cos(a.yaw));
-    const footSpeed = Math.hypot(_p.x - _q.x, _p.y - _q.y, _p.z - _q.z) / DT;
+    const fwd = vSet(v3(), DM.sin(a.yaw), 0, DM.cos(a.yaw));
+    const footSpeed = DM.hypot(_p.x - _q.x, _p.y - _q.y, _p.z - _q.z) / DT;
     const speed = Math.max(DMG.kick.minSpeed, footSpeed);
     const region = BONES[bestBone].region;
     const res = computeStrike({
@@ -447,7 +448,7 @@ function bladeSpeedAt(b: Blade, s: number): number {
 /** Direção horizontal da vítima para o atacante (de onde veio). */
 function dirTo(o: V3, v: Knight, a: Knight): V3 {
   vSet(o, a.pos.x - v.pos.x, 0, a.pos.z - v.pos.z);
-  const l = Math.hypot(o.x, o.z) || 1;
+  const l = DM.hypot(o.x, o.z) || 1;
   o.x /= l; o.z /= l;
   return o;
 }

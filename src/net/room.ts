@@ -16,8 +16,9 @@ export interface Peer { readonly name: string; send(m: ServerMsg): void }
 
 interface Member { peer: Peer | null; name: string; loadout: string; team: number; ready: boolean; queue: InputFrame[]; last: InputFrame }
 
-/** Fila de entrada maior que isto: o cliente adiantou (rede engasgou); junta as sobras sem perder botão. */
-const QUEUE_MAX = 6;
+/** Fila de entrada maior que isto: o cliente adiantou (rede engasgou ou o relógio dele corre mais); junta as sobras sem
+ *  perder botão. Pequena de propósito: cada entrada na fila é 1/60 s a mais entre o clique e o golpe. */
+const QUEUE_MAX = 2;
 /** Depois do resultado, a sala ainda roda um pouco (corpos caindo) e para de gastar CPU. */
 const AFTER_RESULT = 20 * 60;
 

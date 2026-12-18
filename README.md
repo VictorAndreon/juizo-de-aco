@@ -52,9 +52,13 @@ Na direita da tela fica o painel com as teclas do momento (contra-golpe, executa
 
 ## Online com amigos
 ```bash
-npm run build      # o servidor entrega o jogo compilado
+git pull
 npm run server     # porta 8787 (PORT=... muda); mostra os endereços da máquina
 ```
+O servidor recompila o jogo sozinho quando o código mudou (o `npm run build` antigo deixava os amigos com uma versão
+velha, que dessincronizava). Depois de atualizar, todos recarregam a página com Ctrl+F5; um jogo de outra versão é
+recusado na entrada com esse aviso. A simulação usa a própria trigonometria, então Chrome, Firefox e o servidor batem
+passo a passo.
 Os amigos abrem `http://SEU-IP:8787` → Online → um cria a sala e passa o código de quatro letras, os outros entram com
 ele. Duelo, times ou battle royale; as vagas que faltarem ficam com bots. Pela internet, abra a porta 8787 no roteador.
 A página do GitHub Pages (https) não consegue falar com o servidor: use o endereço do servidor.

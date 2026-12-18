@@ -12,6 +12,7 @@ import type { Rng } from '../rng.ts';
 import type { RayHit } from '../physics/jolt.ts';
 import { computeStrike } from './damage.ts';
 import { applyStrike, PAD, regionT, type HitHost } from './hits.ts';
+import { DM } from '../dmath.ts';
 
 export type ArrowState = 'fly' | 'ground' | 'body' | 'gone';
 
@@ -40,7 +41,7 @@ export interface ArrowHost extends HitHost {
 /** Ponta da flecha encaixada no arco erguido (mundo), virado para `yaw`: frente do peito, na altura dos ombros. */
 export function bowMuzzle(k: Knight, yaw: number, out: V3): V3 {
   const ch = k.body.pos[B.Chest];
-  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const fx = DM.sin(yaw), fz = DM.cos(yaw);
   return vSet(out, ch.x + fx * 0.62 + fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 - fx * 0.05); // arco na mão esquerda: flecha à esquerda
 }
 
@@ -88,12 +89,12 @@ export function aimCast(w: AimWorld, shooter: Knight, from: V3, dir: V3, max: nu
     }
     // rente: distância do peito ao raio
     vSet(_aq, cx - dir.x * along, cy - dir.y * along, cz - dir.z * along);
-    const perp = Math.hypot(_aq.x, _aq.y, _aq.z);
+    const perp = DM.hypot(_aq.x, _aq.y, _aq.z);
     if (perp < nearD && along < wall) { nearD = perp; near = k; nearT = along; }
   }
   for (const h of w.horses ?? []) {
     if (h.state === 'dead' || h.rider === shooter.id) continue;
-    const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+    const fx = DM.sin(h.yaw), fz = DM.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
     vSet(_a, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_d, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
     if (segSegDistSq(from, _ae, _a, _d, _ss) < 0.36 * 0.36 && _ss.s * max < best) { best = _ss.s * max; out.knight = null; }
   }
@@ -109,13 +110,13 @@ export function aimCast(w: AimWorld, shooter: Knight, from: V3, dir: V3, max: nu
  */
 export function bowAimAt(k: Knight, tx: number, ty: number, tz: number, out: { yaw: number; pitch: number }) {
   const ch = k.body.pos[B.Chest];
-  let yaw = Math.atan2(tx - ch.x, tz - ch.z);
+  let yaw = DM.atan2(tx - ch.x, tz - ch.z);
   let m = bowMuzzle(k, yaw, _ah);
-  if (Math.hypot(tx - ch.x, tz - ch.z) > 0.9) {
-    for (let i = 0; i < 5; i++) { yaw = Math.atan2(tx - m.x, tz - m.z); m = bowMuzzle(k, yaw, _ah); }
+  if (DM.hypot(tx - ch.x, tz - ch.z) > 0.9) {
+    for (let i = 0; i < 5; i++) { yaw = DM.atan2(tx - m.x, tz - m.z); m = bowMuzzle(k, yaw, _ah); }
   }
   out.yaw = yaw;
-  out.pitch = Math.atan2(ty - m.y, Math.hypot(tx - m.x, tz - m.z));
+  out.pitch = DM.atan2(ty - m.y, DM.hypot(tx - m.x, tz - m.z));
   return out;
 }
 
@@ -136,10 +137,10 @@ export class ArrowSystem {
   /** Solta uma flecha de `from` na direção (yaw, pitch) com tensão 0..1. */
   shoot(k: Knight, from: V3, yaw: number, pitch: number, draw: number): Arrow {
     const sp = ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * draw;
-    const cp = Math.cos(pitch);
+    const cp = DM.cos(pitch);
     const a: Arrow = {
       id: this.nextId++, owner: k.id, state: 'fly', pos: vCopy(v3(), from), prev: vCopy(v3(), from),
-      vel: v3(Math.sin(yaw) * cp * sp, Math.sin(pitch) * sp, Math.cos(yaw) * cp * sp), dir: v3(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp),
+      vel: v3(DM.sin(yaw) * cp * sp, DM.sin(pitch) * sp, DM.cos(yaw) * cp * sp), dir: v3(DM.sin(yaw) * cp, DM.sin(pitch), DM.cos(yaw) * cp),
       t: 0, knight: -1, horse: -1, bone: -1, local: v3(), localDir: v3(), skip: -1,
     };
     // não herda o movimento de quem atira: andando ou a galope, a flecha vai para onde a mira aponta
@@ -168,7 +169,7 @@ export class ArrowSystem {
     a.vel.y -= ARROW.gravity * DT;
     vSet(_seg, a.vel.x * DT, a.vel.y * DT, a.vel.z * DT);
     vSet(_b, a.pos.x + _seg.x, a.pos.y + _seg.y, a.pos.z + _seg.z);
-    const sp = Math.hypot(a.vel.x, a.vel.y, a.vel.z);
+    const sp = DM.hypot(a.vel.x, a.vel.y, a.vel.z);
     if (sp > 1e-3) vSet(a.dir, a.vel.x / sp, a.vel.y / sp, a.vel.z / sp);
     // mundo estático
     let best = 2, what: 'world' | 'knight' | 'horse' = 'world', bk: Knight | null = null, bb = -1, bh: Horse | null = null;
@@ -179,7 +180,7 @@ export class ArrowSystem {
       if (k.id === a.owner && a.t < 0.4) continue;
       if (k.id === a.skip) continue;
       const cx = k.pos.x - a.pos.x, cz = k.pos.z - a.pos.z;
-      if (cx * cx + cz * cz > (Math.hypot(_seg.x, _seg.z) + 2.2) ** 2) continue;
+      { const rr = DM.hypot(_seg.x, _seg.z) + 2.2; if (cx * cx + cz * cz > rr * rr) continue; }
       for (let bn = 0; bn < BONE_COUNT; bn++) {
         if (k.severed[bn]) continue;
         const bd = BONES[bn], bp = k.body.pos[bn], br = k.body.rot[bn];
@@ -193,7 +194,7 @@ export class ArrowSystem {
     // cavalos (tronco e pescoço)
     for (const h of this.host.horses ?? []) {
       if (h.state === 'dead' || (h.rider === a.owner && a.t < 0.4)) continue;
-      const fx = Math.sin(h.yaw), fz = Math.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
+      const fx = DM.sin(h.yaw), fz = DM.cos(h.yaw), y = h.pos.y + h.rear * 0.4;
       vSet(_a, h.pos.x - fx * 0.8, y + 1.12, h.pos.z - fz * 0.8); vSet(_d, h.pos.x + fx * 0.55, y + 1.2 + h.rear * 0.3, h.pos.z + fz * 0.55);
       let d2 = segSegDistSq(a.pos, _b, _a, _d, _ss);
       if (d2 < 0.36 * 0.36 && _ss.s < best) { best = _ss.s; what = 'horse'; bh = h; }
@@ -226,11 +227,11 @@ export class ArrowSystem {
 
   private hitHorse(a: Arrow, h: Horse, sp: number) {
     const att = this.host.knights[a.owner];
-    const dmg = 26 * clamp(Math.pow((sp * ARROW.speedScale) / 7, 1.4), 0.2, 2.5);
+    const dmg = 26 * clamp(DM.pow((sp * ARROW.speedScale) / 7, 1.4), 0.2, 2.5);
     vCopy(a.pos, _p);
     a.state = 'body'; a.horse = h.id; a.knight = -1; a.t = 0;
     // guarda o ponto no referencial do cavalo (yaw)
-    const c = Math.cos(h.yaw), s = Math.sin(h.yaw), dx = _p.x - h.pos.x, dz = _p.z - h.pos.z;
+    const c = DM.cos(h.yaw), s = DM.sin(h.yaw), dx = _p.x - h.pos.x, dz = _p.z - h.pos.z;
     vSet(a.local, dx * c - dz * s, _p.y - h.pos.y, dx * s + dz * c);
     vSet(a.localDir, a.dir.x * c - a.dir.z * s, a.dir.y, a.dir.x * s + a.dir.z * c);
     this.host.emit({ type: 'horseHit', horse: h.id, attacker: att ? att.id : -1, pos: vCopy(v3(), _p), dir: vCopy(v3(), a.dir), damage: dmg, kind: 'thrust' });
@@ -247,14 +248,14 @@ export class ArrowSystem {
     segSegDistSq(_p, _p, _a, _d, _ss);
     vSet(_l, _a.x + (_d.x - _a.x) * _ss.t, _a.y + (_d.y - _a.y) * _ss.t, _a.z + (_d.z - _a.z) * _ss.t);
     vSet(_n, _p.x - _l.x, _p.y - _l.y, _p.z - _l.z);
-    const nl = Math.hypot(_n.x, _n.y, _n.z);
+    const nl = DM.hypot(_n.x, _n.y, _n.z);
     if (nl < 1e-4) vSet(_n, -a.dir.x, -a.dir.y, -a.dir.z); else { _n.x /= nl; _n.y /= nl; _n.z /= nl; }
     const region = bd.region;
     // ponto no referencial do osso (região, fresta)
     vSet(_l, _p.x - bp.x, _p.y - bp.y, _p.z - bp.z);
     qRot(_l, qConj(_iq, br), _l);
     const t = regionT(bone, _l);
-    const angle = (Math.atan2(_l.x, _l.z) * 180) / Math.PI;
+    const angle = (DM.atan2(_l.x, _l.z) * 180) / Math.PI;
     const rng = this.host.rng;
     // rolando (quadros invulneráveis): passa por cima
     if (v.invulnerable || (att && v.isAlly(att))) { a.skip = v.id; vCopy(a.pos, _p); return; }
@@ -303,7 +304,7 @@ export class ArrowSystem {
     } else if (a.horse >= 0) {
       const h = (this.host.horses ?? []).find((x) => x.id === a.horse);
       if (!h) { a.state = 'gone'; return; }
-      const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+      const c = DM.cos(h.yaw), s = DM.sin(h.yaw);
       vCopy(a.prev, a.pos);
       vSet(a.pos, h.pos.x + a.local.x * c + a.local.z * s, h.pos.y + a.local.y, h.pos.z - a.local.x * s + a.local.z * c);
       vSet(a.dir, a.localDir.x * c + a.localDir.z * s, a.localDir.y, -a.localDir.x * s + a.localDir.z * c);

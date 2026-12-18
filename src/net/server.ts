@@ -4,9 +4,12 @@
 // Roda as partidas a 60 Hz com a mesma sim do jogo (Node + o mesmo binário do Jolt).
 import { createServer, type Server } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { extname, join, normalize, resolve } from 'node:path';
 import { acceptUpgrade, type WsConn } from './ws.ts';
 import { Room, sanitizeRoomCfg, type Peer } from './room.ts';
+import { simBuildId } from './build-id.ts';
 import { NET_PORT, NET_VERSION, roomCode, type ClientMsg, type ServerMsg } from './proto.ts';
 
 export interface NetServerOpts {
@@ -16,6 +19,8 @@ export interface NetServerOpts {
   /** pasta servida em / (null = nenhuma) */
   dist?: string | null;
   log?: (s: string) => void;
+  /** impressão digital da sim deste servidor (padrão: a do código que está rodando) */
+  simId?: string;
 }
 
 const MIME: Record<string, string> = {
@@ -43,11 +48,13 @@ export class NetServer {
   readonly hz: number;
   private readonly log: (s: string) => void;
   private readonly dist: string | null;
+  readonly simId: string;
 
   constructor(opts: NetServerOpts = {}) {
     this.hz = opts.hz ?? 60;
     this.log = opts.log ?? ((s) => console.log(s));
     this.dist = opts.dist === undefined ? resolve('dist') : opts.dist;
+    this.simId = opts.simId ?? simBuildId();
     this.http = createServer((req, res) => void this.serveFile(req.url ?? '/', res));
     this.http.on('upgrade', (req, sock) => {
       if (!(req.url ?? '').startsWith('/ws')) { sock.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
@@ -108,7 +115,13 @@ export class NetServer {
 
   private onMsg(c: Client, msg: ClientMsg) {
     if (msg.t === 'hello') {
-      if (msg.v !== NET_VERSION) { c.send({ t: 'error', msg: 'Versão diferente do servidor: atualize o jogo.' }); return; }
+      const b = String(msg.b ?? '');
+      if (msg.v !== NET_VERSION || (b !== 'dev' && b !== this.simId)) {
+        this.log(`${String(msg.name ?? '?')}: jogo de outra versão (${b || 'antigo'}; servidor ${this.simId})`);
+        c.send({ t: 'error', msg: 'Seu jogo e o servidor estão em versões diferentes (a luta dessincronizaria). No PC do servidor: git pull, '
+          + 'reinicie o npm run server (ele recompila o jogo); depois todos recarregam a página com Ctrl+F5.' });
+        return;
+      }
       c.name = String(msg.name ?? '');
       c.hello = true;
       c.send({ t: 'welcome', v: NET_VERSION });
@@ -155,7 +168,9 @@ export class NetServer {
     try {
       if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
       const body = await readFile(file);
-      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(body);
+      // index.html nunca em cache (traz o jogo novo depois de recompilar); o resto tem hash no nome
+      const cache = file.endsWith('.html') ? 'no-cache' : rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
+      res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream', 'cache-control': cache }).end(body);
     } catch {
       if (path === '/' || path === '/index.html') res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('Falta o jogo compilado: rode `npm run build` antes de `npm run server`.\n');
       else res.writeHead(404).end();
@@ -164,8 +179,16 @@ export class NetServer {
 }
 
 // `node src/net/server.ts`
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('src/net/server.ts')) {
-  const srv = new NetServer();
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.replace(/\\/g, '/').endsWith('src/net/server.ts')) {
+  // o jogo compilado tem que ser da mesma versão da sim do servidor: senão compila agora
+  const id = simBuildId(), file = resolve('dist/sim-id.txt');
+  const built = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+  if (built !== id && !process.env.NO_BUILD) {
+    console.log(built ? 'O jogo compilado (dist/) é de outra versão: compilando de novo (npm run build)...' : 'Compilando o jogo (npm run build)...');
+    const r = spawnSync('npm', ['run', 'build'], { stdio: 'inherit', shell: process.platform === 'win32' });
+    if (r.status !== 0) console.log('A compilação falhou: os amigos vão receber a versão antiga e o servidor vai recusar.');
+  }
+  const srv = new NetServer({ simId: id });
   const port = await srv.listen(Number(process.env.PORT) || NET_PORT);
   const { networkInterfaces } = await import('node:os');
   const ips = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a!.address);

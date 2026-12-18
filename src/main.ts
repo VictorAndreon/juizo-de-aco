@@ -558,7 +558,7 @@ async function boot() {
     netEl.classList.remove('hidden');
     netEl.classList.toggle('warn', bad);
     netEl.innerHTML = `Online · sala <b>${c.lobby?.code ?? ''}</b>${c.buffered > 8 ? ' · alcançando o servidor' : ''}`
-      + (bad ? `<br>Esta partida divergiu do servidor no passo ${c.desyncAt}: o que você vê pode não ser o que os outros veem.` : '') + note;
+      + (bad ? `<br>Esta partida divergiu do servidor no passo ${c.desyncAt}: o que você vê pode não ser o que os outros veem. Recarregue a página (Ctrl+F5) e entre de novo.` : '') + note;
   };
 
   const tourneyBout = async () => {

@@ -5,6 +5,7 @@
 import { DT } from '../constants.ts';
 import type { Knight } from './knight.ts';
 import { B, BONE_COUNT } from '../skeleton.ts';
+import { DM } from '../dmath.ts';
 
 export class PhysLod {
   /** ragdolls completos além dos obrigatórios (queda, morte) */
@@ -32,7 +33,7 @@ export class PhysLod {
     let s = 0;
     for (let i = 0; i < BONE_COUNT; i++) {
       const a = k.body.pos[i], b = k.ghost.pos[i];
-      s += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      s += DM.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
     }
     return s / BONE_COUNT;
   }
@@ -45,7 +46,7 @@ export class PhysLod {
       if (!this.deathT.has(k.id)) this.deathT.set(k.id, time);
       if (!k.rag) continue;
       const p = k.body.pos[B.Pelvis], q = k.prevBody.pos[B.Pelvis], c = k.body.pos[B.Chest], d = k.prevBody.pos[B.Chest];
-      const v = Math.max(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z), Math.hypot(c.x - d.x, c.y - d.y, c.z - d.z)) / DT;
+      const v = Math.max(DM.hypot(p.x - q.x, p.y - q.y, p.z - q.z), DM.hypot(c.x - d.x, c.y - d.y, c.z - d.z)) / DT;
       const st = v < 0.12 ? (this.settle.get(k.id) ?? 0) + DT : 0;
       this.settle.set(k.id, st);
       if (st > 1.2 || time - this.deathT.get(k.id)! > 10) k.freeze();

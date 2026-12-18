@@ -3,6 +3,7 @@
 import { BTN } from '../sim/input.ts';
 import { wrapAngle } from '../sim/math.ts';
 import type { Match } from './match.ts';
+import { DM } from '../sim/dmath.ts';
 
 export interface GrabPilot {
   /** passe como `override` de `match.step` */
@@ -28,8 +29,8 @@ export function grabPilot(move: 'throw' | null, wait = 0.3, from = 2): GrabPilot
       gp.holding = 0;
       if (c.act !== 'none' || p.state !== 'stand') return;
       // toma o controle do bot: encara, aproxima e estende a mão quando chega ao alcance
-      const dx = f.pos.x - p.pos.x, dz = f.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      const yaw = Math.atan2(dx, dz);
+      const dx = f.pos.x - p.pos.x, dz = f.pos.z - p.pos.z, d = DM.hypot(dx, dz);
+      const yaw = DM.atan2(dx, dz);
       inp.yaw = yaw; inp.lockTarget = f.id; inp.moveX = 0;
       inp.moveZ = d > 1.0 ? 1 : 0;
       inp.buttons = d < 1.2 && Math.abs(wrapAngle(p.yaw - yaw)) < 0.3 && f.state === 'stand' && f.combat.holdId < 0 ? BTN.GRAB : 0;

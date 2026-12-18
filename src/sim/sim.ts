@@ -21,6 +21,7 @@ import { Horse, HORSE } from './horse.ts';
 import { applyStrike } from './combat/hits.ts';
 import { computeStrike } from './combat/damage.ts';
 import { B, BONES } from './skeleton.ts';
+import { DM } from './dmath.ts';
 
 const NEUTRAL = neutralInput();
 
@@ -139,7 +140,7 @@ export class Sim {
     let best: Horse | null = null, bd = HORSE.mountRange;
     for (const h of this.horses) {
       if (!h.free) continue;
-      const d = Math.hypot(h.pos.x - k.pos.x, h.pos.z - k.pos.z);
+      const d = DM.hypot(h.pos.x - k.pos.x, h.pos.z - k.pos.z);
       if (d < bd && Math.abs(h.pos.y - k.pos.y) < 1.2) { bd = d; best = h; }
     }
     return best;

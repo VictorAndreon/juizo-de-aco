@@ -3,6 +3,7 @@
 // curva suave; o gume aponta para onde a lâmina se move.
 import { clamp, lerp, qFromTo, qRot, qSlerp, q4, smoothstep, v3, vNorm, vSet, vSub, type V3 } from '../math.ts';
 import { swordPose, type SwordPose } from '../anim/animator.ts';
+import { DM } from '../dmath.ts';
 
 export type CutDir = 'hr' | 'hl' | 'mr' | 'ml' | 'lr' | 'll' | 'v';
 
@@ -74,7 +75,7 @@ export function cutPose(out: SwordPose, c: CutDir, u: number): SwordPose {
   // tira a componente ao longo da lâmina
   const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
   vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);
-  const l = Math.hypot(out.e.x, out.e.y, out.e.z);
+  const l = DM.hypot(out.e.x, out.e.y, out.e.z);
   if (l < 1e-5) vSet(out.e, 0, -1, 0); else vSet(out.e, out.e.x / l, out.e.y / l, out.e.z / l);
   return out;
 }
@@ -134,13 +135,13 @@ export function mordPose(out: SwordPose, u: number): SwordPose {
   const h = u < 0.5 ? smoothstep(0, 1, u * 2) : 1;
   const l = u < 0.5 ? 0 : smoothstep(0, 1, (u - 0.5) * 2);
   const a = u < 0.5 ? lerp(-2.3, 0.08, h) : lerp(0.08, 1.0, l); // ângulo no plano sagital (0 = para a frente)
-  vSet(out.d, 0.16, -Math.sin(a), Math.cos(a));
+  vSet(out.d, 0.16, -DM.sin(a), DM.cos(a));
   vNorm(out.d, out.d);
   vSet(out.p, 0.02, u < 0.5 ? lerp(0.38, 0.26, h) : lerp(0.26, -0.02, l), u < 0.5 ? lerp(0.0, 0.44, h) : lerp(0.44, 0.38, l));
   vSet(out.e, 0, 0, 1);
   const k = out.e.x * out.d.x + out.e.y * out.d.y + out.e.z * out.d.z;
   vSet(out.e, out.e.x - out.d.x * k, out.e.y - out.d.y * k, out.e.z - out.d.z * k);
-  if (Math.hypot(out.e.x, out.e.y, out.e.z) < 1e-4) vSet(out.e, 0, -1, 0);
+  if (DM.hypot(out.e.x, out.e.y, out.e.z) < 1e-4) vSet(out.e, 0, -1, 0);
   vNorm(out.e, out.e);
   return out;
 }

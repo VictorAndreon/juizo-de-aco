@@ -1,4 +1,5 @@
 // Ruído determinístico (gradiente 2D/3D, fbm, Worley), periódico quando pedido. Usado no terreno e nas texturas.
+import { DM } from './dmath.ts';
 
 function hash2(x: number, y: number, seed: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 2246822519);
@@ -21,7 +22,7 @@ export function noise2(x: number, y: number, seed = 0, period = 0): number {
     if (period > 0) { ix = mod(ix, period); iy = mod(iy, period); }
     const h = hash2(ix, iy, seed);
     const a = (h / 4294967296) * Math.PI * 2;
-    return Math.cos(a) * dx + Math.sin(a) * dy;
+    return DM.cos(a) * dx + DM.sin(a) * dy;
   };
   const u = fade(xf), v = fade(yf);
   const n00 = g(xi, yi, xf, yf), n10 = g(xi + 1, yi, xf - 1, yf);
@@ -81,7 +82,7 @@ export function worley2(x: number, y: number, seed = 0, period = 0, jitter = 1):
     const h = hash2(wx, wy, seed);
     const px = ix + 0.5 + ((h & 0xffff) / 65535 - 0.5) * jitter;
     const py = iy + 0.5 + ((h >>> 16) / 65535 - 0.5) * jitter;
-    const d = Math.hypot(px - x, py - y);
+    const d = DM.hypot(px - x, py - y);
     if (d < f1) { f2 = f1; f1 = d; id = h; cx = px; cy = py; } else if (d < f2) f2 = d;
   }
   return { f1, f2, id, cx, cy };

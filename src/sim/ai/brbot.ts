@@ -14,6 +14,7 @@ import { Obstacles } from '../world/obstacles.ts';
 import type { Knight } from '../knight/knight.ts';
 import type { Sim } from '../sim.ts';
 import type { Enclosure } from '../world/types.ts';
+import { DM } from '../dmath.ts';
 
 export type BrGoal = 'wander' | 'loot' | 'zone' | 'hunt' | 'flee' | 'fight' | 'bandage';
 
@@ -25,7 +26,7 @@ function obstaclesFor(sim: Sim): Obstacles {
 }
 
 function inEnclosure(e: Enclosure, x: number, z: number, pad = 0): boolean {
-  const dx = x - e.x, dz = z - e.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  const dx = x - e.x, dz = z - e.z, c = DM.cos(e.yaw), s = DM.sin(e.yaw);
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
   return Math.abs(lx) < e.hx + pad && Math.abs(lz) < e.hz + pad;
 }
@@ -41,7 +42,7 @@ function wallBetween(sim: Sim, k: Knight, x: number, z: number, d: number): bool
 }
 
 function toLocalE(e: Enclosure, x: number, z: number): [number, number] {
-  const dx = x - e.x, dz = z - e.z, c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  const dx = x - e.x, dz = z - e.z, c = DM.cos(e.yaw), s = DM.sin(e.yaw);
   return [dx * c - dz * s, dx * s + dz * c];
 }
 
@@ -62,13 +63,13 @@ function segHitsEnclosure(e: Enclosure, ax: number, az: number, bx: number, bz: 
 const _corner = { x: 0, z: 0 };
 /** Canto (afastado) do cercado que leva de a até b pelo caminho mais curto sem atravessar. */
 function aroundCorner(e: Enclosure, ax: number, az: number, bx: number, bz: number): { x: number; z: number } | null {
-  const c = Math.cos(e.yaw), s = Math.sin(e.yaw);
+  const c = DM.cos(e.yaw), s = DM.sin(e.yaw);
   let best = Infinity, found = false;
   for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
     const lx = sx * (e.hx + 2.2), lz = sz * (e.hz + 2.2);
     const wx = e.x + lx * c + lz * s, wz = e.z - lx * s + lz * c;
-    if (Math.hypot(wx - ax, wz - az) < 1.2 || segHitsEnclosure(e, ax, az, wx, wz, 0.6)) continue;
-    const L = Math.hypot(wx - ax, wz - az) + Math.hypot(bx - wx, bz - wz);
+    if (DM.hypot(wx - ax, wz - az) < 1.2 || segHitsEnclosure(e, ax, az, wx, wz, 0.6)) continue;
+    const L = DM.hypot(wx - ax, wz - az) + DM.hypot(bx - wx, bz - wz);
     if (L < best) { best = L; _corner.x = wx; _corner.z = wz; found = true; }
   }
   return found ? _corner : null;
@@ -76,7 +77,7 @@ function aroundCorner(e: Enclosure, ax: number, az: number, bx: number, bz: numb
 
 /** Posição relativa ao portão: t ao longo de fora(0)→dentro(1) e distância lateral à linha. */
 function gateLine(e: Enclosure, x: number, z: number): [number, number] {
-  const ax = e.gateIn.x - e.gateOut.x, az = e.gateIn.z - e.gateOut.z, L = Math.hypot(ax, az) || 1;
+  const ax = e.gateIn.x - e.gateOut.x, az = e.gateIn.z - e.gateOut.z, L = DM.hypot(ax, az) || 1;
   const dx = x - e.gateOut.x, dz = z - e.gateOut.z;
   return [(dx * ax + dz * az) / (L * L), Math.abs(dx * az - dz * ax) / L];
 }
@@ -133,7 +134,7 @@ export class BrBot {
         const t = sim.knights[this.targetId];
         if (!t || t.dead) { this.nextDecide = 0; break; }
         // muro ou cerca entre os dois: dá a volta em vez de ficar encarando a parede
-        const fd = Math.hypot(t.pos.x - k.pos.x, t.pos.z - k.pos.z);
+        const fd = DM.hypot(t.pos.x - k.pos.x, t.pos.z - k.pos.z);
         if (fd > 2.2 && wallBetween(sim, k, t.pos.x, t.pos.z, fd)) {
           this.dest.x = t.pos.x; this.dest.z = t.pos.z;
           this.steer(sim, out, true);
@@ -149,8 +150,8 @@ export class BrBot {
         return out;
       case 'loot': this.doLoot(sim, out); break;
       case 'flee': case 'zone': case 'hunt': case 'wander':
-        this.steer(sim, out, this.goal !== 'wander' || Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) > 40);
-        if (this.goal === 'wander' && Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) this.nextDecide = 0;
+        this.steer(sim, out, this.goal !== 'wander' || DM.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) > 40);
+        if (this.goal === 'wander' && DM.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) this.nextDecide = 0;
         break;
     }
     // fora da luta: empunha a melhor arma
@@ -188,9 +189,9 @@ export class BrBot {
 
     // fugir: pouca vida e inimigo mais inteiro perto
     if (foe && hpF < 0.3 && fd < 16 && fd > 2.2 && foe.hp > k.hp * 1.25 && !executable(foe)) {
-      const dx = k.pos.x - foe.pos.x, dz = k.pos.z - foe.pos.z, d = Math.hypot(dx, dz) || 1;
+      const dx = k.pos.x - foe.pos.x, dz = k.pos.z - foe.pos.z, d = DM.hypot(dx, dz) || 1;
       // longe do inimigo, mas puxando para dentro do fogo
-      const cx = z.cur.x - k.pos.x, cz = z.cur.z - k.pos.z, cd = Math.hypot(cx, cz) || 1;
+      const cx = z.cur.x - k.pos.x, cz = z.cur.z - k.pos.z, cd = DM.hypot(cx, cz) || 1;
       const pull = inside < 25 ? 1.2 : 0.3;
       this.dest.x = k.pos.x + (dx / d + (cx / cd) * pull) * 25; this.dest.z = k.pos.z + (dz / d + (cz / cd) * pull) * 25;
       set('flee'); return;
@@ -207,7 +208,7 @@ export class BrBot {
     const travel = Math.max(0, -insideNext) / 2.6;
     if (inside < 6 || (insideNext < 0 && (z.phase === 'shrink' || z.remaining < travel * 1.6 + 12))) {
       const tgt = inside < 6 ? z.cur : z.next;
-      const dx = tgt.x - k.pos.x, dz = tgt.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+      const dx = tgt.x - k.pos.x, dz = tgt.z - k.pos.z, d = DM.hypot(dx, dz) || 1;
       const go = Math.max(0, d - tgt.r * 0.55);
       this.dest.x = k.pos.x + (dx / d) * go; this.dest.z = k.pos.z + (dz / d) * go;
       set('zone'); return;
@@ -241,9 +242,9 @@ export class BrBot {
       set('loot'); return;
     }
     // vagar: um ponto dentro do próximo anel
-    if (prevGoal !== 'wander' || Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) {
+    if (prevGoal !== 'wander' || DM.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z) < 4) {
       const a = this.rng.range(0, Math.PI * 2), r = Math.sqrt(this.rng.next()) * z.next.r * 0.5;
-      this.dest.x = z.next.x + Math.cos(a) * r; this.dest.z = z.next.z + Math.sin(a) * r;
+      this.dest.x = z.next.x + DM.cos(a) * r; this.dest.z = z.next.z + DM.sin(a) * r;
     }
     set('wander');
   }
@@ -258,9 +259,9 @@ export class BrBot {
       // dá tempo de saquear e voltar para dentro do próximo anel?
       const inNext = z.inside(x, zz, z.next);
       if (inNext < 4 && (z.phase !== 'wait' || -inNext > z.remaining * 1.3)) return;
-      const d = Math.hypot(x - k.pos.x, zz - k.pos.z);
+      const d = DM.hypot(x - k.pos.x, zz - k.pos.z);
       if (d > 260) return;
-      const u = value * Math.exp(-d / 85);
+      const u = value * DM.exp(-d / 85);
       if (u > bu) { bu = u; best = { kind, id, x, z: zz }; }
     };
     for (const c of br.containers) {
@@ -299,10 +300,10 @@ export class BrBot {
       px = c.pos.x; pz = c.pos.z;
       if (c.knight >= 0) { this.dest.x = px; this.dest.z = pz; }
     }
-    const dReach = Math.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z);
-    const dObj = Math.hypot(px - k.pos.x, pz - k.pos.z);
+    const dReach = DM.hypot(this.dest.x - k.pos.x, this.dest.z - k.pos.z);
+    const dObj = DM.hypot(px - k.pos.x, pz - k.pos.z);
     if (dReach < 0.7 || dObj < (t.kind === 'prop' ? 1.2 : 1.5)) {
-      out.yaw = Math.atan2(px - k.pos.x, pz - k.pos.z);
+      out.yaw = DM.atan2(px - k.pos.x, pz - k.pos.z);
       this.waitT += DT;
       if (!this.pressed && k.combat.act === 'none') { out.buttons |= BTN.INTERACT; this.pressed = true; }
       else this.pressed = false;
@@ -338,7 +339,7 @@ export class BrBot {
       tx = g.x; tz = g.z;
       break;
     }
-    const want = Math.atan2(tx - k.pos.x, tz - k.pos.z);
+    const want = DM.atan2(tx - k.pos.x, tz - k.pos.z);
     let yaw = want;
     if (this.tick < this.detourUntil) yaw = this.detourYaw;
     else {
@@ -347,7 +348,7 @@ export class BrBot {
       const offs = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.9, -1.9, 2.5, -2.5];
       for (const o of offs) {
         const a = want + o * this.side;
-        const s = Math.sin(a), c = Math.cos(a);
+        const s = DM.sin(a), c = DM.cos(a);
         if (!obs.blocked(k.pos.x + s * 0.9, k.pos.z + c * 0.9, k.pos.y) && !obs.blocked(k.pos.x + s * 1.9, k.pos.z + c * 1.9, k.pos.y)) { yaw = a; break; }
       }
     }
@@ -359,7 +360,7 @@ export class BrBot {
     if (sprint && this.sprinting) out.buttons |= BTN.SPRINT;
     // preso: anda de lado um pouco, troca o lado preferido
     if (this.tick % 45 === 0) {
-      const moved = Math.hypot(k.pos.x - this.lastPos.x, k.pos.z - this.lastPos.z);
+      const moved = DM.hypot(k.pos.x - this.lastPos.x, k.pos.z - this.lastPos.z);
       this.lastPos.x = k.pos.x; this.lastPos.z = k.pos.z;
       if (moved < 0.7 && k.state === 'stand') {
         this.stuck++;

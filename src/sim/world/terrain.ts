@@ -1,5 +1,6 @@
 // Amostragem do heightfield (mesma triangulação do Jolt: diagonal de (x,z) a (x+1,z+1)). Usado pela sim e pelo render.
 import type { Heightfield } from './types.ts';
+import { DM } from '../dmath.ts';
 
 export function cellSize(t: Heightfield): number { return t.size / (t.res - 1); }
 
@@ -23,5 +24,5 @@ export function heightAt(t: Heightfield, x: number, z: number): number {
 export function slopeAt(t: Heightfield, x: number, z: number): number {
   const e = cellSize(t);
   const dx = heightAt(t, x + e, z) - heightAt(t, x - e, z), dz = heightAt(t, x, z + e) - heightAt(t, x, z - e);
-  return Math.hypot(dx, dz) / (2 * e);
+  return DM.hypot(dx, dz) / (2 * e);
 }

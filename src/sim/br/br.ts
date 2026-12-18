@@ -10,6 +10,7 @@ import type { Knight } from '../knight/knight.ts';
 import type { Prop, Sim } from '../sim.ts';
 import { Zone } from './zone.ts';
 import { corpseItems, itemName, lootDuration, makeContainers, planTake, weaponScore, type Container } from './loot.ts';
+import { DM } from '../dmath.ts';
 
 export interface Placement {
   /** 1 = vencedor */
@@ -150,8 +151,8 @@ export class BattleRoyale {
     for (const c of this.containers) {
       const dy = Math.abs(c.pos.y - k.pos.y);
       if (dy > 1.8) continue;
-      const d = Math.hypot(c.pos.x - k.pos.x, c.pos.z - k.pos.z);
-      const dr = Math.hypot(c.reach.x - k.pos.x, c.reach.z - k.pos.z);
+      const d = DM.hypot(c.pos.x - k.pos.x, c.pos.z - k.pos.z);
+      const dr = DM.hypot(c.reach.x - k.pos.x, c.reach.z - k.pos.z);
       const dd = Math.min(d, dr + 0.6);
       if (dd > (c.knight >= 0 ? 2.0 : 1.9)) continue;
       if (c.knight >= 0 && !this.sim.knights[c.knight].dead) continue;
@@ -159,7 +160,7 @@ export class BattleRoyale {
     }
     for (const p of this.sim.props) {
       if (p.kind !== 'weapon' || !p.item) continue;
-      const d = Math.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z);
+      const d = DM.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z);
       if (d > 1.6 || Math.abs(p.pos.y - k.pos.y) > 1.6) continue;
       if (!best || d < best.d) best = { t: { kind: 'prop', id: p.id }, d };
     }

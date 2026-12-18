@@ -36,7 +36,7 @@ const CONTROLS: [string, string][] = [
   ['Q', 'chute (quebra a guarda)'],
   ['C', 'agarrar (vence a guarda; golpe no armado vence o agarrão). Segurando: esquerdo derruba, direito desarma, R pomo no rosto, Q empurra. Agarrado: aperte tudo para se soltar'], ['F', 'empunhadura: normal → meia-espada → mordschlag'], ['E', 'executar o caído ou atordoado; no battle royale, revistar e saquear'], ['1 2 3 / G', 'trocar de arma / largar a arma'],
   ['E perto do cavalo', 'montar (de novo E desmonta, só devagar). Montado: W/A/S/D leva o cavalo para onde a câmera aponta (trote), Shift galopa (gasta o fôlego do cavalo), Espaço empina e pisoteia; a galope o cavalo atropela quem estiver na frente e o golpe sai com a força do galope'],
-  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo do centro da tela (modo duelo); sem ninguém, põe a câmera atrás de você'], ['Mouse travado', '↑ ↓ sobe e desce a mira (altura do golpe); puxão rápido ← → troca para o alvo vizinho'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
+  ['B', 'enfaixar (parado, estanca o sangue)'], ['Tab / botão do meio', 'travar no alvo do centro da tela (modo duelo); sem ninguém por perto, vira para trás (com o arco na mão, sempre vira)'], ['Mouse travado', '↑ ↓ sobe e desce a mira (altura do golpe); puxão rápido ← → troca para o alvo vizinho'], ['Esc', 'pausa'], ['F3', 'medidor de desempenho'],
 ];
 
 /** Ficha da prévia: proteção, alcance, agilidade, força do golpe (1 a 5) e uma dica de jeito de lutar. */

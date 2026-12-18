@@ -663,6 +663,9 @@ async function boot() {
     const m = match, p = m.player;
     let frame: InputFrame | null = null;
     if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson' || scene === 'team') && !m.autopiloted && !p.dead) {
+      // arco na mão: sem trava (a mira é sempre o centro da tela, com o mouse livre); Tab só põe a câmera nas costas
+      if (p.combat.bow && m.lockTarget >= 0) { m.lockTarget = -1; input.pitch = (0.1 - tp.pitch) * 1.25; }
+      if (input.lockToggle && p.combat.bow) { input.lockToggle = false; turnLeft = Math.PI; }
       if (input.lockToggle) {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
@@ -671,7 +674,7 @@ async function boot() {
           const foes = lockCands(m.sim, p);
           const i = lockPick(p.pos.x, p.pos.z, input.yaw, foes);
           m.lockTarget = i >= 0 ? foes[i].id : -1;
-          if (i < 0) recenterT = 0.3;
+          if (i < 0) turnLeft = Math.PI;
         }
       }
       if (input.lockSwitch) {
@@ -713,7 +716,8 @@ async function boot() {
     for (const k of sim.knights) if (k !== p && !k.dead && !p.isAlly(k) && k.distanceTo(p) < 14) out.push({ id: k.id, x: k.pos.x, z: k.pos.z });
     return out;
   };
-  let recenterT = 0, runFov = 0, softId = -1;
+  /** Tab sem ninguém por perto: falta girar (rad) para olhar para trás */
+  let turnLeft = 0, runFov = 0, softId = -1;
   const slow = (sec: number, scale: number) => { if (online()) return; if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
   const camV = new THREE.Vector3();
   /** Reação aos eventos: tremor, câmera lenta curta, execução em câmera de cinema, raios, sangue, sons. */
@@ -724,7 +728,10 @@ async function boot() {
     for (const e of evq) {
       if (e.type === 'thunder') { bolts.push({ t, i: e.intensity }); continue; }
       if (e.type === 'execution') {
-        const near = gfx.camera.position.distanceTo(camV.set(e.pos.x, e.pos.y, e.pos.z)) < 14;
+        // cinema só para quem executa, quem é executado ou quem já está só assistindo (morto, menu); quem está vivo
+        // lutando perto não perde a câmera nem o controle
+        const watching = !match.player || match.player.dead || scene === 'menu';
+        const near = watching && gfx.camera.position.distanceTo(camV.set(e.pos.x, e.pos.y, e.pos.z)) < 14;
         if (e.knight === pid || e.victim === pid || near) {
           cine.start(match.sim, e.knight, e.victim, e.pos, e.duration, e.kind === 'decap' ? EXEC.decap.climax : EXEC.dagger.climax, gfx.camera.position, e.kind === 'decap');
           climaxSlowDone = false;
@@ -1007,12 +1014,14 @@ async function boot() {
       if (pel) focus.set(pel.x, downed ? pel.y + 0.5 : camK.pos.y + 1.45, pel.z);
       let lp: THREE.Vector3 | null = null;
       if (m.lockTarget >= 0) { const c = views.kv.bonePos(m.lockTarget, B.Chest); if (c) lp = lockPos.copy(c); }
-      if (recenterT > 0 && !lp) {
-        // Tab sem inimigo: a câmera volta para as costas do cavaleiro
-        recenterT -= dt;
-        const kk = 1 - Math.exp(-dt * 14);
-        input.yaw += wrapAngle(camK.yaw - input.yaw) * kk;
-        input.pitch += (0 - input.pitch) * kk;
+      if (turnLeft > 0) {
+        // Tab sem inimigo: meia-volta rápida da câmera (e do corpo, que segue a mira); travou em alguém, para
+        if (lp) turnLeft = 0;
+        else {
+          const d = Math.min(turnLeft, dt * Math.PI / 0.28);
+          input.yaw += d; turnLeft -= d;
+          input.pitch += (0 - input.pitch) * (1 - Math.exp(-dt * 10));
+        }
       }
       if (input.lookReturn > 0 && !lp) {
         // soltou o Alt: a câmera volta para onde o corpo olha

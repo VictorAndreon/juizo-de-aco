@@ -1,13 +1,11 @@
-// Painel de teclas à direita: mostra só o que dá para fazer agora (agarrado, segurando, contra-golpe, caído para
-// executar, saque, combate perto, andando). Só lê o estado da sim.
+// Painel de teclas à direita: todas as ações da situação, fixas e agrupadas; acende o que serve agora. Só lê o estado da sim.
 import type { Knight } from '../sim/knight/knight.ts';
 import { findExecVictim } from '../sim/combat/execution.ts';
 import type { InteractHint } from '../sim/br/br.ts';
 import type { ThreatView } from './hud.ts';
 import { WEAPONS } from '../sim/data.ts';
 
-interface Row { k: string; t: string; hot?: boolean; /** apagada: existe, mas não serve agora */ off?: boolean }
-const MAX_ROWS = 6;
+interface Row { k: string; t: string; hot?: boolean; /** apagada: existe, mas não serve agora */ off?: boolean; /** grupo (título no painel) */ g?: string }
 
 export interface HintCtx {
   me: Knight | null;
@@ -25,126 +23,113 @@ export interface HintCtx {
   ride?: { gallop: boolean; stamina: number; slow: boolean } | null;
 }
 
-/** Lista de linhas pela prioridade da situação (exportada para teste). Quem tem bandagem sempre vê o B. */
+/**
+ * Painel fixo: todas as ações da situação (a pé, com arco, montado), sempre na mesma ordem e em grupos
+ * (ataque, defesa, movimento, itens). O que não serve agora fica apagado; o urgente (aparar, contra-golpe,
+ * executar, galope) acende. Só momentos que trocam todos os controles (agarrado, segurando, enfaixando,
+ * revistando, caído) mostram uma lista própria. Exportada para teste.
+ */
 export function keyRows(c: HintCtx): Row[] {
-  const rows = situationRows(c);
-  const me = c.me;
-  if (!me || me.dead || me.eq.bandages <= 0 || me.state !== 'stand' || me.mount >= 0) return rows;
-  const act = me.combat.act;
-  if (act === 'held' || act === 'hold' || act === 'exec' || act === 'loot' || act === 'bandage') return rows;
-  const n = me.eq.bandages, i = rows.findIndex((r) => r.k === 'B');
-  if (i >= 0) rows.splice(i, 1);
-  const bleeding = me.bleed > 0.05;
-  const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
-  const row: Row = bleeding
-    ? { k: 'B', t: `enfaixar: estanca o sangue (${n})`, hot: me.bleed > 1 && fd >= 5 }
-    : { k: 'B', t: `bandagem (${n}): use sangrando`, off: true };
-  // sangrando, entra logo depois das quentes; senão fica no fim, apagada (cabe sempre)
-  if (bleeding) { const h = rows.findIndex((r) => !r.hot); rows.splice(h < 0 ? rows.length : h, 0, row); }
-  else rows.push(row);
-  while (rows.length > MAX_ROWS) { let j = rows.length - 1; if (rows[j] === row) j--; rows.splice(j, 1); }
-  return rows;
-}
-
-function situationRows(c: HintCtx): Row[] {
   const me = c.me;
   if (!me || me.dead) return [];
   const cb = me.combat;
   const rows: Row[] = [];
-  const add = (k: string, t: string, hot = false) => { if (!rows.some((r) => r.k === k)) rows.push({ k, t, hot }); };
-  const armed = !!me.eq.weapon;
-  const head = me.eq.weapon ? WEAPONS[me.eq.weapon.type].head : undefined;
+  let g = '';
+  const add = (k: string, t: string, on = true, hot = false) => rows.push({ k, t, hot: on && hot, off: !on, g });
 
-  if (cb.act === 'held') { add('Tudo', 'aperte para se soltar', true); return rows; }
+  if (cb.act === 'held') { g = 'Agarrado'; add('Tudo', 'aperte para se soltar', true, true); return rows; }
   if (cb.act === 'hold') {
-    add('Esq', 'derrubar'); add('Dir', 'desarmar'); add('R', 'pomo no rosto'); add('Q', 'empurrar');
-    if (findExecVictim(me)) add('E', 'executar', true);
+    const ex = !!findExecVictim(me);
+    g = 'Segurando';
+    add('Esq', 'derrubar'); add('Dir', 'desarmar'); add('R', 'pomo no rosto'); add('Q', 'empurrar'); add('E', 'executar', ex, ex);
     return rows;
   }
   if (cb.act === 'exec') return rows;
-  if (cb.act === 'loot' || cb.act === 'bandage') { add('Q', cb.act === 'loot' ? 'parar de revistar' : 'parar de enfaixar'); return rows; }
+  if (cb.act === 'loot' || cb.act === 'bandage') { g = cb.act === 'loot' ? 'Revistando' : 'Enfaixando'; add('Q', cb.act === 'loot' ? 'parar de revistar' : 'parar de enfaixar'); return rows; }
   if (me.state !== 'stand' && me.state !== 'roll') return rows; // caído: nada a apertar
 
-  // o momento: contra-golpe, execução, golpe vindo
-  if (cb.riposte > 0 && armed) add('Esq / R', 'contra-golpe', true);
-  if (findExecVictim(me)) add('E', 'executar', true);
-  if (c.threat) {
-    if (c.threat.grab) add('Esq', 'golpe vence o agarrão', true);
-    else add('Dir', 'aparar no tempo', true);
-  }
-  if (me.state === 'roll' || cb.rollT > 0) { if (armed) add('Esq / R', 'golpe saindo do rolamento', true); }
-  const combo = (cb.act === 'cut' || cb.act === 'thrust' || cb.act === 'mord') && cb.phase === 'recover';
-  if (combo && armed) {
-    // o próximo golpe fecha o combo da arma de haste
-    const fin = head === 'axe' ? cb.chain % 3 === 1 : head === 'mace' ? cb.chain % 2 === 0 : head === 'spear' ? cb.chain % 3 === 1 : false;
-    if (fin) add('Esq', head === 'axe' ? 'machadada de cima' : head === 'mace' ? 'pancada de cima' : 'estocada longa', true);
-    else add('Esq', 'encadear');
-    add('Q', 'chute');
+  const armed = !!me.eq.weapon;
+  const head = me.eq.weapon ? WEAPONS[me.eq.weapon.type].head : undefined;
+  const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
+  const near = fd < 5;
+  const free = act(me);
+  const exec = !!findExecVictim(me);
+  const rip = cb.riposte > 0 && armed;
+  const rollCut = (me.state === 'roll' || cb.rollT > 0) && armed;
+  const threat = c.threat;
+  const n = me.eq.bandages, bleeding = me.bleed > 0.05;
+  const tabText = c.locked ? 'soltar a trava' : fd < 14 ? (c.freeCam ? 'travar (modo duelo)' : 'travar no alvo') : 'virar para trás';
+  const eRow = () => {
+    // E faz uma coisa por vez: executar > saquear > montar
+    if (exec) add('E', 'executar', true, true);
+    else if (c.loot) add('E', c.loot.label, true, c.loot.useful);
+    else if (c.horseNear) add('E', 'montar no cavalo', true, fd > 12);
+    else add('E', 'executar / saquear / montar', false);
+  };
+  const bRow = () => add('B', n > 0 ? (bleeding ? `enfaixar: estanca o sangue (${n})` : `bandagem (${n}): use sangrando`) : 'sem bandagens', n > 0 && bleeding && free, me.bleed > 1 && !near);
+
+  if (me.mount >= 0 && c.ride) {
+    const r = c.ride;
+    g = 'Ataque';
+    add('Esq', !armed ? 'sem arma' : r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : head === 'bow' ? 'segurar: tensionar' : 'golpe montado', armed, r.gallop && fd < 8);
+    add('Espaço', 'empinar e pisotear', true, fd < 3);
+    g = 'Defesa';
+    add('Dir', 'guarda', armed, false);
+    g = 'Cavalo';
+    add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.stamina >= 15, r.gallop && fd < 12);
+    add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)', r.slow);
+    add('Tab', head === 'bow' ? 'virar para trás' : tabText);
+    return rows;
   }
 
-  const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
-  if (me.mount >= 0 && c.ride) {
-    // montado: golpe com a força do galope, guiar, galopar, empinar, desmontar
-    const r = c.ride;
-    if (armed) add('Esq', r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : 'golpe montado', r.gallop && fd < 8);
-    if (fd < 5) add('Dir', 'guarda');
-    add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.gallop && fd < 12);
-    add('Espaço', 'empinar e pisotear', fd < 3);
-    add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)');
-    if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
-    rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
-    return rows.slice(0, MAX_ROWS);
-  }
-  if (c.horseNear && fd >= 3) add('E', 'montar no cavalo', fd > 12);
   if (head === 'bow') {
-    // arco: segurar puxa a corda, soltar atira; perto demais, a adaga
-    const n = me.eq.arrows;
-    if (cb.act === 'draw' && cb.phase === 'wind') {
-      add('Soltar Esq', cb.draw >= 0.95 ? 'atirar (tensão máxima)' : 'atirar', cb.draw >= 0.95);
-      add('Dir', 'desistir do tiro');
-    } else if (n > 0) add('Esq', `segurar: tensionar (${n} flechas)`, fd < 30 && fd > 4);
-    else add('Esq', 'sem flechas: pancada com o arco');
-    if (me.eq.dagger) add('3', 'sacar a adaga', fd < 3.5);
-    if (fd < 5) add('Dir', 'guarda');
-    if (fd < 30 && !c.locked) add('Tab', 'travar no alvo');
-    if (c.loot) add('E', c.loot.label, c.loot.useful);
-    add('Shift', 'correr');
-    add('Espaço', 'rolar');
-    rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
-    return rows.slice(0, MAX_ROWS);
+    const arrows = me.eq.arrows, drawing = cb.act === 'draw' && cb.phase === 'wind';
+    g = 'Arco';
+    if (drawing) add('Soltar Esq', cb.draw >= 0.95 ? 'atirar (tensão máxima)' : 'atirar', true, cb.draw >= 0.95);
+    else add('Esq', arrows > 0 ? `segurar: tensionar (${arrows} flechas)` : 'sem flechas: pancada com o arco', free, arrows > 0 && fd < 30 && fd > 4);
+    add('Dir', drawing ? 'desistir do tiro' : 'guarda');
+    add('3', me.eq.dagger ? 'sacar a adaga' : 'sem adaga', !!me.eq.dagger && free, fd < 3.5);
+    g = 'Movimento';
+    add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', 'virar para trás');
+    if (c.freeCam) add('Alt', 'olhar em volta');
+    g = 'Itens';
+    eRow(); bRow();
+    return rows;
   }
-  if (fd < 5) {
-    if (armed) {
-      if (head === 'spear') { add('Esq', 'estocar (3ª seguida vai longe)'); add('R', 'varrer com a ponta'); }
-      else {
-        add('Esq', head === 'axe' ? 'machadada (A/D o lado)' : head === 'mace' ? 'pancada (amassa a placa)' : c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)');
-      }
-      if (me.anim.sprint || fd > 2.4) add('Shift+Esq', 'investida');
-      if (head !== 'spear') add('R', head ? 'estocada curta' : 'estocada');
-      if (c.freeCam && !c.locked) add('S+Esq', 'recuo com corte');
-    }
-    if (c.guardDir && c.locked) add('Mouse', 'puxe ↑ ← → para pôr a guarda');
-    else add('Dir', 'guarda');
-    if (c.foe!.combat.guard && fd < 2.6) add('Q', 'chute quebra a guarda');
-    if (fd < 1.8) add('C', 'agarrar');
-    if (!c.locked) add('Tab', c.freeCam ? 'travar (modo duelo)' : 'travar no alvo');
-    else if (!c.guardDir) add('Mouse', '↑ ↓ altura · puxão ← → troca');
-  } else {
-    if (c.loot) add('E', c.loot.label, c.loot.useful);
-    if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
-    else if (c.locked && !c.guardDir) add('Mouse', '↑ ↓ altura · puxão ← → troca');
-    else if (c.freeCam) add('Tab', 'câmera atrás de você');
-    add('Shift', 'correr');
-    add('Espaço', 'rolar');
-    if (c.freeCam && !c.locked) add('Alt', 'olhar em volta');
-    if (armed && !head) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal');
-    if (c.freeCam && !c.locked) add('V', 'trocar ombro');
-  }
-  if (c.loot && fd < 5) add('E', c.loot.label);
-  // as quentes primeiro
-  rows.sort((a, b) => Number(!!b.hot) - Number(!!a.hot));
-  return rows.slice(0, MAX_ROWS);
+
+  g = 'Ataque';
+  const combo = (cb.act === 'cut' || cb.act === 'thrust' || cb.act === 'mord') && cb.phase === 'recover' && armed;
+  const fin = combo && (head === 'axe' ? cb.chain % 3 === 1 : head === 'mace' ? cb.chain % 2 === 0 : head === 'spear' ? cb.chain % 3 === 1 : false);
+  if (rip) add('Esq', 'contra-golpe', true, true);
+  else if (rollCut) add('Esq', 'golpe saindo do rolamento', true, true);
+  else if (threat?.grab) add('Esq', 'golpe vence o agarrão', armed, true);
+  else if (fin) add('Esq', head === 'axe' ? 'machadada de cima' : head === 'mace' ? 'pancada de cima' : 'estocada longa', true, true);
+  else if (combo) add('Esq', 'encadear');
+  else add('Esq', !armed ? 'sem arma' : head === 'spear' ? 'estocar (3ª seguida vai longe)' : head === 'axe' ? 'machadada (A/D o lado)' : head === 'mace' ? 'pancada (amassa a placa)'
+    : c.guardDir && c.locked ? 'cortar do lado da guarda' : 'cortar (A/D escolhe o lado)', armed);
+  add('R', rip ? 'contra-golpe de ponta' : rollCut ? 'estocada saindo do rolamento' : head === 'spear' ? 'varrer com a ponta' : head ? 'estocada curta' : 'estocada', armed, rip || rollCut);
+  add('Shift+Esq', 'investida (correndo)', armed && (me.anim.sprint || (fd > 2.4 && fd < 8)));
+  if (c.freeCam) add('S+Esq', 'recuo com corte', armed && !c.locked && near);
+  add('Q', 'chute quebra a guarda', near, !!c.foe && c.foe.combat.guard && fd < 2.6);
+  add('C', 'agarrar', fd < 1.8);
+  if (armed && !head) add('F', cb.grip === 'normal' ? 'meia-espada' : cb.grip === 'half' ? 'mordschlag' : 'empunhadura normal', free);
+  g = 'Defesa';
+  if (threat && !threat.grab) add('Dir', 'aparar no tempo', true, true);
+  else if (c.guardDir && c.locked) add('Mouse', 'puxe ↑ ← → para pôr a guarda');
+  else add('Dir', 'guarda (no tempo: aparar)');
+  add('Espaço', 'rolar');
+  g = 'Movimento';
+  add('Shift', 'correr');
+  add('Tab', tabText);
+  if (c.locked && !c.guardDir) add('Mouse', '↑ ↓ altura · puxão ← → troca');
+  if (c.freeCam && !c.locked) { add('Alt', 'olhar em volta'); add('V', 'trocar ombro'); }
+  g = 'Itens';
+  eRow(); bRow();
+  return rows;
 }
+
+/** Livre para começar algo (sem golpe, sem tiro em andamento). */
+function act(me: Knight) { return me.combat.act === 'none'; }
 
 export class KeyHints {
   readonly root: HTMLDivElement;
@@ -168,11 +153,16 @@ export class KeyHints {
     if (this.t > 0) return;
     this.t = 0.1;
     const rows = this.enabled && ctx ? keyRows(ctx) : [];
-    const key = rows.map((r) => `${r.k}|${r.t}|${r.hot ? 1 : r.off ? 2 : 0}`).join(';');
+    const key = rows.map((r) => `${r.g}|${r.k}|${r.t}|${r.hot ? 1 : r.off ? 2 : 0}`).join(';');
     if (key === this.key) return;
     this.key = key;
     this.root.classList.toggle('hidden', !rows.length);
-    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : r.off ? ' off' : ''}"><span>${esc(r.t)}</span><b class="keys">${keyHtml(r.k)}</b></div>`).join('');
+    let html = '', grp = '';
+    for (const r of rows) {
+      if (r.g && r.g !== grp) { grp = r.g; html += `<div class="kg">${esc(grp)}</div>`; }
+      html += `<div class="kh${r.hot ? ' hot' : r.off ? ' off' : ''}"><span>${esc(r.t)}</span><b class="keys">${keyHtml(r.k)}</b></div>`;
+    }
+    this.root.innerHTML = html;
   }
 }
 

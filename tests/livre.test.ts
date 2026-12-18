@@ -77,8 +77,10 @@ describe('painel na câmera livre', () => {
     const { sim, a, v } = await setup();
     v.pos.z = 2; // perto
     const rows = keyRows({ me: a, foe: v, threat: null, loot: null, guardDir: false, locked: false, freeCam: true });
-    expect(rows.length).toBeLessThanOrEqual(6);
-    expect(rows.some((r) => r.k === 'S+Esq')).toBe(true);
+    // painel fixo: tudo que dá para fazer aparece; o recuo com corte está aceso perto do inimigo
+    const back = rows.find((r) => r.k === 'S+Esq');
+    expect(back).toBeTruthy();
+    expect(back!.off).toBeFalsy();
     sim.dispose();
   });
 });

@@ -478,3 +478,8 @@
 - Painel de teclas: quem tem bandagem sempre vê o B. Sem sangrar fica apagado ("bandagem (2): use sangrando"); sangrando acende e entra logo depois das teclas quentes, também no meio da luta. O B nunca é cortado pelo limite de 6 linhas.
 - HUD: "2 bandagens (B sangrando)" quando não há ferida aberta.
 - Treino: 10ª lição, Bandagem (leve um corte de gibão; ele recua; parado, B enfaixa).
+
+## Painel fixo, Tab e arco, cinema só para quem está envolvido
+- Painel de teclas sem limite de linhas: grupos fixos (Ataque, Defesa, Movimento, Itens; a cavalo Ataque/Defesa/Cavalo; com arco Arco/Movimento/Itens). Cada tecla fica sempre no mesmo lugar; o que não dá para fazer agora fica apagado em vez de sumir (agarrar com C aparece sempre).
+- Tab sem ninguém por perto gira a câmera 180° de verdade (antes só recentralizava). Com o arco na mão não há trava: Tab vira para trás e a mira continua livre (a trava prendia a mira do arco).
+- Cinema da execução: só para quem executa, quem é executado ou quem já está só assistindo (morto/menu). Quem está vivo lutando perto não perde mais a câmera nem o controle, e a câmera lenta do clímax vem junto só para os envolvidos. O replay da morte já era só de quem morreu; no online a câmera lenta segue desligada.

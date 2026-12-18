@@ -101,31 +101,37 @@ describe('comandos simples', () => {
     expect(stanceOf(withStance(g.buttons, STANCE.auto))).toBe(0);
   });
 
-  it('painel de teclas mostra o que dá para fazer agora', async () => {
+  it('painel de teclas fixo: tudo da situação, na mesma ordem; acende o que serve agora', async () => {
     const d = await duel(1.5);
     const base: HintCtx = { me: d.a, foe: d.v, threat: null, loot: null, guardDir: false, locked: true };
     const keys = (c = base) => keyRows(c).map((r) => r.k);
+    const on = (k: string, c = base) => { const r = keyRows(c).find((x) => x.k === k); return !!r && !r.off; };
     expect(keys()).toContain('Esq');
-    expect(keys()).toContain('C');
+    expect(on('C')).toBe(true);
     expect(keyRows({ ...base, guardDir: true }).some((r) => r.k === 'Mouse')).toBe(true);
+    // longe: o agarrar continua lá, apagado, no mesmo lugar
+    const far: HintCtx = { ...base, foe: null, locked: false };
+    expect(keys(far).indexOf('C')).toBe(keys().indexOf('C'));
+    expect(on('C', far)).toBe(false);
+    expect(on('Shift', far)).toBe(true);
+    // contra-golpe acende sem mudar a ordem
+    const before = keys();
     d.a.combat.riposte = 0.3;
-    expect(keyRows(base)[0]).toMatchObject({ k: 'Esq / R', hot: true });
+    expect(keyRows(base)[0]).toMatchObject({ k: 'Esq', t: 'contra-golpe', hot: true });
+    expect(keys()).toEqual(before);
     d.a.combat.riposte = 0;
-    // longe de todos: andar, rolar
-    expect(keys({ ...base, foe: null })).toContain('Shift');
-    expect(keyRows(base).length).toBeLessThanOrEqual(6);
-    // bandagem: sempre no painel quando há uma; apagada sem sangrar, acesa sangrando (mesmo no meio da luta)
+    // grupos na ordem: ataque, defesa, movimento, itens
+    const gs = [...new Set(keyRows(base).map((r) => r.g))];
+    expect(gs).toEqual(['Ataque', 'Defesa', 'Movimento', 'Itens']);
+    // bandagem: sempre presente; acesa só sangrando
     d.a.eq.bandages = 2; d.a.bleed = 0;
-    const b0 = keyRows(base).find((r) => r.k === 'B');
-    expect(b0).toMatchObject({ off: true });
-    expect(keyRows(base).length).toBeLessThanOrEqual(6);
+    expect(keyRows(base).find((r) => r.k === 'B')).toMatchObject({ off: true });
     d.a.bleed = 2;
-    const b1 = keyRows({ ...base, foe: null }).find((r) => r.k === 'B');
+    const b1 = keyRows(far).find((r) => r.k === 'B');
     expect(b1).toMatchObject({ hot: true });
     expect(b1!.off).toBeFalsy();
-    expect(keyRows(base).some((r) => r.k === 'B')).toBe(true);
     d.a.eq.bandages = 0;
-    expect(keyRows(base).some((r) => r.k === 'B')).toBe(false);
+    expect(keyRows(base).find((r) => r.k === 'B')).toMatchObject({ off: true, t: 'sem bandagens' });
     d.sim.dispose();
   });
 });

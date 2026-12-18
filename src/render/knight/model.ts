@@ -296,7 +296,9 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
     add('cloth', B.Pelvis, lathe([[0.2, -0.16], [0.194, -0.06], [0.186, 0.06], [0.18, 0.12]], { sz: 0.78 }), WOOL);
     for (const s of [-1, 1]) {
       const phi0 = s < 0 ? -Math.PI + 0.05 : 0.05, phi1 = s < 0 ? -0.05 : Math.PI - 0.05;
-      add('cloth', B.Pelvis, twoSided([[0.3, -0.8], [0.27, -0.6], [0.24, -0.4], [0.215, -0.22], [0.2, -0.1]], { sz: 0.86, phi0, phi1, segs: 14 }), WOOL, skirtBlend(s));
+      // abaixo do joelho a barra também segue a canela: perna dobrada não sai pela frente do manto
+      const shin: Blend = { bone: s < 0 ? B.ShinR : B.ShinL, w: (_x, y) => ss(-0.48, -0.66, y) * 0.6 };
+      add('cloth', B.Pelvis, twoSided([[0.3, -0.8], [0.27, -0.6], [0.24, -0.4], [0.215, -0.22], [0.2, -0.1]], { sz: 0.86, phi0, phi1, segs: 14 }), WOOL, [skirtBlend(s), shin]);
     }
     addSide('cloth', B.UpperArmR, B.UpperArmL, () => lathe([[0.082, -0.27], [0.084, -0.17], [0.082, -0.07], [0.076, -0.01], [0.062, 0.05], [0.035, 0.08]], { segs: 14 }), WOOL,
       (s) => ({ bone: s < 0 ? B.ForearmR : B.ForearmL, w: (_x, y) => ss(-0.2, -0.27, y) * 0.5 }));

@@ -157,4 +157,20 @@ describe('pano da sobreveste', () => {
     expect(span[B.Chest]).toBeGreaterThan(1.5);
     expect(span[B.Head]).toBeGreaterThan(1.0);
   });
+
+  it('barra do manto do feiticeiro acompanha a canela', () => {
+    const wool = new THREE.Color(0x3a3338);
+    const g = buildKnightModel(Equipment.fromLoadout('sorcerer'), HER).geometries().get('cloth')!;
+    const pos = g.getAttribute('position'), col = g.getAttribute('color'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    let min = Infinity, n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (si.getX(i) !== B.Pelvis || pos.getY(i) - REST_POS[B.Pelvis].y >= -0.65) continue;
+      if (Math.abs(col.getX(i) - wool.r) > 1e-4 || Math.abs(col.getZ(i) - wool.b) > 1e-4) continue;
+      let w = 0;
+      for (const [b, wk] of [[si.getY(i), sw.getY(i)], [si.getZ(i), sw.getZ(i)], [si.getW(i), sw.getW(i)]]) if (b === B.ShinR || b === B.ShinL) w += wk;
+      min = Math.min(min, w); n++;
+    }
+    expect(n).toBeGreaterThan(0);
+    expect(min).toBeGreaterThan(0.3);
+  });
 });

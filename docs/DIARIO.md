@@ -473,3 +473,8 @@
 - Segunda causa possível: Math.sin/cos/atan2/exp/pow/hypot podem diferir no último bit entre Chrome, Firefox e o Node. A sim agora usa `src/sim/dmath.ts` (polinômios do fdlibm só com + − × ÷ e raiz, exatos em qualquer motor; batem com o V8 bit a bit em sin/cos/atan/exp). Teste proíbe Math.sin etc. em `src/sim` e `src/game`.
 - Menos atraso: a fila de entradas no servidor cai de 6 para 2 passos (até 100 ms a menos entre o clique e o golpe), o servidor manda cada passo assim que dá (60/s em vez de 30/s) e o cliente que ficou para trás alcança mais cedo.
 - `tests/online-determinismo.test.ts`: servidor + dois clientes, 1500 passos, duelo arqueiro × lanceiro e machadeiro × maceiro, times e battle royale com arco: hashes iguais em todos os passos; e a recusa de jogo de outra versão.
+
+## Bandagem à vista
+- Painel de teclas: quem tem bandagem sempre vê o B. Sem sangrar fica apagado ("bandagem (2): use sangrando"); sangrando acende e entra logo depois das teclas quentes, também no meio da luta. O B nunca é cortado pelo limite de 6 linhas.
+- HUD: "2 bandagens (B sangrando)" quando não há ferida aberta.
+- Treino: 10ª lição, Bandagem (leve um corte de gibão; ele recua; parado, B enfaixa).

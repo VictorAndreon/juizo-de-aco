@@ -114,6 +114,18 @@ describe('comandos simples', () => {
     // longe de todos: andar, rolar
     expect(keys({ ...base, foe: null })).toContain('Shift');
     expect(keyRows(base).length).toBeLessThanOrEqual(6);
+    // bandagem: sempre no painel quando há uma; apagada sem sangrar, acesa sangrando (mesmo no meio da luta)
+    d.a.eq.bandages = 2; d.a.bleed = 0;
+    const b0 = keyRows(base).find((r) => r.k === 'B');
+    expect(b0).toMatchObject({ off: true });
+    expect(keyRows(base).length).toBeLessThanOrEqual(6);
+    d.a.bleed = 2;
+    const b1 = keyRows({ ...base, foe: null }).find((r) => r.k === 'B');
+    expect(b1).toMatchObject({ hot: true });
+    expect(b1!.off).toBeFalsy();
+    expect(keyRows(base).some((r) => r.k === 'B')).toBe(true);
+    d.a.eq.bandages = 0;
+    expect(keyRows(base).some((r) => r.k === 'B')).toBe(false);
     d.sim.dispose();
   });
 });

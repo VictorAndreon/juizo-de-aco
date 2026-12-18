@@ -48,6 +48,13 @@ const STUDENTS: Record<string, Student> = {
   },
   agarrar: (me, foe, t, out, mem) => grabber(me, foe, t, out, mem, false),
   execucao: (me, foe, t, out, mem) => grabber(me, foe, t, out, mem, true),
+  bandagem: (me, foe, t, out, mem) => {
+    // apanha até sangrar; depois, parado, aperta B
+    out.buttons = 0;
+    if (me.bleed <= 0.05 && me.combat.act !== 'bandage') { approach(me, foe, out, 1.65); return; }
+    out.moveZ = 0; out.moveX = 0;
+    if (me.combat.act === 'none' && t - (mem.b ?? -9) > 0.5) { out.buttons = BTN.BANDAGE; mem.b = t; }
+  },
 };
 
 function grabber(me: Knight, foe: Knight, t: number, out: InputFrame, mem: Record<string, number>, exec: boolean) {
@@ -59,8 +66,8 @@ function grabber(me: Knight, foe: Knight, t: number, out: InputFrame, mem: Recor
 }
 
 describe('treino guiado', () => {
-  it('nove lições, cada uma com objetivo e teclas', () => {
-    expect(LESSONS.map((l) => l.id)).toEqual(['guarda', 'aparo', 'perfeito', 'resposta', 'fresta', 'chute', 'mordschlag', 'agarrar', 'execucao']);
+  it('dez lições, cada uma com objetivo e teclas', () => {
+    expect(LESSONS.map((l) => l.id)).toEqual(['guarda', 'aparo', 'perfeito', 'resposta', 'fresta', 'chute', 'mordschlag', 'agarrar', 'execucao', 'bandagem']);
     for (const l of LESSONS) { expect(l.goal.length).toBeGreaterThan(10); expect(l.need).toBeGreaterThan(0); }
   });
 

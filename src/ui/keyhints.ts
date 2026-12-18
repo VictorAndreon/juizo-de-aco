@@ -6,7 +6,7 @@ import type { InteractHint } from '../sim/br/br.ts';
 import type { ThreatView } from './hud.ts';
 import { WEAPONS } from '../sim/data.ts';
 
-interface Row { k: string; t: string; hot?: boolean }
+interface Row { k: string; t: string; hot?: boolean; /** apagada: existe, mas não serve agora */ off?: boolean }
 const MAX_ROWS = 6;
 
 export interface HintCtx {
@@ -25,8 +25,28 @@ export interface HintCtx {
   ride?: { gallop: boolean; stamina: number; slow: boolean } | null;
 }
 
-/** Lista de linhas pela prioridade da situação (exportada para teste). */
+/** Lista de linhas pela prioridade da situação (exportada para teste). Quem tem bandagem sempre vê o B. */
 export function keyRows(c: HintCtx): Row[] {
+  const rows = situationRows(c);
+  const me = c.me;
+  if (!me || me.dead || me.eq.bandages <= 0 || me.state !== 'stand' || me.mount >= 0) return rows;
+  const act = me.combat.act;
+  if (act === 'held' || act === 'hold' || act === 'exec' || act === 'loot' || act === 'bandage') return rows;
+  const n = me.eq.bandages, i = rows.findIndex((r) => r.k === 'B');
+  if (i >= 0) rows.splice(i, 1);
+  const bleeding = me.bleed > 0.05;
+  const fd = c.foe && !c.foe.dead ? me.distanceTo(c.foe) : Infinity;
+  const row: Row = bleeding
+    ? { k: 'B', t: `enfaixar: estanca o sangue (${n})`, hot: me.bleed > 1 && fd >= 5 }
+    : { k: 'B', t: `bandagem (${n}): use sangrando`, off: true };
+  // sangrando, entra logo depois das quentes; senão fica no fim, apagada (cabe sempre)
+  if (bleeding) { const h = rows.findIndex((r) => !r.hot); rows.splice(h < 0 ? rows.length : h, 0, row); }
+  else rows.push(row);
+  while (rows.length > MAX_ROWS) { let j = rows.length - 1; if (rows[j] === row) j--; rows.splice(j, 1); }
+  return rows;
+}
+
+function situationRows(c: HintCtx): Row[] {
   const me = c.me;
   if (!me || me.dead) return [];
   const cb = me.combat;
@@ -111,7 +131,6 @@ export function keyRows(c: HintCtx): Row[] {
     else if (!c.guardDir) add('Mouse', '↑ ↓ altura · puxão ← → troca');
   } else {
     if (c.loot) add('E', c.loot.label, c.loot.useful);
-    if (me.bleed > 0.05 && me.eq.bandages > 0) add('B', 'enfaixar', me.bleed > 1);
     if (fd < 25 && !c.locked) add('Tab', 'travar no alvo');
     else if (c.locked && !c.guardDir) add('Mouse', '↑ ↓ altura · puxão ← → troca');
     else if (c.freeCam) add('Tab', 'câmera atrás de você');
@@ -149,11 +168,11 @@ export class KeyHints {
     if (this.t > 0) return;
     this.t = 0.1;
     const rows = this.enabled && ctx ? keyRows(ctx) : [];
-    const key = rows.map((r) => `${r.k}|${r.t}|${r.hot ? 1 : 0}`).join(';');
+    const key = rows.map((r) => `${r.k}|${r.t}|${r.hot ? 1 : r.off ? 2 : 0}`).join(';');
     if (key === this.key) return;
     this.key = key;
     this.root.classList.toggle('hidden', !rows.length);
-    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : ''}"><span>${esc(r.t)}</span><b class="keys">${keyHtml(r.k)}</b></div>`).join('');
+    this.root.innerHTML = rows.map((r) => `<div class="kh${r.hot ? ' hot' : r.off ? ' off' : ''}"><span>${esc(r.t)}</span><b class="keys">${keyHtml(r.k)}</b></div>`).join('');
   }
 }
 

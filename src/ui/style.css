@@ -390,6 +390,7 @@ label.row input[type=text]:focus, .panel .n-code:focus { outline: none; border-c
 .mouse path.on { fill: #e8dcc4; stroke: #e8dcc4; }
 #hud .ringen .mouse { width: 15px; height: 21px; vertical-align: -5px; margin-right: 5px; }
 #keyhints .kh.hot { color: #f0d49a; }
+#keyhints .kh.off { opacity: 0.5; }
 #keyhints .kh.hot kbd { border-color: rgba(240,212,154,0.75); background: rgba(216,183,122,0.18); color: #f0d49a; }
 #keyhints .kh.hot .mouse path.on { fill: #f0d49a; stroke: #f0d49a; }
 /* guarda direcional: três cunhas (esquerda, cima, direita); acesa a minha, vermelha a do golpe que vem */

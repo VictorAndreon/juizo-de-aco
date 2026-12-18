@@ -191,7 +191,7 @@ export class Hud {
       const b = me.bleed;
       this.els.bleed.textContent = b > 0.05 ? (b > 3 ? 'sangrando muito' : b > 1 ? 'sangrando' : 'sangramento leve') : '';
       this.els.bleed.classList.toggle('pulse', b > 1);
-      this.els.band.textContent = me.eq.bandages > 0 ? `${me.eq.bandages} bandage${me.eq.bandages > 1 ? 'ns' : 'm'}${b > 0.05 ? ' (B)' : ''}` : 'sem bandagens';
+      this.els.band.textContent = me.eq.bandages > 0 ? `${me.eq.bandages} bandage${me.eq.bandages > 1 ? 'ns' : 'm'} (B${b > 0.05 ? '' : ' sangrando'})` : 'sem bandagens';
       const w = me.eq.weapon;
       const grip = me.combat.grip === 'half' ? ' · meia-espada' : me.combat.grip === 'mordschlag' ? ' · mordschlag' : '';
       const bow = me.eq.swords.some((x) => x?.type === 'bow');

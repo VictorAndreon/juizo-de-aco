@@ -128,7 +128,17 @@ export const LESSONS: LessonDef[] = [
     counts: (e, c) => e.type === 'execution' && e.knight === c.me.id,
     tip: (e, c) => e.type === 'grapple' && e.knight === c.me.id && e.move === 'throw' && e.ok ? 'Caiu! Chegue perto e aperte E.' : null,
   },
+  {
+    id: 'bandagem', title: 'Bandagem', goal: 'Leve um corte que sangre (ele recua depois). Parado, aperte B e enfaixe a ferida.', keys: 'B (parado, 2,4 s)', need: 1,
+    loadout: 'gambeson', foe: 'mail', dist: 2.6,
+    // ataca até você sangrar; depois se afasta e espera
+    drive: (c, out) => { if (c.me.bleed > 0.05 || c.me.combat.act === 'bandage') { face(c, out, 6); return; } bandageFoe(c, out); },
+    counts: (e, c) => e.type === 'bandage' && e.knight === c.me.id && e.done,
+    tip: (e, c) => hitOnMe(e, c) && c.me.bleed > 0.05 ? 'Está sangrando (a barra vermelha cai sozinha). Pare e aperte B.'
+      : e.type === 'bandage' && e.knight === c.me.id && !e.done && c.me.combat.act !== 'bandage' ? 'Interrompido. Fique parado até terminar.' : null,
+  },
 ];
+const bandageFoe = attacker(1.4);
 
 export const lessonById = (id: string) => LESSONS.find((l) => l.id === id) ?? null;
 

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Sim } from '../src/sim/sim.ts';
-import { neutralInput } from '../src/sim/input.ts';
+import { BTN, neutralInput } from '../src/sim/input.ts';
+const BTN_ATTACK = BTN.ATTACK;
 import { flatWorld } from '../src/sim/world/arenas.ts';
 import { B } from '../src/sim/skeleton.ts';
 
@@ -32,3 +33,24 @@ it('a besta fica deitada na mira e o cajado onde a animação põe', async () =>
   expect(await weaponTilt('crossbowman')).toBeLessThan(25);
   expect(await weaponTilt('sorcerer')).toBeLessThan(15);
 }, 120000);
+
+// cajado: a mão esquerda ia 42 cm abaixo da direita, fora do alcance do braço em guarda, e boiava na barriga a ~25 cm
+// do cajado; agora segura um palmo acima da direita, parado e conjurando
+it('a mão esquerda do feiticeiro segura o cajado, parado e conjurando', async () => {
+  const { GRIP_LOCAL } = await import('../src/sim/skeleton.ts');
+  const { qRot, v3 } = await import('../src/sim/math.ts');
+  const sim = await Sim.create({ seed: 3, mode: 'sandbox', world: flatWorld() });
+  const a = sim.addKnight({ x: 0, y: 0, z: 0 }, 0, 'sorcerer', 'A');
+  const inp = neutralInput(0);
+  const gap = () => {
+    const g = (h: number) => { const r = qRot(v3(), a.body.rot[h], GRIP_LOCAL); return v3(a.body.pos[h].x + r.x, a.body.pos[h].y + r.y, a.body.pos[h].z + r.z); };
+    const r = g(B.HandR), l = g(B.HandL), z = qRot(v3(), a.body.rot[B.HandR], v3(0, 0, 1)), off = a.anim.leftHandOffset;
+    return Math.hypot(l.x - r.x - z.x * off, l.y - r.y - z.y * off, l.z - r.z - z.z * off);
+  };
+  for (let t = 0; t < 100; t++) {
+    inp.buttons = t >= 40 ? BTN_ATTACK : 0;
+    sim.step([inp]);
+    if (t === 39 || t === 99) expect(gap(), t === 39 ? 'parado' : 'conjurando').toBeLessThan(0.04);
+  }
+  sim.dispose();
+}, 60000);

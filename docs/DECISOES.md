@@ -536,14 +536,16 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   referencial do peito (0,15; teto 15 cm), e a mão é puxada para o cabo (ganho 0,9). Mediana 4–6 cm, p95 10–17 cm.
   Armas de uma mão: dano idêntico; duas mãos: −4 % no total (golpes na borda do alcance). A mão direita tem a mesma
   diferença de pulso (lâmina parada ~33° fora do fantasma) e ficou como está: mexer nela muda a geometria do combate.
-- Besta e cajado ficam fora da empunhadura nova (a esquerda segue o fantasma como antes; ir atrás da coronha real
-  levantava o braço).
+- A besta fica fora da empunhadura nova (a esquerda segue o fantasma como antes; vai girada na mão).
 - **Besta e cajado na mão.** A junta do pulso físico torce ±12° e dobra 70°/40°; o fantasma pedia além disso e a arma
   virava na mão. Besta: segurada "de lado" como espada, o braço tinha de torcer ~170° (antebraço ±85° + pulso ±12° dão
   ~97°) e a coronha ficava em pé ("porrete", ~76° fora da mira). Agora a mão segura a coronha por baixo, dedos para cima
   (`gripFlip`: a besta vai girada 180° em X em volta da empunhadura, na forma física, nos pontos de golpe, no desenho e
   ao largar no chão): ~9° fora da mira. Cajado: o fantasma dobra o pulso até 45° (`tightWrist`, a mão rola em volta do
   cajado): ~3° em vez de ~60°. O virote e o feitiço saem da mira (`bowMuzzle`), então o tiro não muda.
+- **Mão esquerda no cajado.** A esquerda ia 42 cm abaixo da direita no cajado; em guarda isso ficava fora do alcance do
+  braço e a mão boiava na barriga, a ~25 cm do cajado. Agora segura um palmo (15 cm) acima da direita, parado e
+  conjurando, entra na empunhadura nova (`holdHilt`) e o pulso esquerdo do fantasma também fica em 60°: 1–2 cm do cajado.
 - `brutalidade.test` (execução pelo visor): a vítima largada caía de bruços ou de costas conforme a pose de pé; o teste
   agora a empurra para trás depois da queda. Passa no código antigo e no novo.
 - `besta.test` (bot besteiro): com a mão esquerda no cabo o antebraço do duelista parado não cobre mais o peito; o

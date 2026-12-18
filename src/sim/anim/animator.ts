@@ -269,7 +269,8 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
     const off = a.grip === 'half' ? 0.48 : a.grip === 'mordschlag' ? 0.18 : a.leftHandOffset;
     vAddScaled(_w, _p, _d, off);
     qCopy(_handL, _hand);
-    solveArm(a, pose, wp, 'L', _w, _handL);
+    // cajado: o pulso esquerdo também dentro do que a junta deixa (o corpo refaz este braço assim; ver leftArmToHilt)
+    solveArm(a, pose, wp, 'L', _w, _handL, undefined, a.tightWrist ? COS_WRIST_L : COS_WRIST);
   } else freeArm(pose, 'L', a);
 }
 

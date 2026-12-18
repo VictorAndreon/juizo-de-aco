@@ -360,6 +360,17 @@ async function boot() {
     const foes = SPARRING.filter((k) => k !== a);
     return { mode: 'menu', seed: s, loadout: LOADOUT_INFO[a] ? a : 'duelist', foe: foes[s % foes.length], difficulty: 'campeao', ai: 'bot', horses: false };
   };
+  /** Classe pedida para a prévia, aplicada assim que o cavaleiro puder trocar (de pé, sem agarrão). */
+  let menuWant: string | null = null;
+  const menuSwap = () => {
+    if (!menuWant || !match || match.cfg.mode !== 'menu') { menuWant = null; return; }
+    const a = match.sim.knights[0];
+    if (!a || a.dead) { menuWant = null; return; }
+    if (a.state !== 'stand' || a.execBy >= 0 || a.combat.act === 'hold' || a.combat.act === 'held') return;
+    a.reequip(menuWant);
+    match.cfg.loadout = menuWant;
+    menuWant = null;
+  };
   /** Troca a prévia do menu sem sobrepor carregamentos. */
   let menuReloadPending = false;
   const reloadMenuPreview = async () => {
@@ -604,10 +615,11 @@ async function boot() {
   menu.onSettings = (st) => {
     applySettings(st);
     // prévia: o cavaleiro ao fundo passa a ser a classe escolhida
+    if (scene === 'menu' && match && match.cfg.mode === 'menu' && match.cfg.loadout === st.loadout) menuWant = null;
     if (scene === 'menu' && match && match.cfg.mode === 'menu' && match.cfg.loadout !== st.loadout) {
-      // troca rápida: o mesmo cavaleiro veste a outra classe (sem recarregar o pátio); morto, recarrega
+      // troca rápida: o mesmo cavaleiro veste a outra classe (sem recarregar o pátio); caído ou agarrado, espera levantar
       const a = match.sim.knights[0];
-      if (a && !a.dead && a.state === 'stand' && !loading && LOADOUT_INFO[st.loadout]) { a.reequip(st.loadout); match.cfg.loadout = st.loadout; }
+      if (a && !a.dead && !loading && LOADOUT_INFO[st.loadout]) { menuWant = st.loadout; menuSwap(); }
       else void reloadMenuPreview();
     }
   };
@@ -947,6 +959,7 @@ async function boot() {
         };
       }
     } else if (scene === 'menu' && shot !== 'castelo') {
+      if (menuWant) menuSwap();
       // menu: câmera de retrato no cavaleiro da classe escolhida, à direita da tela (o menu fica à esquerda),
       // de três quartos pelo lado de quem ele enfrenta; sem prévia, órbita lenta em volta do duelo
       const [a, b] = sim.knights;

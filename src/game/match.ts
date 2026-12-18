@@ -226,6 +226,8 @@ export class Match {
       // dois bots duelando ao fundo do menu
       const a = sim.addKnight(sp[0].pos, sp[0].yaw, lo(cfg.loadout), BOT_NAMES[cfg.seed % BOT_NAMES.length]);
       const b = sim.addKnight(sp[1].pos, sp[1].yaw, lo(cfg.foe), botName);
+      // treino: ninguém morre nem perde membro, então o fundo não recarrega a cada fim de luta (o recarregar dava tranco)
+      a.training = b.training = a.spar = b.spar = true;
       this.bots[a.id] = new DuelBot(a, 'campeao', cfg.seed * 2 + 1);
       this.bots[b.id] = new DuelBot(b, 'campeao', cfg.seed * 2 + 2);
     } else if (cfg.seats) {

@@ -113,6 +113,8 @@ export class Knight {
   invulnerable = false;
   /** Treino guiado: golpe e sangramento não matam nem decepam (a vida para em 1 e volta); só a execução mata. */
   training = false;
+  /** Prévia do menu: além do treino, ninguém pode ser executado (a luta de fundo nunca termina). */
+  spar = false;
   /** Força dos motores pedida por efeitos (cambaleio, atordoamento). 1 = normal */
   strengthMul = 1;
   strengthRecover = 0;

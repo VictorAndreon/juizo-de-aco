@@ -351,6 +351,60 @@ export class KnightsView {
       }
     }
     this.trails.update(now);
+    this.warmup();
+  }
+
+  /** Pré-aquece: um triângulo invisível de cada material (com e sem esqueleto, arco, coto) desenhado nos primeiros
+   *  quadros, para os shaders compilarem no carregamento e não na primeira troca de armadura ou arma. */
+  private warm: { group: THREE.Group; frames: number; geos: THREE.BufferGeometry[]; bow: BowObject } | null = null;
+  private warmed = false;
+  private warmup() {
+    if (this.warmed) {
+      if (this.warm && --this.warm.frames <= 0) {
+        this.group.remove(this.warm.group);
+        for (const g of this.warm.geos) g.dispose();
+        this.warm.bow.dispose();
+        this.warm = null;
+      }
+      return;
+    }
+    const first = this.views.values().next().value as KnightVisual | undefined;
+    if (!first) return;
+    this.warmed = true;
+    const group = new THREE.Group(), geos: THREE.BufferGeometry[] = [];
+    const p = first.bones[B.Pelvis].position;
+    const tri = (skin: boolean) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([p.x, p.y, p.z, p.x, p.y, p.z, p.x, p.y, p.z], 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+      if (skin) {
+        g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Array(12).fill(0), 4));
+        g.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+      }
+      g.setIndex(new THREE.Uint16BufferAttribute([0, 1, 2], 1));
+      geos.push(g);
+      return g;
+    };
+    const mats = knightMaterials();
+    for (const id of MAT_IDS) {
+      const sm = new THREE.SkinnedMesh(tri(true), mats[id]);
+      sm.bind(first.skeleton, new THREE.Matrix4());
+      sm.castShadow = sm.receiveShadow = true;
+      const m = new THREE.Mesh(tri(false), mats[id]);
+      m.castShadow = true;
+      for (const o of [sm, m]) { o.frustumCulled = false; group.add(o); }
+    }
+    const sp = stumpParts();
+    for (const mat of [sp.fleshMat, sp.boneMat]) { const m = new THREE.Mesh(tri(false), mat); m.frustumCulled = false; group.add(m); }
+    const bow = new BowObject(false);
+    bow.group.position.copy(p);
+    bow.group.scale.setScalar(1e-4);
+    bow.group.traverse((o) => { o.frustumCulled = false; });
+    group.add(bow.group);
+    this.group.add(group);
+    this.warm = { group, frames: 3, geos, bow };
   }
 
   /** Replay: copia a pose desenhada do cavaleiro `id` (false se ele não tem visual). */
@@ -369,7 +423,7 @@ export class KnightsView {
     return this.views.get(id)?.bones[bone].position ?? null;
   }
 
-  dispose() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); this.trails.dispose(); }
+  dispose() { if (this.warm) { for (const g of this.warm.geos) g.dispose(); this.warm.bow.dispose(); this.warm = null; } for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); this.trails.dispose(); }
 }
 
 function armorKey(k: Knight): string {

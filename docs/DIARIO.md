@@ -453,3 +453,10 @@
 ## Prévia sem travar e rastro do golpe
 - Trocar a classe no menu não recarrega mais o pátio: o mesmo cavaleiro troca de equipamento na hora (`Knight.reequip`), sem recriar física, malhas e materiais. Só recarrega se ele estiver caído ou no meio de algo.
 - Rastro do golpe: fita aditiva curta (0,13 s) atrás da lâmina durante o golpe de corte, fraca no talo e forte na ponta; uma malha só para todos.
+
+## Prévia: sem tranco em nenhuma troca
+- `node scripts/menu-swap-bench.ts` clica todas as 81 trocas de classe (cada classe e depois todos os pares) e mede o pior quadro em 1,8 s depois de cada clique.
+- Causa dos trancos que sobravam: a luta de fundo acabava (classe pesada perdia), o cavaleiro morria e o pátio inteiro recarregava; trocar enquanto ele estava morto ou caído também recarregava.
+- Agora os dois do fundo lutam em treino (`training` + `spar`: nem golpe, nem sangramento, nem execução matam), a luta não termina e nada recarrega. Caído ou agarrado, a troca espera ele levantar.
+- Pré-aquecimento: nos primeiros quadros de cada partida, um triângulo invisível de cada material (com e sem esqueleto), o coto e o arco são desenhados para os shaders compilarem no carregamento.
+- Pior quadro (SwiftShader, 480×270): 3,3 s → 0,57 s (a primeira cota de malha, malha grande subindo para a GPU); mediana 0,18 s, igual a um quadro normal ali.

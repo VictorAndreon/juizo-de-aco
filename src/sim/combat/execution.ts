@@ -33,7 +33,7 @@ export const EXEC = {
 
 /** A vítima pode ser executada? (no chão, rastejando ou atordoada; viva e não sendo executada) */
 export function executable(v: Knight): boolean {
-  if (v.dead || v.execBy >= 0) return false;
+  if (v.dead || v.execBy >= 0 || v.spar) return false;
   if (v.state === 'down' || v.state === 'crawl') return true;
   return v.state === 'stand' && v.stun > 0.15;
 }

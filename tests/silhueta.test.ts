@@ -100,3 +100,46 @@ describe('silhueta das outras armaduras', () => {
     expect(stats('duelist', HER, (eq) => { eq.armor.helmet!.integrity.head = 0; }).herOnHead).toBe(0);
   });
 });
+
+describe('pano da sobreveste', () => {
+  /** menor peso de coxa entre os vértices na cor heráldica presos à pelve abaixo de y local −0,3 (abas compridas) */
+  function minThighWeight(loadout: string) {
+    const look = HER, herC = new THREE.Color(HERALDRY[look.heraldry][0]);
+    const g = buildKnightModel(Equipment.fromLoadout(loadout), look).geometries().get('cloth')!;
+    const pos = g.getAttribute('position'), col = g.getAttribute('color'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+    let min = Infinity, n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (si.getX(i) !== B.Pelvis || pos.getY(i) - REST_POS[B.Pelvis].y >= -0.3) continue;
+      if (Math.abs(col.getX(i) - herC.r) > 1e-4 || Math.abs(col.getY(i) - herC.g) > 1e-4 || Math.abs(col.getZ(i) - herC.b) > 1e-4) continue;
+      let w = 0;
+      for (const k of [1, 2, 3] as const) {
+        const b = k === 1 ? si.getY(i) : k === 2 ? si.getZ(i) : si.getW(i);
+        const wk = k === 1 ? sw.getY(i) : k === 2 ? sw.getZ(i) : sw.getW(i);
+        if (b === B.ThighR || b === B.ThighL) w += wk;
+      }
+      min = Math.min(min, w); n++;
+    }
+    return { min, n };
+  }
+
+  it('abas da sobreveste seguem as coxas', () => {
+    for (const lo of ['fullplate', 'duelist', 'mail']) {
+      const r = minThighWeight(lo);
+      expect(r.n, lo).toBeGreaterThan(0);
+      expect(r.min, lo).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('sobreveste com trama fina (não losango de gibão)', () => {
+    // o pano usa a textura acolchoada do gibão; na sobreveste a UV é ampliada para o losango virar trama miúda
+    const herC = new THREE.Color(HERALDRY[HER.heraldry][0]);
+    const g = buildKnightModel(Equipment.fromLoadout('fullplate'), HER).geometries().get('cloth')!;
+    const col = g.getAttribute('color'), si = g.getAttribute('skinIndex'), uv = g.getAttribute('uv');
+    let span = 0;
+    for (let i = 0; i < col.count; i++) {
+      if (si.getX(i) !== B.Chest || Math.abs(col.getX(i) - herC.r) > 1e-4 || Math.abs(col.getZ(i) - herC.b) > 1e-4) continue;
+      span = Math.max(span, Math.abs(uv.getX(i)));
+    }
+    expect(span).toBeGreaterThan(0.5);
+  });
+});

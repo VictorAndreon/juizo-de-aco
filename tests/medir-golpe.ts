@@ -148,3 +148,28 @@ export async function measureHit(loadout: string, pitch = 0, moveX = 0, victim =
   sim.dispose();
   return res;
 }
+
+/**
+ * Mão esquerda no cabo (armas de duas mãos): distância entre a empunhadura da mão esquerda física e o ponto do cabo
+ * onde ela deveria estar (na arma que a mão direita física segura), golpeando em ciclo (cortes e estocadas, mirando
+ * alto e baixo) contra um alvo de perto. Devolve mediana e p95 em metros.
+ */
+export async function measureGrip(loadout: string): Promise<{ p50: number; p95: number }> {
+  const sim = await Sim.create({ seed: 3, mode: 'sandbox', world: flatWorld() });
+  const a = sim.addKnight({ x: 0, y: 0, z: 0 }, 0, loadout, 'A');
+  sim.addKnight({ x: 0, y: 0, z: 2.2 }, Math.PI, 'gambeson', 'V');
+  const grip = (h: number) => { const t = qRot(v3(), a.body.rot[h], GRIP_LOCAL); return v3(a.body.pos[h].x + t.x, a.body.pos[h].y + t.y, a.body.pos[h].z + t.z); };
+  const gaps: number[] = [];
+  for (let i = 0; i < 600; i++) {
+    const inp = neutralInput(0), ph = i % 70;
+    if (i > 60) { if (ph < 30) inp.buttons |= BTN.ATTACK; if (ph > 40 && ph < 46) inp.buttons |= BTN.THRUST; }
+    inp.pitch = Math.sin(i * 0.05) * 0.5; inp.moveX = Math.sin(i * 0.013) > 0 ? 1 : -1;
+    sim.step([inp, neutralInput(Math.PI)]);
+    if (i < 70 || !a.anim.twoHanded || a.combat.grabAmt > 0 || a.anim.grip !== 'normal') continue;
+    const r = grip(B.HandR), l = grip(B.HandL), d = qRot(v3(), a.body.rot[B.HandR], v3(0, 0, 1)), off = a.anim.leftHandOffset;
+    gaps.push(Math.hypot(l.x - r.x - d.x * off, l.y - r.y - d.y * off, l.z - r.z - d.z * off));
+  }
+  sim.dispose();
+  gaps.sort((x, y) => x - y);
+  return { p50: gaps[Math.floor(gaps.length * 0.5)], p95: gaps[Math.floor(gaps.length * 0.95)] };
+}

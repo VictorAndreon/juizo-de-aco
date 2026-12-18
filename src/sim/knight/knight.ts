@@ -8,7 +8,7 @@ import {
 } from '../math.ts';
 import { B, BONES, BONE_COUNT, REGIONS, subtree, type Region } from '../skeleton.ts';
 import { Pose, WorldPose, forwardKinematics } from '../anim/pose.ts';
-import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
+import { animate, leftArmToHilt, newAnimInput, newGripHold, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
 import { Ragdoll } from './ragdoll.ts';
 import { Equipment, type WeaponItem } from './equipment.ts';
 import { SPELL, WEAPONS } from '../data.ts';
@@ -61,6 +61,9 @@ export interface HitMark { bone: number; p: V3; n: V3; dent: number; cut: number
 export const GUARD_POSE: SwordPose = swordPose(v3(-0.12, -0.26, 0.22), v3(-0.42, -0.55, 0.72), v3(0.2, -0.75, -0.45));
 
 const _q = q4(), _q2 = q4(), _v = v3(), _v2 = v3();
+const Z_AXIS = v3(0, 0, 1);
+/** quanto a mão esquerda é puxada para o cabo fora do golpe (0..1 da velocidade por passo) */
+const GRIP_HOLD = 0.9;
 
 export class Knight {
   readonly id: number;
@@ -799,6 +802,8 @@ export class Knight {
     vCopy(this.pelvisTarget.pos, this.ghost.pos[B.Pelvis]);
     qCopy(this.pelvisTarget.rot, this.ghost.rot[B.Pelvis]);
     rag.setFriction(this.state === 'roll' ? 0.08 : this.state === 'getup' ? 0.9 : 0.6);
+    if (this.holdsHilt()) leftArmToHilt(this.anim, this.pose, this.body, this.gripHist);
+    else vSet(this.gripHist.bias, 0, 0, 0);
     rag.drive(this.pose.rot, this.pelvisTarget, this.ghostVel, this.body, this.ghostAng);
     rag.assistAll(this.ghost, this.prevGhost, assist, this.body);
     // mãos: assistência de mundo durante o golpe (precisão da lâmina)
@@ -807,8 +812,29 @@ export class Knight {
       // a posição segue com folga (a física manda), a orientação da lâmina (gume) segue firme
       const ff = this.combat.act === 'mord' && this.combat.phase === 'strike' ? this.prevGhost : null;
       rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4), ff);
-      if (this.anim.twoHanded && this.combat.grabAmt <= 0) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
     }
+    if (this.holdsHilt()) this.holdHilt(rag, Math.max(GRIP_HOLD * Math.min(1, this.strengthMul), ha * 0.6));
+  }
+
+  /** Arma de duas mãos na mão, de pé: a mão esquerda segura o cabo da arma real (ver holdHilt e leftArmToHilt). */
+  private holdsHilt() {
+    return this.anim.twoHanded && !this.anim.freeLeftArm && !this.anim.bowLeft && !!this.anim.sword && this.combat.grabAmt <= 0 && this.state === 'stand';
+  }
+  /** cotovelo/giro do braço esquerdo refeito contra o corpo físico (separado do fantasma) e o termo integral */
+  private readonly gripHist = newGripHold();
+  /**
+   * Mão esquerda puxada para o cabo da arma real (antes: para a mão do fantasma, e só no golpe). Os motores do braço
+   * levam a mão perto (leftArmToHilt); isto fecha o resto e acompanha o cabo no golpe rápido. O alvo é o ponto do cabo
+   * na mão direita física, mesma orientação (como no animador). Só a mão esquerda é puxada, nunca a arma.
+   */
+  private holdHilt(rag: Ragdoll, gain: number) {
+    const a = this.anim, off = a.grip === 'half' ? 0.48 : a.grip === 'mordschlag' ? 0.18 : a.leftHandOffset;
+    const r = this.body.rot[B.HandR], pr = this.prevBody.rot[B.HandR], p = this.body.pos[B.HandR], pp = this.prevBody.pos[B.HandR];
+    qRot(_v, r, Z_AXIS); qRot(_v2, pr, Z_AXIS);
+    const tx = p.x + _v.x * off, ty = p.y + _v.y * off, tz = p.z + _v.z * off;
+    // assist puxa (alvo - mão) * 0,5 por passo; somar 2 × o passo do cabo dá a velocidade do cabo de alimentação direta
+    vSet(_v, tx + 2 * (tx - pp.x - _v2.x * off), ty + 2 * (ty - pp.y - _v2.y * off), tz + 2 * (tz - pp.z - _v2.z * off));
+    rag.assist(B.HandL, _v, r, gain, this.body);
   }
 
   /** Depois do passo físico. */

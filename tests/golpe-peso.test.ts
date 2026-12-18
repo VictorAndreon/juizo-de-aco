@@ -1,7 +1,7 @@
 // Golpe no ar: a lâmina não entra no chão (senão trava e chicoteia), a arma pesada não ganha velocidade de graça
 // e o ritmo de cada arma (armado/golpe/recuperação) não muda. Medido com tests/medir-golpe.ts.
 import { describe, expect, it } from 'vitest';
-import { measureSwing } from './medir-golpe.ts';
+import { measureGrip, measureSwing } from './medir-golpe.ts';
 
 // cortes: baixo e vertical são os que descem até o chão
 const BAIXO = [-0.3, -1] as const, VERTICAL = [0.7, 0] as const;
@@ -49,5 +49,16 @@ describe('fluxo do corpo no golpe', () => {
     }
     // antes: 0,50 (o peito girava junto ou depois da lâmina); agora ~0,69
     expect(s / n).toBeGreaterThan(0.62);
+  }, 120_000);
+});
+
+describe('empunhadura', () => {
+  it('armas de duas mãos: a mão esquerda fica no cabo durante os golpes', async () => {
+    for (const lo of ['duelist', 'brute', 'axeman', 'spearman']) {
+      const g = await measureGrip(lo);
+      // antes: mediana 11–14 cm e p95 21–31 cm fora do cabo (a mão seguia o fantasma, não a arma real)
+      expect(g.p50, `${lo} mediana`).toBeLessThan(0.075);
+      expect(g.p95, `${lo} p95`).toBeLessThan(0.2);
+    }
   }, 120_000);
 });

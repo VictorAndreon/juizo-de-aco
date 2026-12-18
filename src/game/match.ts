@@ -81,6 +81,7 @@ export const LOADOUT_INFO: Record<string, { name: string; desc: string }> = {
   spearman: { name: 'Lanceiro', desc: 'brigantina, lança: estoca de longe' },
   archer: { name: 'Arqueiro', desc: 'chapéu de ferro, arco longo: atira de longe, adaga de perto' },
   crossbowman: { name: 'Besteiro', desc: 'brigantina, besta: virote que fura a placa, recarga lenta' },
+  sorcerer: { name: 'Feiticeiro', desc: 'capuz e manto, cajado: brasa que atravessa a armadura, repulsão' },
   gambeson: { name: 'Gibão', desc: 'só o gibão acolchoado e a adaga' },
 };
 

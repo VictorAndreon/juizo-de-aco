@@ -315,7 +315,7 @@ export class HitSystem {
     let powerMul = 1;
     if (wt0.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt0.headFrom ?? 0.8)) { kind = 'blunt'; powerMul = HAFT_POWER; }
-      else if (wt0.head === 'mace' || wt0.head === 'bow' || wt0.head === 'crossbow') kind = 'blunt';
+      else if (wt0.head === 'mace' || wt0.head === 'bow' || wt0.head === 'crossbow' || wt0.head === 'staff') kind = 'blunt';
     }
     // gume: componente do movimento perpendicular à lâmina alinhada ao fio
     const along = vDot(vd, bl.dir);
@@ -376,7 +376,7 @@ export class HitSystem {
     let mul = kind === 'cut' ? wt.cut : kind === 'thrust' ? wt.thrust : wt.blunt;
     if (wt.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt.headFrom ?? 0.8)) { kind = 'blunt'; mul = wt.blunt * HAFT_POWER; }
-      else if (wt.head === 'mace' || wt.head === 'bow' || wt.head === 'crossbow') { kind = 'blunt'; mul = wt.blunt; }
+      else if (wt.head === 'mace' || wt.head === 'bow' || wt.head === 'crossbow' || wt.head === 'staff') { kind = 'blunt'; mul = wt.blunt; }
     }
     const base = kind === 'thrust' ? 30 : kind === 'cut' ? 26 : 18;
     const dmg = base * Math.max(0.2, mul) * clamp(DM.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);
@@ -483,7 +483,7 @@ export function applyStrike(host: HitHost, a: Knight, v: Knight, bone: number, r
   // golpe que fere interrompe a bandagem
   const va = v.combat.act;
   // golpe que encosta no armado do agarrão o corta (mesmo resvalando na placa)
-  if ((res.damage > 2 && (va === 'bandage' || va === 'loot' || va === 'grab' || va === 'hold' || va === 'held')) || (va === 'grab' && v.combat.phase === 'wind')) v.combat.interrupt();
+  if ((res.damage > 2 && (va === 'bandage' || va === 'loot' || va === 'reload' || va === 'grab' || va === 'hold' || va === 'held')) || (va === 'grab' && v.combat.phase === 'wind')) v.combat.interrupt();
   v.bleed = Math.min(DMG.bleed.max * 2, v.bleed + res.bleed);
   // empurrão físico no osso
   if (v.rag && res.impulse > 0) {

@@ -158,7 +158,7 @@ export class BrBot {
     if (c.act === 'none' && this.tick % 30 === 0) {
       const e = k.eq;
       // arco com flechas abre a luta de longe; senão a melhor arma de corpo a corpo
-      const melee = (i: number) => (isRanged(e.swords[i]?.type) ? -1 : weaponScore(e.swords[i]));
+      const melee = (i: number) => (isRanged(e.swords[i]?.type) && e.swords[i]?.type !== 'staff' ? -1 : weaponScore(e.swords[i]));
       const bow = rangedSlot(e);
       const best = melee(0) >= melee(1) ? 0 : 1;
       const want = bow >= 0 ? bow : e.swords[best] && melee(best) >= 0 ? best : e.dagger ? 2 : -1;

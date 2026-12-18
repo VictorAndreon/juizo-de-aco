@@ -534,7 +534,7 @@
 
 ## Besta
 - Arma nova (data/weapons.json "crossbow", regras em data/damage.json "bolt"): clique com a besta armada ergue até o ombro
-  (0,28 s) e dispara ao soltar; clique descarregada gira a manivela por 2,6 s (anda a 40%, custa fôlego). Golpe, rolagem ou agarrão
+  (0,28 s) e dispara ao soltar; clique descarregada gira a manivela por 2,6 s (anda a 40%, custa fôlego). Golpe que fere ou rolagem
   interrompem a recarga e o virote volta para a bolsa.
 - Virote: 72 m/s, queda menor que a flecha, `pierce` 0,5 tira metade do que placa e malha absorvem (o gibão não). Peito couraçado
   ~41 de dano (flecha ~5, resvala); sem armadura ~75. Na cabeça com elmo fechado limita a 50, sem crítico. Segura mais o equilíbrio
@@ -545,3 +545,20 @@
 - Modelo próprio (render/crossbow.ts): coronha, arco de aço, estribo, noz, gatilho, corda que estica durante a recarga e virote
   em cima quando armada. Painel de teclas, mira ("recarregando N%", "pronta: solte para disparar") e HUD com virotes.
 - IA: o bot de besta recua enquanto recarrega, recarrega longe (> 5 m) e mira com a queda do virote. Testes em besta.test.ts.
+
+## Feiticeiro
+- Arma nova "staff" (Cajado, data/weapons.json) e regras em data/damage.json "spell". Essência 0–100 (barra no HUD): volta 6,5/s
+  depois de 0,9 s sem gastar.
+- Brasa (clique, custa 25): concentra 0,45 s com o cajado erguido e sai ao soltar. Vai reta a 30 m/s (sem queda) por 1,3 s e
+  estoura no que tocar. Dano 26 que atravessa a armadura em parte (gibão ×1, malha ×0,85, placa ×0,7: ~18 no peito couraçado),
+  ×1,3 na cabeça, sem crítico nem sangramento; derruba um pouco o equilíbrio e atordoa 0,22 s. Guarda durante a concentração desiste.
+- Repulsão (R, custa 40): 0,32 s de preparo e um sopro em leque (110°, 4,2 m) que empurra (~1 m), desequilibra e faz cambalear
+  quem está na frente, mais forte de perto. Parede no meio segura. Cavaleiro montado não cai nem é empurrado.
+- Sem essência o cajado é bordão: golpes contundentes de alcance 1,5 m. Adaga no 3.
+- Classe Feiticeiro: capuz de lã (bico atrás, aba sobre a testa, gola nos ombros) e manto negro até a canela com mangas largas e
+  cordão; só pano (gibão como camada). Cajado nodoso com garras de ferro, trapos e cristal que brilha conforme a essência.
+- Efeitos: núcleo e halo da brasa com rastro de faíscas, estouro, anel carmesim no chão na repulsão. Sons com o sintetizador
+  existente (sopro, estrondo grave).
+- Saque: cajado em acampamento, baú e tesouro da torre. IA: mantém distância e lança brasas em linha reta com antecipação;
+  perto usa a repulsão; sem essência luta de bordão (no BR o cajado conta como arma de corpo a corpo também).
+- Besta: golpe que fere agora interrompe a recarga (antes só a rolagem). Testes em mago.test.ts.

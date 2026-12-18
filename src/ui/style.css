@@ -140,6 +140,10 @@ label.row:has(input[type=checkbox]) { justify-content: flex-start; cursor: point
 .bar.hst i { background: linear-gradient(#8a6a44, #4e3620); }
 .bar.hst.low i { background: linear-gradient(#c98a2a, #74480e); }
 .bar.hst b { color: rgba(206,170,120,0.85); }
+.bar.ess { width: 82%; }
+.bar.ess i { background: linear-gradient(#d0582a, #6a1a10); box-shadow: 0 0 6px rgba(255,110,40,0.35); }
+.bar.ess.low i { background: linear-gradient(#6a3a30, #3a1a14); box-shadow: none; }
+.bar.ess b { color: rgba(255,170,120,0.85); }
 .bar.hp.low { animation: pulse 0.9s infinite; }
 .hud-line { display: flex; gap: 12px; min-height: 20px; font-size: 16px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 .hud-line.small { font-size: 14.5px; color: var(--dim); font-style: italic; }

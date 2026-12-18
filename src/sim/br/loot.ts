@@ -119,7 +119,7 @@ export function planTake(k: Knight, items: Item[]): TakePlan {
   const have = e.swords.map((w) => weaponScore(w));
   // arco ou besta (uma arma de tiro só)
   const bowAt = e.swords.map((w) => isRanged(w?.type));
-  const ammo = (w: WeaponItem | null) => (w?.type === 'bow' ? e.arrows : w?.type === 'crossbow' ? e.bolts + (w.loaded ? 1 : 0) : 0);
+  const ammo = (w: WeaponItem | null) => (w?.type === 'bow' ? e.arrows : w?.type === 'crossbow' ? e.bolts + (w.loaded ? 1 : 0) : w?.type === 'staff' ? 1 : 0);
   for (const w of swords) {
     const isBow = isRanged(w.type);
     // uma arma de tiro só, e nunca no lugar da única arma de corpo a corpo

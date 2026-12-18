@@ -187,7 +187,7 @@ export class ArrowsView {
     let n = 0;
     const max = this.wood.instanceMatrix.count;
     for (const a of sim.arrows.list) {
-      if (n >= max || a.state === 'gone') continue;
+      if (n >= max || a.state === 'gone' || a.ember) continue;
       const t = a.state === 'ground' ? 1 : alpha;
       this.p.set(a.prev.x + (a.pos.x - a.prev.x) * t, a.prev.y + (a.pos.y - a.prev.y) * t, a.prev.z + (a.pos.z - a.prev.z) * t);
       _m.set(a.dir.x, a.dir.y, a.dir.z);

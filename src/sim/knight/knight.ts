@@ -11,7 +11,7 @@ import { Pose, WorldPose, forwardKinematics } from '../anim/pose.ts';
 import { animate, newAnimInput, swordPose, type AnimInput, type BodyState, type SwordPose } from '../anim/animator.ts';
 import { Ragdoll } from './ragdoll.ts';
 import { Equipment, type WeaponItem } from './equipment.ts';
-import { WEAPONS } from '../data.ts';
+import { SPELL, WEAPONS } from '../data.ts';
 import { Combat, DASH, STEP_IN } from '../combat/combat.ts';
 import { GRAP } from '../combat/grapple.ts';
 import type { Rng } from '../rng.ts';
@@ -49,7 +49,9 @@ export interface KnightHost {
   /** Terminou de descer do cavalo. */
   finishDismount?(k: Knight): void;
   /** Solta uma flecha (arco) de `from` na direção yaw/pitch, tensão 0..1. */
-  shootArrow?(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt?: boolean): void;
+  shootArrow?(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt?: boolean, ember?: boolean): void;
+  /** Repulsão do cajado: o sopro em cone na frente de k. */
+  castWave?(k: Knight): void;
 }
 
 /** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
@@ -269,7 +271,7 @@ export class Knight {
     const n = Equipment.fromLoadout(loadout), e = this.eq;
     for (const sl of Object.keys(e.armor) as (keyof typeof e.armor)[]) e.armor[sl] = n.armor[sl];
     e.swords[0] = n.swords[0]; e.swords[1] = n.swords[1]; e.dagger = n.dagger;
-    e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows; e.bolts = n.bolts;
+    e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows; e.bolts = n.bolts; e.essence = n.essence;
     this.onArmorChanged();
     // o ragdoll já foi refeito pela armadura, com a arma nova
     this.onWeaponChanged(false);
@@ -392,6 +394,10 @@ export class Knight {
     // stamina
     this.staminaDelay = Math.max(0, this.staminaDelay - DT);
     if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (STAMINA.regen - this.weight * 6) * DT);
+    // essência do feiticeiro (volta sozinha depois de um instante sem conjurar)
+    const eq = this.eq;
+    eq.essenceDelay = Math.max(0, eq.essenceDelay - DT);
+    if (eq.essenceDelay <= 0 && eq.essence < SPELL.max) eq.essence = Math.min(SPELL.max, eq.essence + SPELL.regen * DT);
     // equilíbrio (zerado em pé = queda, decidida em updateState)
     if (this.balance > 0 || this.state !== 'stand') this.balance = Math.min(100, this.balance + (28 + this.weight * 6) * DT);
     this.stun = Math.max(0, this.stun - DT);
@@ -638,6 +644,7 @@ export class Knight {
       if (k.stun > 0) desired *= 0.35;
       if (k.combat.act === 'draw') desired *= k.combat.phase === 'wind' ? 0.5 : 0.75; // tensionando o arco: passo curto
       if (k.combat.act === 'reload') desired *= 0.4; // girando a manivela da besta: quase parado
+      if (k.combat.act === 'wave') desired *= 0.3; // repulsão: firma os pés
       const limp = Math.max(k.anim.limpR, k.anim.limpL);
       desired *= 1 - limp * 0.45;
       if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
@@ -735,7 +742,7 @@ export class Knight {
     a.freeLeftArm = !!(this.severed[B.HandL] || this.severed[B.ForearmL]);
     a.bowLeft = !!w && WEAPONS[w.type].head === 'bow' && !a.freeLeftArm;
     // besta: a esquerda segura a coronha à frente da direita
-    a.leftHandOffset = w ? (WEAPONS[w.type].head === 'crossbow' ? 0.3 : -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45)) : -0.1;
+    a.leftHandOffset = w ? (WEAPONS[w.type].head === 'crossbow' ? 0.3 : WEAPONS[w.type].head === 'staff' ? -0.42 : -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45)) : -0.1;
     a.legless = this.legless();
     if (this.state === 'getup') {
       a.captured = this.captured;

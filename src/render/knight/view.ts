@@ -12,6 +12,8 @@ import { MAT_IDS, ModelBuilder, type Geo, type MatId } from './geo.ts';
 import { buildKnightModel, buildSwordGeometry, lookFor } from './model.ts';
 import { BowObject } from '../bow.ts';
 import { CrossbowObject } from '../crossbow.ts';
+import { StaffObject } from '../staff.ts';
+import { SPELL } from '../../sim/data.ts';
 import { smoothstep } from '../../sim/math.ts';
 import { Trails } from '../trail.ts';
 
@@ -61,6 +63,7 @@ const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 export function buildSwordObject(w: WeaponItem): THREE.Group {
   const def = WEAPONS[w.type];
   if (def.head === 'bow') { const g = new THREE.Group(); g.add(new BowObject(w.quality === 'fine').group); return g; }
+  if (def.head === 'staff') { const g = new THREE.Group(); const x = new StaffObject(w.quality === 'fine'); x.update(0.2, 0, 0); g.add(x.group); return g; }
   if (def.head === 'crossbow') { const g = new THREE.Group(); const x = new CrossbowObject(w.quality === 'fine'); x.update(w.loaded ? 1 : 0, !!w.loaded, 0); g.add(x.group); return g; }
   const { steel, grip } = buildSwordGeometry(def, w.type);
   const mats = knightMaterials();
@@ -242,9 +245,11 @@ class KnightVisual {
     const def = WEAPONS[w.type];
     this.bow?.dispose(); this.bow = null;
     this.xbow?.dispose(); this.xbow = null;
+    this.staff?.dispose(); this.staff = null;
     let g: THREE.Group;
     if (def.head === 'bow') { this.bow = new BowObject(w.quality === 'fine'); g = new THREE.Group(); g.add(this.bow.group); }
     else if (def.head === 'crossbow') { this.xbow = new CrossbowObject(w.quality === 'fine'); g = new THREE.Group(); g.add(this.xbow.group); }
+    else if (def.head === 'staff') { this.staff = new StaffObject(w.quality === 'fine'); g = new THREE.Group(); g.add(this.staff.group); }
     else g = buildSwordObject(w);
     const outer = new THREE.Group();
     outer.add(g);
@@ -260,6 +265,8 @@ class KnightVisual {
   bow: BowObject | null = null;
   /** besta na mão (corda armada, virote) */
   xbow: CrossbowObject | null = null;
+  /** cajado na mão (o cristal brilha com a essência) */
+  staff: StaffObject | null = null;
   /** Mordschlag: a espada gira 180° na mão (segura pela lâmina, a 0,2 m da ponta). Igual à forma física. */
   setGrip(grip: string) {
     if (grip === this.grip || !this.swordInner) return;
@@ -356,7 +363,12 @@ export class KnightsView {
         // recarregando: a corda vem do arco até a noz junto com a manivela; o virote entra no fim
         const span = c.act === 'reload' ? smoothstep(0.12, 0.85, c.t / Math.max(1e-3, c.dur)) : loaded ? 1 : 0;
         v.xbow.update(span, loaded || (c.act === 'reload' && c.t / Math.max(1e-3, c.dur) > 0.88), Math.max(0, 1 - c.shotT / 0.3) * (loaded ? 0 : 1));
-      } else if (v.swordInner) {
+      } else if (v.staff) {
+        const c = k.combat;
+        const casting = (c.act === 'draw' && c.phase === 'wind') ? c.draw : c.act === 'wave' ? (c.phase === 'wind' ? c.t / Math.max(1e-3, c.dur) : 1 - c.t / Math.max(1e-3, c.dur)) : 0;
+        v.staff.update(k.dead ? 0 : k.eq.essence / SPELL.max, k.dead ? 0 : casting, now);
+      }
+      if (v.swordInner && !v.bow && !v.xbow) {
         const c = k.combat;
         const on = (c.act === 'cut' || c.act === 'mord') && c.phase === 'strike' && !k.dead && !k.severed[B.HandR];
         if (on) v.swordInner.updateWorldMatrix(true, false);
@@ -369,14 +381,14 @@ export class KnightsView {
 
   /** Pré-aquece: um triângulo invisível de cada material (com e sem esqueleto, arco, coto) desenhado nos primeiros
    *  quadros, para os shaders compilarem no carregamento e não na primeira troca de armadura ou arma. */
-  private warm: { group: THREE.Group; frames: number; geos: THREE.BufferGeometry[]; bow: BowObject; xbow: CrossbowObject } | null = null;
+  private warm: { group: THREE.Group; frames: number; geos: THREE.BufferGeometry[]; bow: BowObject; xbow: CrossbowObject; staff: StaffObject } | null = null;
   private warmed = false;
   private warmup() {
     if (this.warmed) {
       if (this.warm && --this.warm.frames <= 0) {
         this.group.remove(this.warm.group);
         for (const g of this.warm.geos) g.dispose();
-        this.warm.bow.dispose(); this.warm.xbow.dispose();
+        this.warm.bow.dispose(); this.warm.xbow.dispose(); this.warm.staff.dispose();
         this.warm = null;
       }
       return;
@@ -421,8 +433,13 @@ export class KnightsView {
     xbow.group.scale.setScalar(1e-4);
     xbow.group.traverse((o) => { o.frustumCulled = false; });
     group.add(xbow.group);
+    const staff = new StaffObject(true);
+    staff.group.position.copy(p);
+    staff.group.scale.setScalar(1e-4);
+    staff.group.traverse((o) => { o.frustumCulled = false; });
+    group.add(staff.group);
     this.group.add(group);
-    this.warm = { group, frames: 3, geos, bow, xbow };
+    this.warm = { group, frames: 3, geos, bow, xbow, staff };
   }
 
   /** Replay: copia a pose desenhada do cavaleiro `id` (false se ele não tem visual). */
@@ -441,7 +458,7 @@ export class KnightsView {
     return this.views.get(id)?.bones[bone].position ?? null;
   }
 
-  dispose() { if (this.warm) { for (const g of this.warm.geos) g.dispose(); this.warm.bow.dispose(); this.warm.xbow.dispose(); this.warm = null; } for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); this.trails.dispose(); }
+  dispose() { if (this.warm) { for (const g of this.warm.geos) g.dispose(); this.warm.bow.dispose(); this.warm.xbow.dispose(); this.warm.staff.dispose(); this.warm = null; } for (const v of this.views.values()) v.dispose(); this.views.clear(); this.group.removeFromParent(); this.trails.dispose(); }
 }
 
 function armorKey(k: Knight): string {

@@ -460,7 +460,27 @@ export class AudioEngine {
           }
           break;
         }
+        case 'cast': {
+          // cajado: zumbido grave crescendo na mão
+          const k = sim.knights[e.knight];
+          if (k) this.sfx('whoosh', k.body.pos[B.HandR], e.spell === 'wave' ? 0.5 : 0.3, { rate: e.spell === 'wave' ? 0.4 : 0.5, send: 0.35 });
+          break;
+        }
+        case 'emberBurst':
+          this.sfx('whoosh', e.pos, 0.6, { rate: 0.6, send: 0.35 });
+          if (e.what !== 'air') this.sfx('fall', e.pos, 0.55, { rate: 1.4, send: 0.3 });
+          break;
+        case 'wave':
+          this.sfx('thunder', e.pos, 0.75, { rate: 1.8, send: 0.45 });
+          this.sfx('whoosh', e.pos, 0.9, { rate: 0.5, send: 0.35 });
+          break;
         case 'arrowShot':
+          if (e.ember) {
+            // brasa: sopro de fogo saindo do cristal
+            this.sfx('whoosh', e.pos, 0.7, { rate: 0.75, send: 0.25 });
+            this.sfx('whoosh', e.pos, 0.45, { rate: 1.3, delay: 0.03, send: 0.2 });
+            break;
+          }
           if (e.bolt) {
             // besta: o arco de aço estala seco, o virote zune grave
             this.sfx('clank', e.pos, 0.7, { rate: 1.5, send: 0.2 });

@@ -6,10 +6,10 @@ import lootJson from '../../data/loot.json' with { type: 'json' };
 import damageJson from '../../data/damage.json' with { type: 'json' };
 import type { Region } from './skeleton.ts';
 
-export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante' | 'axe' | 'mace' | 'spear' | 'bow' | 'crossbow';
+export type WeaponTypeId = 'dagger' | 'arming' | 'bastard' | 'longsword' | 'montante' | 'axe' | 'mace' | 'spear' | 'bow' | 'crossbow' | 'staff';
 /** Armas de haste: a cabeça (machado, maça, ponta de lança) fica de headFrom (fração do comprimento) até a ponta. */
 /** 'bow': arco (atira flechas; corpo a corpo só bate com a madeira). */
-export type WeaponHead = 'axe' | 'mace' | 'spear' | 'bow' | 'crossbow';
+export type WeaponHead = 'axe' | 'mace' | 'spear' | 'bow' | 'crossbow' | 'staff';
 export type QualityId = 'rusty' | 'common' | 'fine';
 export type LayerId = 'gambeson' | 'mail' | 'plate';
 export type Slot = 'helmet' | 'chest' | 'arms' | 'gauntlets' | 'legs';
@@ -50,3 +50,4 @@ export const LOOT = lootJson as unknown as LootDef;
 export const ARROW = damageJson.arrow;
 /** Besta e virotes (data/damage.json, "bolt"). */
 export const BOLT = damageJson.bolt;
+export const SPELL = damageJson.spell;

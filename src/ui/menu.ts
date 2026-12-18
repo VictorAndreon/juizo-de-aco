@@ -51,6 +51,7 @@ const CLASS_SHEET: Record<string, { s: [number, number, number, number]; tip: st
   spearman: { s: [3, 5, 3, 3], tip: 'Segura o inimigo na ponta da lança e estoca.' },
   archer: { s: [1, 5, 4, 2], tip: 'Segure para tensionar; a flecha cai com a distância.' },
   crossbowman: { s: [3, 5, 2, 4], tip: 'Um tiro que fura a placa, depois 2,6 s girando a manivela. Escolha bem a hora.' },
+  sorcerer: { s: [1, 4, 4, 3], tip: 'Segure para concentrar a brasa; R empurra quem chega perto. A essência volta sozinha.' },
 };
 const SHEET_LABELS = ['Proteção', 'Alcance', 'Agilidade', 'Força'];
 /** Painéis em que a classe escolhida vale (a prévia aparece só neles). */

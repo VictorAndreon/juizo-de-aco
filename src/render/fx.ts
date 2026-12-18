@@ -2,6 +2,8 @@
 // Só reage aos SimEvents; nunca escreve na sim. Partículas na CPU num único LineSegments por tipo (1 draw call cada).
 import * as THREE from 'three/webgpu';
 import type { SimEvent } from '../sim/events.ts';
+import type { Sim } from '../sim/sim.ts';
+import { vec3 } from 'three/tsl';
 import { effectOutputs, type Gfx } from './gfx.ts';
 
 interface Pool {
@@ -36,6 +38,18 @@ export class Fx {
   private flash: THREE.PointLight;
   private flashT = 0;
   private flashI = 0;
+  /** brasas do cajado em voo: núcleo quente e halo carmesim (aditivos, o bloom faz o resto) */
+  private emberCore: THREE.InstancedMesh;
+  private emberHalo: THREE.InstancedMesh;
+  /** repulsão: leque de brasa que se abre no chão */
+  private waves: { mesh: THREE.Mesh; t: number }[] = [];
+  private waveMat: THREE.MeshBasicNodeMaterial;
+  private waveGeo: THREE.RingGeometry;
+  private readonly mtx = new THREE.Matrix4();
+  private readonly v = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly q0 = new THREE.Quaternion();
+  private readonly scene: THREE.Scene;
 
   constructor(gfx: Gfx) {
     const k = Math.max(0.25, gfx.preset.particleScale);
@@ -47,6 +61,62 @@ export class Fx {
     this.flash.castShadow = false;
     // no Mínimo nenhuma luz pontual: cada uma pesa em todo pixel iluminado (fica fora da cena, sem custo)
     if (gfx.preset.maxPointLights > 0) gfx.scene.add(this.flash);
+    this.scene = gfx.scene;
+    const add = (r: number, col: [number, number, number]) => {
+      const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      m.colorNode = vec3(...col);
+      m.mrtNode = effectOutputs();
+      const im = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(r, 1), m, 24);
+      im.count = 0; im.frustumCulled = false;
+      gfx.scene.add(im);
+      return im;
+    };
+    this.emberCore = add(0.055, [3.2, 1.15, 0.3]);
+    this.emberHalo = add(0.15, [0.55, 0.06, 0.02]);
+    this.waveGeo = new THREE.RingGeometry(0.2, 1, 24, 1, Math.PI / 2 - 0.96, 1.92);
+    this.waveMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+    this.waveMat.color.setRGB(1.1, 0.12, 0.04);
+    this.waveMat.mrtNode = effectOutputs();
+  }
+
+  /** Brasas em voo (lidas da sim): uma esfera quente com halo, soltando fagulhas pelo caminho. */
+  syncEmbers(sim: Sim, alpha: number, dt: number) {
+    let n = 0;
+    for (const a of sim.arrows.list) {
+      if (!a.ember || a.state !== 'fly' || n >= 24) continue;
+      this.v.set(a.prev.x + (a.pos.x - a.prev.x) * alpha, a.prev.y + (a.pos.y - a.prev.y) * alpha, a.prev.z + (a.pos.z - a.prev.z) * alpha);
+      const s = 0.85 + Math.sin(a.t * 47 + a.id) * 0.15;
+      this.mtx.compose(this.v, this.q0, this.one.set(s, s, s));
+      this.emberCore.setMatrixAt(n, this.mtx);
+      this.one.set(s * 1.1, s * 1.1, s * 1.1);
+      this.mtx.compose(this.v, this.q0, this.one);
+      this.emberHalo.setMatrixAt(n, this.mtx);
+      n++;
+      // fagulhas que ficam para trás
+      if (dt > 0) for (let i = 0; i < 2; i++) {
+        this.emit(this.sparks, this.v.x - a.dir.x * 0.08, this.v.y - a.dir.y * 0.08, this.v.z - a.dir.z * 0.08,
+          (rnd() - 0.5) * 1.2 - a.vel.x * 0.04, rnd() * 1.4 - a.vel.y * 0.04, (rnd() - 0.5) * 1.2 - a.vel.z * 0.04, 0.12 + rnd() * 0.25);
+      }
+    }
+    this.one.set(1, 1, 1);
+    for (const m of [this.emberCore, this.emberHalo]) { m.count = n; m.instanceMatrix.needsUpdate = true; }
+  }
+
+  private waveAt(pos: { x: number; y: number; z: number }, yaw: number) {
+    let w = this.waves.find((x) => x.t >= 1);
+    if (!w) {
+      if (this.waves.length >= 4) return;
+      const mesh = new THREE.Mesh(this.waveGeo, this.waveMat);
+      mesh.rotation.order = 'YXZ';
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      w = { mesh, t: 1 };
+      this.waves.push(w);
+    }
+    w.t = 0;
+    w.mesh.position.set(pos.x, pos.y + 0.12, pos.z);
+    w.mesh.rotation.set(Math.PI / 2, yaw, 0);
+    w.mesh.visible = true;
   }
 
   private emit(p: Pool, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number) {
@@ -60,6 +130,9 @@ export class Fx {
     this.sparks.mesh.removeFromParent(); this.sparks.mesh.geometry.dispose();
     this.drops.mesh.removeFromParent(); this.drops.mesh.geometry.dispose();
     this.flash.removeFromParent();
+    for (const m of [this.emberCore, this.emberHalo]) { m.removeFromParent(); m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    for (const w of this.waves) w.mesh.removeFromParent();
+    this.waveGeo.dispose(); this.waveMat.dispose();
   }
 
   /** Faíscas saindo do ponto, espalhadas em volta da normal/reflexão. */
@@ -88,6 +161,20 @@ export class Fx {
           const a = rnd() * 6.28, sp = 0.6 + rnd() * 1.2;
           this.emit(this.drops, e.pos.x, e.pos.y + 0.05, e.pos.z, Math.cos(a) * sp, 1.4 + rnd() * 1.6, Math.sin(a) * sp, 0.35 + rnd() * 0.3);
         }
+      } else if (e.type === 'emberBurst') {
+        // a brasa estoura: chuveiro de fagulhas e clarão laranja (no ar, só se desfaz)
+        const air = e.what === 'air';
+        this.sparksAt(e.pos, { x: 0, y: 0.8, z: 0 }, air ? 10 : 34, air ? 2 : 5.5);
+      } else if (e.type === 'arrowShot' && e.ember) {
+        this.sparksAt(e.pos, { x: 0, y: 0.6, z: 0 }, 8, 2.2);
+      } else if (e.type === 'wave') {
+        this.waveAt(e.pos, e.yaw);
+        // fagulhas varridas para a frente em leque
+        for (let i = 0; i < 40; i++) {
+          const a = e.yaw + (rnd() - 0.5) * 1.9, sp = 4 + rnd() * 6;
+          this.emit(this.sparks, e.pos.x, e.pos.y + 0.3 + rnd() * 0.9, e.pos.z, Math.sin(a) * sp, 0.6 + rnd() * 1.5, Math.cos(a) * sp, 0.2 + rnd() * 0.35);
+        }
+        this.flashAt({ x: e.pos.x, y: e.pos.y + 1, z: e.pos.z }, 8);
       } else if (e.type === 'clash') {
         this.sparksAt(e.pos, { x: 0, y: 0.5, z: 0 }, Math.round(14 + Math.min(40, e.speed * 2.2)), 3 + e.speed * 0.3);
       } else if (e.type === 'parry') {
@@ -112,6 +199,16 @@ export class Fx {
       this.flash.intensity = this.flashI * f * f;
       if (f <= 0) this.flashI = 0;
     } else this.flash.intensity = 0;
+    for (const w of this.waves) {
+      if (w.t >= 1) continue;
+      w.t = Math.min(1, w.t + dt / 0.4);
+      const r = 0.6 + 3.8 * (1 - (1 - w.t) * (1 - w.t));
+      w.mesh.scale.set(r, r, 1);
+      w.mesh.visible = w.t < 1;
+    }
+    // o leque some aos poucos (todas as ondas dividem o material: vale a mais nova)
+    const live = this.waves.reduce((m, w) => Math.min(m, w.t), 1);
+    this.waveMat.opacity = Math.max(0, 1 - live) * 0.9;
     this.stepPool(this.sparks, dt, true);
     this.stepPool(this.drops, dt, false, true);
   }

@@ -2,7 +2,7 @@
 // avisos curtos; tela de fim com revanche; pausa. Só lê o estado da sim.
 import { keyHtml } from './keyhints.ts';
 import { REGIONS, type Region } from '../sim/skeleton.ts';
-import { PIECES, SLOTS } from '../sim/data.ts';
+import { PIECES, SLOTS, SPELL } from '../sim/data.ts';
 import { DIFFICULTIES, type Difficulty } from '../sim/ai/duelist.ts';
 import type { Knight } from '../sim/knight/knight.ts';
 import type { GrappleMove, SimEvent } from '../sim/events.ts';
@@ -115,6 +115,7 @@ export class Hud {
           <div class="bar hp"><i></i></div>
           <div class="bar st"><i></i><b>fôlego</b></div>
           <div class="bar hst hidden"><i></i><b>cavalo</b></div>
+          <div class="bar ess hidden"><i></i><b>essência</b></div>
           <div class="hud-line"><span class="bleed"></span></div>
           <div class="hud-line small"><span class="weapon"></span><span class="band"></span></div>
         </div>
@@ -148,10 +149,11 @@ export class Hud {
       </div>`;
     document.getElementById('ui')!.appendChild(r);
     this.root = r;
-    for (const k of ['hp', 'st', 'hst', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'th-lbl', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label', 'xh-st', 'xh-st-fill', 'xh-hit', 'softmark']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
+    for (const k of ['hp', 'st', 'hst', 'ess', 'bleed', 'band', 'weapon', 'toast', 'end', 'pause', 'lock', 'aim', 'aim-dot', 'aim-label', 'threat', 'th-ring', 'th-arc', 'th-lbl', 'parry-flash', 'ringen', 'rg-title', 'rg-opts', 'stance', 's-left', 's-top', 's-right', 'xhair', 'xh-label', 'xh-st', 'xh-st-fill', 'xh-hit', 'softmark']) this.els[k] = r.querySelector(`.${k}`) as HTMLElement;
     this.els.hpFill = r.querySelector('.hud-me .hp i') as HTMLElement;
     this.els.stFill = r.querySelector('.hud-me .st i') as HTMLElement;
     this.els.hstFill = r.querySelector('.hud-me .hst i') as HTMLElement;
+    this.els.essFill = r.querySelector('.hud-me .ess i') as HTMLElement;
     this.els.rgFill = r.querySelector('.rg-bar i') as HTMLElement;
     this.els.foe = r.querySelector('.hud-foe') as HTMLElement;
     this.els.foeName = r.querySelector('.foe-name') as HTMLElement;
@@ -187,6 +189,13 @@ export class Hud {
       if (horse) {
         this.els.hstFill.style.width = `${horse.stamina}%`;
         this.els.hst.classList.toggle('low', horse.stamina < 22);
+      }
+      // essência do cajado, só com um cajado no inventário
+      const staff = me.eq.swords.some((x) => x?.type === 'staff');
+      this.els.ess.classList.toggle('hidden', !staff);
+      if (staff) {
+        this.els.essFill.style.width = `${(me.eq.essence / SPELL.max) * 100}%`;
+        this.els.ess.classList.toggle('low', me.eq.essence < SPELL.ember.cost);
       }
       const b = me.bleed;
       this.els.bleed.textContent = b > 0.05 ? (b > 3 ? 'sangrando muito' : b > 1 ? 'sangrando' : 'sangramento leve') : '';
@@ -439,7 +448,7 @@ export class Hud {
 }
 
 function weaponName(t: string): string {
-  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante', axe: 'Machado dinamarquês', mace: 'Maça flangeada', spear: 'Lança', bow: 'Arco longo', crossbow: 'Besta' } as Record<string, string>)[t] ?? t;
+  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante', axe: 'Machado dinamarquês', mace: 'Maça flangeada', spear: 'Lança', bow: 'Arco longo', crossbow: 'Besta', staff: 'Cajado' } as Record<string, string>)[t] ?? t;
 }
 
 /** Nível médio da armadura em texto (menu). */

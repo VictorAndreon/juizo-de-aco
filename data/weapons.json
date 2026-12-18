@@ -24,7 +24,8 @@
       "head": "bow", "headFrom": 0 },
     "crossbow": { "name": "Besta", "hands": 2, "bladeLength": 0.72, "reach": 1.2, "bladeWidth": 0.05, "gripLength": 0.12, "guardWidth": 0.06, "mass": 3.6,
       "speed": 0.95, "cut": 0, "thrust": 0.2, "blunt": 0.55, "decap": false, "stamina": 0.9, "durability": 120, "tier": 2,
-      "head": "crossbow", "headFrom": 0 }
+      "head": "crossbow", "headFrom": 0 },
+    "staff": { "name": "Cajado", "hands": 2, "bladeLength": 0.78, "reach": 1.5, "bladeWidth": 0.04, "gripLength": 0.82, "guardWidth": 0.04, "mass": 1.8, "speed": 1.04, "cut": 0, "thrust": 0.5, "blunt": 0.75, "decap": false, "stamina": 0.9, "durability": 140, "tier": 3, "head": "staff", "headFrom": 0.88 }
   },
   "qualities": {
     "rusty": { "name": "enferrujada", "sharp": 0.72, "durability": 0.6, "speed": 0.97, "weight": 1.0 },

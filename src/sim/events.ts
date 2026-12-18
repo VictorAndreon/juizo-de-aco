@@ -14,7 +14,7 @@ export type SimEvent =
       riposte?: boolean;
       /** foi uma flecha */
       arrow?: boolean }
-  | { type: 'arrowShot'; knight: number; arrow: number; pos: V3; power: number; bolt?: boolean }
+  | { type: 'arrowShot'; knight: number; arrow: number; pos: V3; power: number; bolt?: boolean; ember?: boolean }
   /** flecha cravou no chão/parede (surface), quebrou, resvalou na armadura, ou foi recolhida */
   | { type: 'arrowStick'; arrow: number; pos: V3; what: 'ground' | 'wall' | 'break' | 'glance' | 'body' | 'horse' }
   | { type: 'arrowPickup'; knight: number; n: number }
@@ -40,6 +40,12 @@ export type SimEvent =
   | { type: 'loot'; knight: number; kind: string; dur: number }
   | { type: 'bandage'; knight: number; done: boolean }
   | { type: 'reload'; knight: number; done: boolean }
+  /** feiticeiro: começou a conjurar (brasa ou repulsão) */
+  | { type: 'cast'; knight: number; spell: 'ember' | 'wave' }
+  /** a brasa estourou (num cavaleiro, num cavalo, no mundo ou apagou no ar) */
+  | { type: 'emberBurst'; arrow: number; pos: V3; what: 'knight' | 'horse' | 'world' | 'air' }
+  /** repulsão: o sopro sai na frente de quem conjurou */
+  | { type: 'wave'; knight: number; pos: V3; yaw: number }
   | { type: 'zone'; stage: number; radius: number; nextRadius: number; time: number }
   | { type: 'thunder'; delay: number; intensity: number }
   | { type: 'announce'; text: string }

@@ -4,7 +4,7 @@
 import { DT } from '../constants.ts';
 import { clamp, qConj, qRot, segSegDistSq, v3, vCopy, vSet, type Q4, type V3 } from '../math.ts';
 import { B, BONES, BONE_COUNT } from '../skeleton.ts';
-import { ARROW, BOLT, WEAPONS } from '../data.ts';
+import { ARROW, BOLT, SPELL, WEAPONS } from '../data.ts';
 import { hasBow, hasCrossbow } from '../knight/equipment.ts';
 import type { Knight } from '../knight/knight.ts';
 import type { Horse } from '../horse.ts';
@@ -12,6 +12,7 @@ import type { Rng } from '../rng.ts';
 import type { RayHit } from '../physics/jolt.ts';
 import { computeStrike } from './damage.ts';
 import { applyStrike, PAD, regionT, type HitHost } from './hits.ts';
+import { emberStrike } from './spells.ts';
 import { DM } from '../dmath.ts';
 
 export type ArrowState = 'fly' | 'ground' | 'body' | 'gone';
@@ -33,6 +34,8 @@ export interface Arrow {
   skip: number;
   /** virote de besta (mais rápido, fura placa; só a besta recolhe) */
   bolt: boolean;
+  /** brasa do cajado: voa reta, estoura no que tocar e apaga sozinha */
+  ember: boolean;
 }
 
 export interface ArrowHost extends HitHost {
@@ -46,6 +49,8 @@ export function bowMuzzle(k: Knight, yaw: number, out: V3): V3 {
   const fx = DM.sin(yaw), fz = DM.cos(yaw);
   const w = k.eq.weapon;
   // besta no ombro direito: o virote sai da frente do arco de aço, à direita do centro, na altura do rosto
+  // cajado erguido: a brasa nasce entre o peito e o cristal, à direita do centro
+  if (w && WEAPONS[w.type].head === 'staff') return vSet(out, ch.x + fx * 0.5 - fz * 0.08, ch.y + 0.4, ch.z + fz * 0.5 + fx * 0.08);
   if (w && WEAPONS[w.type].head === 'crossbow') return vSet(out, ch.x + fx * 0.78 - fz * 0.07, ch.y + 0.26, ch.z + fz * 0.78 + fx * 0.07);
   return vSet(out, ch.x + fx * 0.62 + fz * 0.05, ch.y + 0.2, ch.z + fz * 0.62 - fx * 0.05); // arco na mão esquerda: flecha à esquerda
 }
@@ -140,13 +145,13 @@ export class ArrowSystem {
   constructor(host: ArrowHost) { this.host = host; }
 
   /** Solta uma flecha de `from` na direção (yaw, pitch) com tensão 0..1. */
-  shoot(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt = false): Arrow {
-    const sp = bolt ? BOLT.speed : ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * draw;
+  shoot(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt = false, ember = false): Arrow {
+    const sp = ember ? SPELL.ember.speed : bolt ? BOLT.speed : ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * draw;
     const cp = DM.cos(pitch);
     const a: Arrow = {
       id: this.nextId++, owner: k.id, state: 'fly', pos: vCopy(v3(), from), prev: vCopy(v3(), from),
       vel: v3(DM.sin(yaw) * cp * sp, DM.sin(pitch) * sp, DM.cos(yaw) * cp * sp), dir: v3(DM.sin(yaw) * cp, DM.sin(pitch), DM.cos(yaw) * cp),
-      t: 0, knight: -1, horse: -1, bone: -1, local: v3(), localDir: v3(), skip: -1, bolt,
+      t: 0, knight: -1, horse: -1, bone: -1, local: v3(), localDir: v3(), skip: -1, bolt, ember,
     };
     // não herda o movimento de quem atira: andando ou a galope, a flecha vai para onde a mira aponta
     this.list.push(a);
@@ -154,14 +159,17 @@ export class ArrowSystem {
       const i = this.list.findIndex((x) => x.state !== 'fly');
       this.list.splice(i >= 0 ? i : 0, 1);
     }
-    this.host.emit({ type: 'arrowShot', knight: k.id, arrow: a.id, pos: vCopy(v3(), from), power: draw, bolt });
+    this.host.emit({ type: 'arrowShot', knight: k.id, arrow: a.id, pos: vCopy(v3(), from), power: draw, bolt, ember: ember || undefined });
     return a;
   }
 
   step() {
     for (const a of this.list) {
       a.t += DT;
-      if (a.state === 'fly') this.fly(a);
+      if (a.state === 'fly') {
+        if (a.ember && a.t > SPELL.ember.life) { this.burst(a, a.pos, 'air'); continue; }
+        this.fly(a);
+      }
       else if (a.state === 'ground') this.pickup(a);
       else if (a.state === 'body') this.follow(a);
       if (a.state !== 'fly' && a.t > (a.bolt ? BOLT.life : ARROW.life)) a.state = 'gone';
@@ -171,7 +179,7 @@ export class ArrowSystem {
 
   private fly(a: Arrow) {
     vCopy(a.prev, a.pos);
-    a.vel.y -= (a.bolt ? BOLT.gravity : ARROW.gravity) * DT;
+    if (!a.ember) a.vel.y -= (a.bolt ? BOLT.gravity : ARROW.gravity) * DT;
     vSet(_seg, a.vel.x * DT, a.vel.y * DT, a.vel.z * DT);
     vSet(_b, a.pos.x + _seg.x, a.pos.y + _seg.y, a.pos.z + _seg.z);
     const sp = DM.hypot(a.vel.x, a.vel.y, a.vel.z);
@@ -214,7 +222,15 @@ export class ArrowSystem {
     else this.hitWorld(a, sp);
   }
 
+  /** A brasa estoura e some. */
+  private burst(a: Arrow, at: V3, what: 'knight' | 'horse' | 'world' | 'air') {
+    vCopy(a.pos, at);
+    a.state = 'gone';
+    this.host.emit({ type: 'emberBurst', arrow: a.id, pos: vCopy(v3(), at), what });
+  }
+
   private hitWorld(a: Arrow, sp: number) {
+    if (a.ember) { this.burst(a, _p, 'world'); return; }
     vCopy(a.pos, _p);
     const rng = this.host.rng;
     // chão (raio mais vertical que a parede): crava; pedra/parede às vezes quebra
@@ -232,6 +248,13 @@ export class ArrowSystem {
 
   private hitHorse(a: Arrow, h: Horse, sp: number) {
     const att = this.host.knights[a.owner];
+    if (a.ember) {
+      // o cavalo sente o fogo inteiro (não tem placa no corpo)
+      this.host.emit({ type: 'horseHit', horse: h.id, attacker: att ? att.id : -1, pos: vCopy(v3(), _p), dir: vCopy(v3(), a.dir), damage: SPELL.ember.damage, kind: 'blunt' });
+      h.hurt(SPELL.ember.damage, this.host.rng);
+      this.burst(a, _p, 'horse');
+      return;
+    }
     const P = a.bolt ? BOLT : ARROW;
     const dmg = 26 * P.power / ARROW.power * clamp(DM.pow((sp * P.speedScale) / 7, 1.4), 0.2, 3);
     vCopy(a.pos, _p);
@@ -265,6 +288,11 @@ export class ArrowSystem {
     const rng = this.host.rng;
     // rolando (quadros invulneráveis): passa por cima
     if (v.invulnerable || (att && v.isAlly(att))) { a.skip = v.id; vCopy(a.pos, _p); return; }
+    if (a.ember) {
+      if (!v.dead && att) emberStrike(this.host, att, v, bone, region, _p, a.dir, _n);
+      this.burst(a, _p, 'knight');
+      return;
+    }
     const P = a.bolt ? BOLT : ARROW;
     const res = computeStrike({
       kind: 'thrust', speed: sp * P.speedScale, weapon: null, quality: 'common', power: P.power, grip: 'normal',

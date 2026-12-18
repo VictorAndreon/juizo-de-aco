@@ -3,7 +3,7 @@
 import { DT } from '../constants.ts';
 import { BTN, type InputFrame } from '../input.ts';
 import { clamp, wrapAngle } from '../math.ts';
-import { ARROW, BOLT, GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
+import { ARROW, BOLT, SPELL, GAPS, LAYERS, WEAPONS, type GapId } from '../data.ts';
 import { bowMuzzle } from '../combat/arrows.ts';
 import { v3 } from '../math.ts';
 import { DMG } from '../combat/damage.ts';
@@ -335,17 +335,28 @@ export class DuelBot {
   private archery(target: Knight, out: InputFrame, dist: number, yawTo: number): boolean {
     const k = this.k, c = k.combat, e = k.eq;
     // arco ou besta (com munição; a besta armada conta)
+    this.shootCd = Math.max(0, this.shootCd - DT);
+    // cajado: perto, repulsão; sem essência ou perto sem ela, vira bordão (o corpo a corpo comum)
+    if (c.staff) {
+      if (dist < 3.4 && c.act === 'none' && e.essence >= SPELL.wave.cost && this.shootCd <= 0 && !target.dead) {
+        out.yaw = yawTo; out.lockTarget = target.id;
+        out.buttons |= BTN.THRUST;
+        this.shootCd = this.rng.range(1.2, 2.6) * (0.6 + this.diff.error);
+        return true;
+      }
+      if (c.act === 'wave') { out.yaw = yawTo; return true; }
+      if (c.act !== 'draw' && (dist < 3.6 || e.essence < SPELL.ember.cost)) return false;
+    }
     const bowSlot = c.ranged && ammoOf(e, e.weapon) > 0 ? e.active : rangedSlot(e);
     if (bowSlot < 0) {
-      if (c.ranged && c.act === 'none' && e.dagger) { out.slot = 2; return true; }
+      if (c.ranged && !c.staff && c.act === 'none' && e.dagger) { out.slot = 2; return true; }
       return false;
     }
-    this.shootCd = Math.max(0, this.shootCd - DT);
     const holding = c.ranged;
-    const xbow = c.xbow;
+    const xbow = c.xbow, staff = c.staff;
     const close = dist < 3.6;
     const ammo = ammoOf(e, e.weapon);
-    if (holding && (close || ammo <= 0) && c.act === 'none') {
+    if (holding && !staff && (close || ammo <= 0) && c.act === 'none') {
       // perto (ou sem munição): adaga
       if (e.dagger) out.slot = 2;
       return !!e.dagger;
@@ -366,7 +377,7 @@ export class DuelBot {
     }
     // tensionando (ou erguendo a besta): mira e solta na tensão sorteada
     if (c.act === 'draw' && c.phase === 'wind') {
-      const v = xbow ? BOLT.speed : ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * Math.max(c.draw, 0.5);
+      const v = staff ? SPELL.ember.speed : xbow ? BOLT.speed : ARROW.speedMin + (ARROW.speedMax - ARROW.speedMin) * Math.max(c.draw, 0.5);
       const m = bowMuzzle(k, yawTo, _m);
       const ch = target.body.pos[B.Chest];
       // antecipa: onde o alvo estará quando a flecha chegar
@@ -375,9 +386,10 @@ export class DuelBot {
       const tx = ch.x + target.vel.x * tf * lead, tz = ch.z + target.vel.z * tf * lead;
       const hx = DM.hypot(tx - m.x, tz - m.z), hy = ch.y - 0.08 - m.y;
       out.yaw = DM.atan2(tx - k.pos.x, tz - k.pos.z) + this.shotErr.yaw;
-      out.pitch = ballistic(v, hx, hy) + this.shotErr.pitch;
-      // a besta: firma a mira um instante depois de erguida e dispara
-      const keep = xbow ? c.draw < 1 || c.drawHold < this.loosAt * 0.3 : c.draw < this.loosAt || c.draw < ARROW.minDraw;
+      // a brasa vai reta (sem queda)
+      out.pitch = (staff ? DM.atan2(hy, hx) : ballistic(v, hx, hy)) + this.shotErr.pitch;
+      // a besta: firma a mira um instante depois de erguida e dispara; o cajado solta assim que a brasa está pronta
+      const keep = staff ? c.draw < 1 : xbow ? c.draw < 1 || c.drawHold < this.loosAt * 0.3 : c.draw < this.loosAt || c.draw < ARROW.minDraw;
       if (keep) out.buttons |= BTN.ATTACK;
       else this.shootCd = this.rng.range(0.4, 1.4) * (0.6 + this.diff.error);
       // passo curto de lado enquanto mira
@@ -390,7 +402,7 @@ export class DuelBot {
     const ch = target.body.pos[B.Chest];
     _d.x = ch.x - m.x; _d.y = ch.y - m.y; _d.z = ch.z - m.z;
     const clear = k.host.phys.rayStatic(m, _d) < 0;
-    if (c.act === 'none' && this.shootCd <= 0 && k.stamina > 18 && dist < (xbow ? 40 : 34) && clear) {
+    if (c.act === 'none' && this.shootCd <= 0 && k.stamina > 18 && dist < (xbow ? 40 : staff ? 32 : 34) && clear) {
       out.buttons |= BTN.ATTACK;
       this.loosAt = clamp(this.rng.range(0.75, 1.05), 0.6, 1);
       const er = this.diff.error;

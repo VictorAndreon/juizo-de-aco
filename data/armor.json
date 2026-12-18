@@ -7,6 +7,8 @@
   "slots": ["helmet", "chest", "arms", "gauntlets", "legs"],
   "slotNames": { "helmet": "elmo", "chest": "peitoral", "arms": "braços", "gauntlets": "manoplas", "legs": "pernas" },
   "pieces": {
+    "hood": { "name": "Capuz de lã", "slot": "helmet", "level": 0, "layer": "gambeson", "mass": 0.5, "integrity": 40, "closed": false, "covers": { "head": { "coverage": 0.7, "gaps": [] }, "neck": { "coverage": 0.8, "gaps": [] } } },
+    "robe": { "name": "Manto de lã negra", "slot": "chest", "level": 0, "layer": "gambeson", "mass": 3.2, "integrity": 60, "covers": { "torso": { "coverage": 1, "gaps": [] }, "groin": { "coverage": 1, "gaps": [] }, "armR": { "coverage": 0.9, "gaps": [] }, "armL": { "coverage": 0.9, "gaps": [] }, "forearmR": { "coverage": 0.6, "gaps": [] }, "forearmL": { "coverage": 0.6, "gaps": [] }, "thighR": { "coverage": 0.9, "gaps": [] }, "thighL": { "coverage": 0.9, "gaps": [] }, "shinR": { "coverage": 0.6, "gaps": [] }, "shinL": { "coverage": 0.6, "gaps": [] } } },
     "coif": { "name": "Capelo de malha", "slot": "helmet", "level": 1, "layer": "mail", "mass": 1.6, "integrity": 70, "closed": false,
       "covers": { "head": { "coverage": 0.8, "gaps": [] }, "neck": { "coverage": 0.9, "gaps": [] } } },
     "kettle": { "name": "Chapéu de ferro", "slot": "helmet", "level": 2, "layer": "plate", "mass": 2.2, "integrity": 90, "closed": false,

@@ -1,5 +1,5 @@
 // Equipamento: 5 slots de armadura, 2 espadas + adaga, bandagens. Camadas por região para o dano.
-import { ARROW, BOLT, LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
+import { ARROW, BOLT, LAYERS, SPELL, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
 import { BONES, BONE_COUNT, REGIONS, type Region } from '../skeleton.ts';
 
 let uidCounter = 1;
@@ -40,6 +40,10 @@ export class Equipment {
   arrows = 0;
   /** virotes na bolsa (só servem com besta) */
   bolts = 0;
+  /** essência do feiticeiro (volta sozinha; só serve com cajado) */
+  essence: number = SPELL.start;
+  /** segundos até a essência voltar a subir (depois de conjurar) */
+  essenceDelay = 0;
 
   static fromLoadout(name: string): Equipment {
     const lo = LOADOUTS[name] ?? LOADOUTS.gambeson;
@@ -117,11 +121,13 @@ export { REGIONS, LAYERS };
 export function hasBow(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'bow'); }
 /** Tem besta no cinto. */
 export function hasCrossbow(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'crossbow'); }
-/** Arma de tiro (arco ou besta). */
-export const isRanged = (type: string | undefined) => type === 'bow' || type === 'crossbow';
-/** Munição da arma de tiro (flechas do arco; virotes da besta, contando o armado). */
+/** Tem cajado no cinto. */
+export function hasStaff(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'staff'); }
+/** Arma de longe (arco, besta ou cajado). */
+export const isRanged = (type: string | undefined) => type === 'bow' || type === 'crossbow' || type === 'staff';
+/** Munição da arma de longe (flechas do arco; virotes da besta, contando o armado; brasas que a essência paga no cajado). */
 export function ammoOf(e: Equipment, w: WeaponItem | null): number {
-  return w?.type === 'bow' ? e.arrows : w?.type === 'crossbow' ? e.bolts + (w.loaded ? 1 : 0) : 0;
+  return w?.type === 'bow' ? e.arrows : w?.type === 'crossbow' ? e.bolts + (w.loaded ? 1 : 0) : w?.type === 'staff' ? Math.floor(e.essence / SPELL.ember.cost) : 0;
 }
 /** Slot da arma de tiro com munição (-1 = nenhuma). */
 export function rangedSlot(e: Equipment): number {

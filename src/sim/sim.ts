@@ -1,4 +1,5 @@
 // A simulação: passo fixo de 60 Hz, determinística por seed, sem three.js. Roda no browser e no Node.
+import { castWave } from './combat/spells.ts';
 import { DT } from './constants.ts';
 import type { SimEvent } from './events.ts';
 import { neutralInput, type InputFrame } from './input.ts';
@@ -205,9 +206,11 @@ export class Sim {
   }
 
   /** Arma solta no mundo (desarme, morte). */
-  shootArrow(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt = false) {
-    this.arrows.shoot(k, from, yaw, pitch, draw, bolt);
+  shootArrow(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt = false, ember = false) {
+    this.arrows.shoot(k, from, yaw, pitch, draw, bolt, ember);
   }
+
+  castWave(k: Knight) { castWave(this, k); }
 
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number {
     const J = this.phys.J;

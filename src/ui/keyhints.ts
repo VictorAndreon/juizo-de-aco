@@ -3,7 +3,7 @@ import type { Knight } from '../sim/knight/knight.ts';
 import { findExecVictim } from '../sim/combat/execution.ts';
 import type { InteractHint } from '../sim/br/br.ts';
 import type { ThreatView } from './hud.ts';
-import { WEAPONS } from '../sim/data.ts';
+import { SPELL, WEAPONS } from '../sim/data.ts';
 
 interface Row { k: string; t: string; hot?: boolean; /** apagada: existe, mas não serve agora */ off?: boolean; /** grupo (título no painel) */ g?: string }
 
@@ -74,14 +74,14 @@ export function keyRows(c: HintCtx): Row[] {
   if (me.mount >= 0 && c.ride) {
     const r = c.ride;
     g = 'Ataque';
-    add('Esq', !armed ? 'sem arma' : r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : head === 'bow' ? 'segurar: tensionar' : head === 'crossbow' ? (me.eq.weapon!.loaded ? 'segurar: mirar, soltar: disparar' : 'recarregar (devagar)') : 'golpe montado', armed, r.gallop && fd < 8);
+    add('Esq', !armed ? 'sem arma' : r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : head === 'bow' ? 'segurar: tensionar' : head === 'crossbow' ? (me.eq.weapon!.loaded ? 'segurar: mirar, soltar: disparar' : 'recarregar (devagar)') : head === 'staff' ? (me.eq.essence >= SPELL.ember.cost ? 'segurar: brasa' : 'sem essência: bordão') : 'golpe montado', armed, r.gallop && fd < 8);
     add('Espaço', 'empinar e pisotear', true, fd < 3);
     g = 'Defesa';
     add('Dir', 'guarda', armed, false);
     g = 'Cavalo';
     add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.stamina >= 15, r.gallop && fd < 12);
     add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)', r.slow);
-    add('Tab', head === 'bow' || head === 'crossbow' ? bowTab : tabText);
+    add('Tab', head === 'bow' || head === 'crossbow' || head === 'staff' ? bowTab : tabText);
     return rows;
   }
 
@@ -97,6 +97,23 @@ export function keyRows(c: HintCtx): Row[] {
     g = 'Movimento';
     add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', bowTab, true, !!c.bowTrack);
     if (c.bowTrack) add('Mouse', 'mira em volta do alvo (queda, adiantar)');
+    if (c.freeCam) add('Alt', 'olhar em volta');
+    g = 'Itens';
+    eRow(); bRow();
+    return rows;
+  }
+
+  if (head === 'staff') {
+    const ess = Math.floor(me.eq.essence), casting = cb.act === 'draw' && cb.phase === 'wind';
+    const E = SPELL.ember.cost, W = SPELL.wave.cost;
+    g = 'Cajado';
+    if (casting) add('Soltar Esq', cb.draw >= 1 ? 'lançar a brasa' : 'lançar (concentrando)', true, cb.draw >= 1);
+    else add('Esq', ess >= E ? `segurar: brasa (gasta ${E} de essência)` : 'sem essência: bordão', free, ess >= E && fd < 30 && fd > 3);
+    add('R', ess >= W ? `repulsão: empurra quem está na frente (gasta ${W})` : 'sem essência: estocada com o cajado', free, ess >= W && fd < 3.5);
+    add('Dir', casting ? 'desistir' : 'guarda');
+    add('3', me.eq.dagger ? 'sacar a adaga' : 'sem adaga', !!me.eq.dagger && free, ess < E && fd < 3.5);
+    g = 'Movimento';
+    add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', bowTab, true, !!c.bowTrack);
     if (c.freeCam) add('Alt', 'olhar em volta');
     g = 'Itens';
     eRow(); bRow();

@@ -59,6 +59,9 @@ export const SCENES: Record<string, string> = {
   'besta-mira-lado': 'scene=duel&shot=duelo&loadout=crossbowman&foe=mail&diff=campeao&seed=3&min=2&stop=draw&cam=orbit&oy=1.57&od=2.2',
   'besta-recarga': 'scene=duel&shot=duelo&loadout=crossbowman&foe=mail&diff=campeao&seed=3&min=2&stop=reload&cam=orbit&oy=2.2&od=2.4',
   'besta-br': 'shot=br&seed=7&at=150&zs=0.3',
+  'mago-conjura': 'scene=duel&shot=duelo&loadout=sorcerer&foe=mail&diff=campeao&seed=3&min=2&stop=draw&cam=orbit&oy=2.4&od=2.6',
+  'mago-menu': 'shot=menu&panel=duel&loadout=sorcerer',
+  'mago-frente': 'scene=duel&shot=duelo&loadout=sorcerer&foe=mail&diff=campeao&seed=3&min=2&cam=orbit&oy=3.0&od=2.2',
   'arco-contra': 'scene=duel&shot=duelo&loadout=duelist&foe=archer&diff=campeao&seed=3&min=9&at=9',
   'menu-duelo': 'shot=menu&panel=duel',
   // defesa: aviso do golpe (anel do tempo do parry) e o instante de um aparo perfeito

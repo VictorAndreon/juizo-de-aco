@@ -40,6 +40,7 @@ import { B, BONE_COUNT } from './sim/skeleton.ts';
 import { ReplayBuffer, BONE_F } from './render/replay.ts';
 import type { Knight } from './sim/knight/knight.ts';
 import type { Sim } from './sim/sim.ts';
+import { SPELL } from './sim/data.ts';
 import { dummyInput, type DummyMode } from './sim/ai/dummy.ts';
 import { DIFFICULTIES, type Difficulty } from './sim/ai/duelist.ts';
 import { EXEC } from './sim/combat/execution.ts';
@@ -928,6 +929,7 @@ async function boot() {
     screenFx(dt, scene === 'menu' ? null : p);
     views.kv.sync(sim, alpha);
     views.arrows.sync(sim, alpha);
+    views.fx.syncEmbers(sim, alpha, fdt);
     views.horses.sync(sim, alpha, t);
     // replay: começa quando a câmera da execução (se houver) terminou; senão grava o que foi desenhado
     if (!replay && replayDue >= 0 && t >= replayDue && !cine.active && replayBuf.length > 10 && p) {
@@ -1406,6 +1408,7 @@ async function boot() {
       const stop = params.get('stop');
       const hit = match.simT > minT && (stop === 'draw' ? player.combat.act === 'draw' && player.combat.draw >= 0.92
         : stop === 'reload' ? player.combat.act === 'reload' && player.combat.t > player.combat.dur * 0.45
+        : stop === 'wave' ? player.combat.act === 'wave' && player.combat.phase === 'recover' && player.combat.t > 0.1
         : ev.some((e) => e.type === 'hit' && e.attacker === player.id && e.damage > 6 && !e.deflected));
       gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
       fx.onEvents(ev);
@@ -1551,6 +1554,11 @@ function rangedLabel(p: Knight, dr: number, where: string): string {
     if (dr >= 0) return sep(dr >= 1 ? 'pronta: solte para disparar' : 'erguendo');
     if (c.loaded) return where;
     return p.eq.bolts > 0 ? sep('descarregada: clique para recarregar') : 'sem virotes';
+  }
+  if (c.staff) {
+    if (c.act === 'wave') return 'repulsão';
+    if (dr >= 0) return sep(dr >= 1 ? 'brasa pronta: solte' : 'concentrando');
+    return p.eq.essence >= SPELL.ember.cost ? where : sep('sem essência: bordão');
   }
   if (dr >= 0) return sep(`tensão ${Math.round(dr * 100)}%`);
   return p.eq.arrows > 0 ? where : 'sem flechas';

@@ -538,6 +538,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   diferença de pulso (lâmina parada ~33° fora do fantasma) e ficou como está: mexer nela muda a geometria do combate.
 - `brutalidade.test` (execução pelo visor): a vítima largada caía de bruços ou de costas conforme a pose de pé; o teste
   agora a empurra para trás depois da queda. Passa no código antigo e no novo.
+- `besta.test` (bot besteiro): com a mão esquerda no cabo o antebraço do duelista parado não cobre mais o peito; o
+  1º virote pega no peito (41) em vez do antebraço (21) e dois já matam, antes do 3º tiro. O alvo agora tem 1000 de vida,
+  porque o teste é sobre atirar e recarregar. Passa no código antigo e no novo.
 - **Estribo** (`mountedLegs`): a barriga do cavalo tem 0,5 m de largura na altura do joelho e a perna descia quase reta
   do quadril: a canela entrava até 10 cm no flanco (o pé ficava por baixo da barriga). Pé 14 cm mais alto e 5 cm mais
   para fora, joelho aberto (polo da IK para o lado); estribos do horseview seguem o pé. Canela 3–7 cm fora do flanco no

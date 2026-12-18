@@ -365,7 +365,12 @@ export class Ragdoll {
     const id = this.bodies[B.HandR].GetID();
     this.phys.bi.SetShape(id, shape, false, J.EActivation_Activate);
     const m = BONES[B.HandR].mass + (this.opts.extraMass[B.HandR] ?? 0) + (sword ? sword.mass : 0);
-    this.bodies[B.HandR].GetMotionProperties().SetInverseMass(1 / m);
+    // massa E inércia da forma nova (só a massa deixava a inércia da arma anterior: trocar adaga por lança fazia a
+    // lança girar como se fosse leve, chicotear e virar na mão, esticando o pulso)
+    const mp = shape.GetMassProperties();
+    mp.ScaleToMass(m);
+    this.bodies[B.HandR].GetMotionProperties().SetMassProperties(J.EAllowedDOFs_All, mp);
+    J.destroy(mp);
     this.mass[B.HandR] = m;
     this.opts.sword = sword;
   }

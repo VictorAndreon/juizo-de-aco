@@ -494,3 +494,12 @@
 - Só visual: nada disso entra na sim (online continua igual entre presets).
 - Medido no BR com 16 bots (`node scripts/bench-br.ts`, nuvem sem GPU, 1280×720, WebGL2 por software): Médio 921 ms/quadro, Baixo 634 ms, Mínimo 170 ms (3,7× mais rápido que o Baixo). Desenhos 91 → 82, triângulos 120 mil → 75 mil. A sim de 16 cavaleiros custa ~1,9 ms por passo aqui.
 - BR: o painel de teclas sobe e fica mais compacto em telas baixas para não cobrir o mapa.
+
+## Arma invertida e solta na mão
+- Solta: trocar de arma só trocava a forma física da mão e a massa, mas a inércia e o resto ficavam da arma anterior (trocar adaga por lança deixava a lança "leve", chicoteando, e o pulso esticava 13–47 cm). Agora a troca refaz o ragdoll com a arma nova (como já acontecia com a armadura), e a troca de forma (mordschlag, desarme) também recalcula a inércia.
+- Invertida, três causas no IK do braço (o fantasma pedia algo que o corpo não acompanha):
+  - cotovelo: com o punho quase na direção do polo (fim da preparação do corte, mão junto do ombro) o lado do cotovelo ficava indefinido e virava de um quadro para o outro: o braço dava meia volta. O IK agora parte do lado do quadro anterior e só cede ao polo aos poucos;
+  - antebraço: quando a mão pedia ~180° de giro, o limite do antebraço pulava de +85° para −85° num quadro. Agora gira no máximo 30° por quadro;
+  - pulso: algumas poses pediam o pulso dobrado 130–170° (a junta física para muito antes). Acima de 100° a mão rola em torno da lâmina o mínimo necessário: a ponta continua apontando para o mesmo lugar, só o fio gira.
+- Medido (lâmina do corpo × da animação, 6 s golpeando): antes 20–120 quadros com a arma >90° fora, até 180°; agora nenhum, pior desvio < 80°.
+- `tests/armas-mao.test.ts`: troca a pé (adaga→lança, machado→lança, lança→espada, →montante), golpeando de perto, adaga (3) e volta, arco→espada e a cavalo: pulso < 10 cm e nenhuma arma invertida.

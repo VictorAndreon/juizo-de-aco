@@ -2,8 +2,8 @@
 // Pernas por IK de pés (marcha), tronco por ângulos, braços por IK seguindo a espada (referencial do peito).
 import { ANKLE_HEIGHT, B, FOREARM_LEN, GRIP_LOCAL, SHIN_LEN, THIGH_LEN, UPPER_ARM_LEN } from '../skeleton.ts';
 import {
-  DEG, clamp, lerp, q4, qCopy, qFromAxisAngle, qFromEulerYXZ, qIdentity, qMul, qRot, qSlerp, smoothstep, v3, vAdd,
-  vAddScaled, vCopy, vNorm, vSet, type Q4, type V3,
+  DEG, clamp, lerp, q4, qCopy, qFromAxisAngle, qFromEulerYXZ, qIdentity, qMul, qNorm, qRot, qSlerp, smoothstep, v3, vAdd,
+  vAddScaled, vCopy, vCross, vDot, vLen, vNorm, vScale, vSet, type Q4, type V3,
 } from '../math.ts';
 import { Pose, WorldPose, forwardKinematics } from './pose.ts';
 import { distributeTwist, handFromBlade, newTwoBone, solveTwoBone, toLocal } from './ik.ts';
@@ -67,6 +67,10 @@ export interface AnimInput {
   grabL: V3; grabAmt: number;
   /** arco: na mão esquerda (a pose da arma vem desenhada para a direita e é espelhada); a direita puxa a corda */
   bowLeft: boolean;
+  /** lado do cotovelo no quadro anterior (referencial de yaw; comprimento 0 = sem histórico): o IK não vira o braço de uma vez */
+  elbowR: V3; elbowL: V3;
+  /** giro do antebraço no quadro anterior (NaN = sem histórico) */
+  twistR: { tw: number }; twistL: { tw: number };
   /** tensionando: o alvo da mão do agarrão é a corda (espelhado para a direita) */
   bowString: boolean;
   /** montado: 0 = a pé, 1 = na sela; yaw do cavalo relativo ao corpo, empinar 0..1, inclinação na curva, andamento e fase */
@@ -79,7 +83,7 @@ export function newAnimInput(): AnimInput {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
     sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
-    grabL: v3(), grabAmt: 0, bowLeft: false, bowString: false, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
+    grabL: v3(), grabAmt: 0, bowLeft: false, elbowR: v3(), elbowL: v3(), twistR: { tw: NaN }, twistL: { tw: NaN }, bowString: false, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
   };
 }
 
@@ -227,26 +231,26 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
   if (a.bowLeft) {
     // arco na esquerda estendida; a direita na corda (alvo da "mão do agarrão" espelhado) ou solta
     handFromBlade(_hand, _d, _e);
-    solveArm(pose, wp, 'L', _p, _hand);
+    solveArm(a, pose, wp, 'L', _p, _hand);
     if (a.grabAmt > 0) {
       const g = smoothstep(0, 1, a.grabAmt);
       vSet(_hip, lerp(-0.22, a.bowString ? -a.grabL.x : a.grabL.x, g), lerp(0.98, a.grabL.y, g), lerp(0.16, a.grabL.z, g));
       handFromBlade(_handL, GRAB_DR, GRAB_E);
       // puxando: cotovelo para fora e para trás na altura do ombro (silhueta do arqueiro)
-      solveArm(pose, wp, 'R', _hip, _handL, a.bowString ? DRAW_ELBOW : undefined);
+      solveArm(a, pose, wp, 'R', _hip, _handL, a.bowString ? DRAW_ELBOW : undefined);
     } else freeArm(pose, 'R', a);
     return;
   }
   // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
   handFromBlade(_hand, _d, _e);
-  solveArm(pose, wp, 'R', _p, _hand);
+  solveArm(a, pose, wp, 'R', _p, _hand);
   if (grabArm(a, pose, wp, a.twoHanded && !a.freeLeftArm ? _p : null)) return;
   if (a.twoHanded && !a.freeLeftArm) {
     // normal: mão esquerda abaixo no punho; meia-espada: no meio da lâmina; mordschlag: atrás da direita, na lâmina
     const off = a.grip === 'half' ? 0.48 : a.grip === 'mordschlag' ? 0.18 : a.leftHandOffset;
     vAddScaled(_w, _p, _d, off);
     qCopy(_handL, _hand);
-    solveArm(pose, wp, 'L', _w, _handL);
+    solveArm(a, pose, wp, 'L', _w, _handL);
   } else freeArm(pose, 'L', a);
 }
 
@@ -264,29 +268,78 @@ function grabArm(a: AnimInput, pose: Pose, wp: WorldPose, hilt: V3 | null): bool
   const g = smoothstep(0, 1, a.grabAmt);
   vSet(_hip, lerp(base.x, a.grabL.x, g), lerp(base.y, a.grabL.y, g), lerp(base.z, a.grabL.z, g));
   handFromBlade(_handL, GRAB_D, GRAB_E);
-  solveArm(pose, wp, 'L', _hip, _handL);
+  solveArm(a, pose, wp, 'L', _hip, _handL);
   return true;
 }
 
-function solveArm(pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot: Q4, pole?: V3) {
+/** giro máximo do antebraço por quadro do fantasma (a 60 Hz: meia volta em ~6 quadros) */
+const TWIST_STEP = 30 * DEG;
+function resetArmHistory(a: AnimInput) { vSet(a.elbowR, 0, 0, 0); vSet(a.elbowL, 0, 0, 0); a.twistR.tw = NaN; a.twistL.tw = NaN; }
+
+function solveArm(a: AnimInput, pose: Pose, wp: WorldPose, side: 'R' | 'L', grip: V3, handRot: Q4, pole?: V3) {
   const ua = side === 'R' ? B.UpperArmR : B.UpperArmL, fa = side === 'R' ? B.ForearmR : B.ForearmL, ha = side === 'R' ? B.HandR : B.HandL;
-  // pulso = empunhadura - R_mão * GRIP_LOCAL
-  qRot(_t, handRot, GRIP_LOCAL);
-  vSet(_w, grip.x - _t.x, grip.y - _t.y, grip.z - _t.z);
+  const bend = side === 'R' ? a.elbowR : a.elbowL;
+  vCopy(_g, grip);
   const chestR = wp.rot[B.Chest];
   // cotovelo: para baixo, para fora e um pouco para trás
   if (pole) vCopy(_pole, pole); else vSet(_pole, side === 'R' ? -0.75 : 0.75, -0.9, -0.35);
   qRot(_pole, chestR, _pole);
-  solveTwoBone(wp.pos[ua], _w, UPPER_ARM_LEN, FOREARM_LEN, _pole, 1, _tb);
+  // 1ª passada: onde o antebraço chega. Se o pulso teria de dobrar além do que a junta física deixa (a arma então
+  // ficava virada na mão), gira a mão em torno da lâmina: a ponta aponta para o mesmo lugar, só o fio rola.
+  vCopy(_bend0, bend);
+  wristFrom(handRot);
+  solveTwoBone(wp.pos[ua], _w, UPPER_ARM_LEN, FOREARM_LEN, _pole, 1, _tb, bend);
+  if (a.grip !== 'mordschlag' && fitWrist(handRot, _tb.lower)) { vCopy(bend, _bend0); wristFrom(handRot); solveTwoBone(wp.pos[ua], _w, UPPER_ARM_LEN, FOREARM_LEN, _pole, 1, _tb, bend); }
   toLocal(pose.rot[ua], chestR, _tb.upper);
-  distributeTwist(_tb.lower, handRot, 85 * DEG, pose.rot[ha]);
+  distributeTwist(_tb.lower, handRot, 85 * DEG, pose.rot[ha], side === 'R' ? a.twistR : a.twistL, TWIST_STEP);
   toLocal(pose.rot[fa], _tb.upper, _tb.lower);
+}
+
+/** pulso = empunhadura - R_mão * GRIP_LOCAL */
+function wristFrom(handRot: Q4) {
+  qRot(_t, handRot, GRIP_LOCAL);
+  vSet(_w, _g.x - _t.x, _g.y - _t.y, _g.z - _t.z);
+}
+
+/** Dobra máxima do pulso que o fantasma pede. A guarda já usa ~87°; acima de ~100° o corpo não acompanha e a arma
+ * parava num meio-termo torto (às vezes invertida). */
+const WRIST_MAX = 100 * DEG, COS_WRIST = DM.cos(WRIST_MAX);
+const _g = v3(), _bend0 = v3(), _fd = v3(), _hz = v3(), _hd = v3(), _fp = v3(), _rd = v3(), _rq = q4();
+/**
+ * Rola a mão em torno da lâmina (eixo +Z da mão) o mínimo para que o eixo da mão (-Y) fique a até WRIST_MAX da
+ * direção do antebraço. Devolve true se mudou.
+ */
+function fitWrist(handRot: Q4, lower: Q4): boolean {
+  qRot(_fd, lower, vSet(_rd, 0, -1, 0));
+  qRot(_hd, handRot, vSet(_rd, 0, -1, 0));
+  if (vDot(_hd, _fd) >= COS_WRIST) return false;
+  qRot(_hz, handRot, vSet(_rd, 0, 0, 1));
+  // o mais perto que dá para chegar rolando: projeção do antebraço no plano perpendicular à lâmina
+  vAddScaled(_fp, _fd, _hz, -vDot(_fd, _hz));
+  const lp = vLen(_fp);
+  if (lp < 0.3) return false;
+  vScale(_fp, _fp, 1 / lp);
+  vCross(_rd, _hd, _fp);
+  const phi = DM.atan2(vDot(_rd, _hz), vDot(_hd, _fp));
+  // menor giro que já põe a dobra dentro do limite (a dobra cai monotonicamente de 0 a phi)
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 8; k++) {
+    const m = (lo + hi) / 2;
+    qFromAxisAngle(_rq, _hz.x, _hz.y, _hz.z, phi * m);
+    qRot(_rd, _rq, _hd);
+    if (vDot(_rd, _fd) >= COS_WRIST) hi = m; else lo = m;
+  }
+  qFromAxisAngle(_rq, _hz.x, _hz.y, _hz.z, phi * hi);
+  qMul(handRot, _rq, handRot);
+  qNorm(handRot, handRot);
+  return true;
 }
 
 function freeArm(pose: Pose, side: 'R' | 'L', a: AnimInput) {
   const s = side === 'R' ? -1 : 1;
   const swing = DM.sin(a.gaitPhase + (side === 'R' ? Math.PI : 0)) * clamp(DM.hypot(a.localVel.x, a.localVel.z) / 4, 0, 1);
   const ua = side === 'R' ? B.UpperArmR : B.UpperArmL, fa = side === 'R' ? B.ForearmR : B.ForearmL, ha = side === 'R' ? B.HandR : B.HandL;
+  vSet(side === 'R' ? a.elbowR : a.elbowL, 0, 0, 0); (side === 'R' ? a.twistR : a.twistL).tw = NaN;
   eul(pose.rot[ua], -18 - swing * 35, 0, s * 14);
   eul(pose.rot[fa], -35 - Math.max(0, swing) * 30, s * -10, 0);
   eul(pose.rot[ha], 0, 0, 0);
@@ -389,12 +442,15 @@ export function animate(a: AnimInput, pose: Pose): WorldPose {
       if (a.sword) armsIK({ ...a, sword: { p: v3(-0.05, -0.12, 0.22), d: v3(0.1, 0.25, -1), e: v3(0, -1, 0) }, grip: 'normal' }, pose, _local);
       break;
     case 'getup':
+      resetArmHistory(a);
       getupPose(a, pose);
       break;
     case 'crawl':
+      resetArmHistory(a);
       crawlPose(a, pose);
       break;
     case 'down': case 'dead':
+      resetArmHistory(a);
       // ragdoll livre: mantém a última pose (motores quase desligados)
       if (a.captured) pose.copy(a.captured);
       break;

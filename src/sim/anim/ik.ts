@@ -8,6 +8,8 @@ import {
 const _d = v3(), _bend = v3(), _e = v3(), _w = v3(), _du = v3(), _df = v3(), _xu = v3(), _yu = v3(), _zu = v3(), _tmp = v3();
 const _yf = v3(), _zf = v3(), _qInv = q4(), _rel = q4(), _tw = q4();
 const Y_AXIS = { x: 0, y: 1, z: 0 };
+/** quanto a dobra anterior cede ao polo por chamada (≤ ~14°/quadro: nunca vira de lado de uma vez) */
+const PULL = 0.25;
 
 export interface TwoBoneResult {
   /** Rotações de mundo do osso de cima e do de baixo. */
@@ -23,8 +25,9 @@ export interface TwoBoneResult {
  * @param target posição desejada da ponta (pulso/tornozelo)
  * @param pole direção para onde a junta do meio deve apontar (cotovelo/joelho)
  * @param bendSign +1: o osso de baixo dobra para +Z local do de cima (braço); -1: para -Z (perna)
+ * @param prevBend dobra do quadro anterior (entra e sai; comprimento 0 = sem histórico)
  */
-export function solveTwoBone(root: V3, target: V3, l1: number, l2: number, pole: V3, bendSign: number, out: TwoBoneResult): TwoBoneResult {
+export function solveTwoBone(root: V3, target: V3, l1: number, l2: number, pole: V3, bendSign: number, out: TwoBoneResult, prevBend?: V3): TwoBoneResult {
   vSub(_d, target, root);
   let d = vLen(_d);
   const dist = d;
@@ -34,6 +37,19 @@ export function solveTwoBone(root: V3, target: V3, l1: number, l2: number, pole:
   vAddScaled(_bend, pole, _d, -vDot(pole, _d));
   if (vLen(_bend) < 1e-5) { vCross(_bend, _d, { x: 1, y: 0, z: 0 }); }
   vNorm(_bend, _bend);
+  if (prevBend) {
+    // continuidade: com o alvo quase na direção do polo, o lado do cotovelo fica indefinido e virava de um quadro para o
+    // outro (o braço girava meia volta e a arma aparecia invertida na mão). Parte da dobra anterior e só puxa para o polo.
+    vAddScaled(_tmp, prevBend, _d, -vDot(prevBend, _d));
+    const lp = vLen(_tmp);
+    if (lp > 0.2) {
+      const pull = PULL * Math.min(1, vLen(vAddScaled(_yf, pole, _d, -vDot(pole, _d))) / Math.max(1e-6, vLen(pole)) * 2);
+      vScale(_tmp, _tmp, 1 / lp);
+      vAddScaled(_bend, _tmp, _bend, pull);
+      vNorm(_bend, _bend);
+    }
+    vCopy(prevBend, _bend);
+  }
   const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
   // cotovelo/joelho
@@ -65,10 +81,16 @@ export function newTwoBone(): TwoBoneResult { return { upper: q4(), lower: q4(),
  * Distribui o twist (pronação) entre antebraço e mão: o antebraço gira em torno do próprio eixo para que a mão
  * precise só de swing. Altera `lower` no lugar e devolve a rotação local da mão.
  */
-export function distributeTwist(lower: Q4, hand: Q4, maxTwist: number, outHandLocal: Q4): Q4 {
+export function distributeTwist(lower: Q4, hand: Q4, maxTwist: number, outHandLocal: Q4, prev?: { tw: number }, maxStep = Infinity): Q4 {
   qMul(_rel, qConj(_qInv, lower), hand);
   qNorm(_rel, _rel);
-  const tw = clamp(qTwistAngle(_rel, Y_AXIS), -maxTwist, maxTwist);
+  let tw = clamp(qTwistAngle(_rel, Y_AXIS), -maxTwist, maxTwist);
+  // continuidade: quando a mão pede ~180° de giro, o limite pulava de +max para -max num quadro (o antebraço dava meia
+  // volta e a arma aparecia invertida na mão). Com histórico, o antebraço gira até lá aos poucos; a mão cobre o resto.
+  if (prev) {
+    if (prev.tw === prev.tw) tw = prev.tw + clamp(tw - prev.tw, -maxStep, maxStep);
+    prev.tw = tw;
+  }
   qFromAxisAngle(_tw, 0, 1, 0, tw);
   qMul(lower, lower, _tw);
   qNorm(lower, lower);

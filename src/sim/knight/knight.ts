@@ -269,13 +269,17 @@ export class Knight {
     e.swords[0] = n.swords[0]; e.swords[1] = n.swords[1]; e.dagger = n.dagger;
     e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows;
     this.onArmorChanged();
-    this.onWeaponChanged();
+    // o ragdoll já foi refeito pela armadura, com a arma nova
+    this.onWeaponChanged(false);
   }
 
-  /** Arma da mão mudou (troca de slot, saque). */
-  onWeaponChanged() {
+  /**
+   * Arma da mão mudou (troca de slot, saque). O ragdoll é refeito: só trocar a forma da mão deixava massa, inércia e
+   * contatos da arma anterior, e a nova ficava solta (pulso esticado) e girando na mão.
+   */
+  onWeaponChanged(rebuild = true) {
     this.combat.grip = 'normal';
-    if (!this.severed[B.HandR]) this.rag?.setSword(this.swordDef(), false);
+    if (rebuild && this.rag && !this.severed[B.HandR]) { this.destroyRagdoll(); this.createRagdoll(true); }
     this.gearVersion++;
   }
 

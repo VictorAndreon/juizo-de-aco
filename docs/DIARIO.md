@@ -512,3 +512,14 @@
   para continuar "ponta de cima para fora, flecha à esquerda". Arco em repouso agora com os nós dos dedos para baixo e a corda para cima:
   a mão física para de brigar com o fantasma (desvio 42° → 0°).
 - Teste novo em armas-mao: com o arco puxado a ≥50%, o +Y da mão do arco aponta para a mão da corda (< 35°), a pé e montado.
+
+## BR menor e com mais saque
+- Pedido: a arena era grande demais e com pouco saque. O vale encolheu para 70% (raio jogável 430 → 300 m, área ~metade): castelo,
+  vila, floresta, campos, estradas, rio, montanhas da borda, anel de nascimento (385 → 268 m) e árvores na mesma proporção. Prédios e
+  o morro do castelo mantêm o tamanho. Casas e barris da vila não nascem mais dentro do rio (que ficou mais perto dela).
+- Fogo: começa em 370 m e fecha em 210/135/80/40/16/0 com esperas e avanços mais curtos: ~7 min até fechar (era ~9 min).
+- Saque: 16 acampamentos em dois anéis (110–175 e 175–245 m, era 10 num anel só), carroça ou barril à beira de cada trecho longo de
+  estrada, e mais itens por recipiente (casa 2–3, carroça 2–3). Aljavas bem mais comuns: barril, casa, carroça, acampamento e baú.
+  Seed 1: 56 recipientes em ~0,28 km² (antes ~40 em ~0,58 km²): quase 3× mais saque por área.
+- 16 jogadores mantidos. Testes do mundo ajustados ao vale menor (árvores > 400, varredura de paredões até 270 m). Prints do vale
+  reapontados.

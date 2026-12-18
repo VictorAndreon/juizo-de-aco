@@ -27,7 +27,7 @@ describe('mundo (vale)', () => {
     const a = hashWorld(world), b = hashWorld(valleyWorld(1)), c = hashWorld(valleyWorld(2));
     expect(a).toBe(b);
     expect(a).not.toBe(c);
-    expect(world.trees!.length).toBeGreaterThan(600);
+    expect(world.trees!.length).toBeGreaterThan(400); // vale menor (raio 300): ~480
     expect(world.statics.filter((s) => s.tag === 'house').length).toBeGreaterThan(40);
   });
 
@@ -36,7 +36,7 @@ describe('mundo (vale)', () => {
     const r = new Rng(3);
     let maxErr = 0, n = 0;
     for (let i = 0; i < 400; i++) {
-      const x = r.range(-480, 480), z = r.range(-480, 480);
+      const x = r.range(-340, 340), z = r.range(-340, 340);
       if (world.statics.some((st) => Math.hypot(st.pos.x - x, st.pos.z - z) < Math.max(st.half.x, st.half.z) + 2)) continue;
       const g = sim.phys.groundHeight(x, z, 300, NaN);
       if (!Number.isFinite(g)) continue;
@@ -111,8 +111,8 @@ describe('mundo (vale)', () => {
     // F8: o barranco do rio virava um degrau de 4 m onde a baixada ficava abaixo da margem
     const t = world.terrain!;
     let worst = 0;
-    for (let x = -400; x <= 400; x += 2) for (let z = -400; z <= 400; z += 2) {
-      if (Math.hypot(x, z) > 400) continue;
+    for (let x = -270; x <= 270; x += 2) for (let z = -270; z <= 270; z += 2) {
+      if (Math.hypot(x, z) > 270) continue;
       const h = heightAt(t, x, z);
       worst = Math.max(worst, Math.abs(heightAt(t, x + 1, z) - h), Math.abs(heightAt(t, x, z + 1) - h));
     }

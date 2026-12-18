@@ -41,7 +41,7 @@ Primeiro passo: salve este prompt em `docs/DESIGN.md` e crie um `CLAUDE.md` curt
 | Gore | Sangue, armadura manchada e amassada, desmembramento, decapitação, execuções |
 | Armadura | Realista por região: corte resvala na placa com faísca. Mata-se com estocada nas frestas, golpe de pomo/guarda (mordschlag) ou depois que a peça quebra |
 | Armas | Só espadas, mais a adaga inicial |
-| Partida | 16 cavaleiros, ~10 min, vale de ~1 km² |
+| Partida | 16 cavaleiros, ~7 min, vale de ~0,3 km² jogáveis (raio 300 m) |
 | Mapa | Castelo em ruínas num vale, vila queimada e floresta |
 | Clima | Começa num entardecer cinzento e vira noite de chuva, raios e tochas conforme a zona fecha |
 | Zona | Muralha de fogo fechando rumo ao castelo |
@@ -134,7 +134,7 @@ Primeiro passo: salve este prompt em `docs/DESIGN.md` e crie um `CLAUDE.md` curt
 - Medidor de FPS e ms no F3; seletor de preset no menu de opções.
 
 ## Mundo
-- Vale de ~1 km²: terreno por heightmap com textura em camadas (lama, grama morta, pedra, cinza queimada), rio raso e estradas.
+- Vale de ~0,3 km² jogáveis (raio 300 m, era 430): terreno por heightmap com textura em camadas (lama, grama morta, pedra, cinza queimada), rio raso e estradas.
 - Castelo em ruínas no centro-norte (pátio, muralhas quebradas, torre final), vila queimada (casas em brasa, igreja, forca),
   floresta escura (ez-tree) e campos cercados.
 - Clima amarrado ao fechamento da zona: entardecer cinzento → noite com chuva, raios e tochas. A chuva molha as superfícies

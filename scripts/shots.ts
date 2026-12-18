@@ -68,10 +68,10 @@ export const SCENES: Record<string, string> = {
   // batalha em times 6×6 na esplanada, as linhas já se encontrando
   times: 'scene=team&shot=times&size=6&loadout=fullplate&seed=4',
   // F5: o vale
-  vale: 'scene=vale&shot=vale&ox=150&oz=-20&oh=0&oy=-0.6&op=0.16&od=235&wx=0.25',
-  'vila-chamas': 'scene=vale&shot=vale&ox=205&oz=-35&oh=1&oy=2.2&op=0.16&od=30&wx=0.55',
-  floresta: 'scene=vale&shot=vale&ox=-230&oz=30&oh=1.5&oy=1&op=0.08&od=10&wx=0.2',
-  'castelo-ruinas': 'scene=vale&shot=vale&ox=0&oz=205&oh=2&oy=3.3&op=0.2&od=34&wx=0.85',
+  vale: 'scene=vale&shot=vale&ox=105&oz=-14&oh=0&oy=-0.6&op=0.16&od=165&wx=0.25',
+  'vila-chamas': 'scene=vale&shot=vale&ox=145&oz=-22&oh=1&oy=2.2&op=0.16&od=30&wx=0.55',
+  floresta: 'scene=vale&shot=vale&ox=-160&oz=20&oh=1.5&oy=1&op=0.08&od=10&wx=0.2',
+  'castelo-ruinas': 'scene=vale&shot=vale&ox=0&oz=140&oh=2&oy=3.3&op=0.2&od=34&wx=0.85',
   // F6: battle royale
   br: 'shot=br&seed=4&at=150',
   'br-muralha': 'shot=br&seed=4&at=200&view=wall',

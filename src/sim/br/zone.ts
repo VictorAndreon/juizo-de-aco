@@ -9,14 +9,15 @@ export interface ZoneStage { wait: number; shrink: number; r: number; dps: numbe
 
 /** Etapas: espera, avanço, raio final da etapa e dano por segundo fora do anel durante a etapa. */
 export const ZONE_STAGES: ZoneStage[] = [
-  { wait: 90, shrink: 50, r: 300, dps: 1.0 },
-  { wait: 60, shrink: 40, r: 190, dps: 1.6 },
-  { wait: 50, shrink: 35, r: 110, dps: 2.6 },
-  { wait: 45, shrink: 30, r: 55, dps: 4 },
-  { wait: 40, shrink: 25, r: 22, dps: 6.5 },
-  { wait: 30, shrink: 30, r: 0, dps: 10 },
+  { wait: 75, shrink: 40, r: 210, dps: 1.2 },
+  { wait: 50, shrink: 32, r: 135, dps: 1.8 },
+  { wait: 42, shrink: 28, r: 80, dps: 2.8 },
+  { wait: 38, shrink: 24, r: 40, dps: 4.2 },
+  { wait: 34, shrink: 20, r: 16, dps: 6.5 },
+  { wait: 25, shrink: 25, r: 0, dps: 10 },
 ];
-export const ZONE_START_R = 520;
+/** Começa cobrindo o vale inteiro (raio jogável 300 + folga para quem nasce na encosta). */
+export const ZONE_START_R = 370;
 /** Duração total até o anel fechar (s). */
 export const ZONE_TOTAL = ZONE_STAGES.reduce((s, z) => s + z.wait + z.shrink, 0);
 
@@ -40,7 +41,7 @@ export class Zone {
   constructor(end: { x: number; z: number }, rng: Rng, scale = 1) {
     this.scale = scale;
     // centros: cada etapa anda para o ponto final no máximo metade do quanto o raio encolhe (o novo cabe no velho)
-    let c: Circle = { x: rng.range(-30, 30), z: rng.range(-30, 30), r: ZONE_START_R };
+    let c: Circle = { x: rng.range(-20, 20), z: rng.range(-20, 20), r: ZONE_START_R };
     this.circles.push(c);
     for (const st of ZONE_STAGES) {
       const dx = end.x - c.x, dz = end.z - c.z, d = DM.hypot(dx, dz);

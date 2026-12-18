@@ -1,4 +1,4 @@
-// O vale (~1 km²) do battle royale: terreno por heightmap com montanhas em volta, castelo em ruínas no centro-norte,
+// O vale (~0,5 km² jogáveis) do battle royale: terreno por heightmap com montanhas em volta, castelo em ruínas no centro-norte,
 // vila queimada a leste, floresta escura a oeste, campos cercados ao sul, rio raso e estradas. Tudo pela seed, puro dado.
 import { q4, qFromYaw, v3, clamp, lerp, smoothstep } from '../math.ts';
 import { fbm2, ridged2, hashFloat } from '../noise.ts';
@@ -8,13 +8,13 @@ import type { AreaDef, Enclosure, Heightfield, LightDef, LootSpot, StaticBox, Tr
 import { DM } from '../dmath.ts';
 
 export const VALLEY = {
-  size: 1020, res: 256,
-  castle: { x: 0, z: 215, h: 13 },
-  village: { x: 205, z: -35 },
-  forest: { x: -235, z: 30, r: 175 },
-  fields: { x: 130, z: -235 },
-  /** raio jogável (as montanhas começam depois) */
-  radius: 430,
+  size: 720, res: 256,
+  castle: { x: 0, z: 150, h: 13 },
+  village: { x: 145, z: -22 },
+  forest: { x: -165, z: 20, r: 125 },
+  fields: { x: 92, z: -165 },
+  /** raio jogável (as montanhas começam depois). Encolhido para 70% (era 430): partidas de 16 com encontro mais cedo. */
+  radius: 300,
 };
 
 type Seg = [number, number, number, number];
@@ -29,10 +29,10 @@ function road(...pts: number[]): Seg[] {
   return out;
 }
 // castelo ↔ vila, vila ↔ sul, castelo ↔ oeste, ponte do rio
-ROADS.push(road(0, 165, 40, 120, 110, 60, 170, 10, 205, -35));
-ROADS.push(road(205, -35, 190, -120, 150, -190, 120, -300, 90, -400));
-ROADS.push(road(0, 165, -60, 140, -150, 120, -300, 90, -400, 60));
-ROADS.push(road(205, -35, 300, -20, 400, -10));
+ROADS.push(road(0, 115, 28, 84, 77, 42, 119, 7, 145, -22));
+ROADS.push(road(145, -22, 133, -84, 105, -133, 84, -210, 63, -280));
+ROADS.push(road(0, 115, -42, 98, -105, 84, -210, 63, -280, 42));
+ROADS.push(road(145, -22, 210, -14, 280, -7));
 
 function segDist(px: number, pz: number, s: Seg): number {
   const [ax, az, bx, bz] = s;
@@ -46,13 +46,15 @@ function roadDist(x: number, z: number): number {
   return d;
 }
 /** linha central do rio (oeste → leste, ao sul do centro) */
-export function riverZ(x: number, seed: number): number { return -110 + DM.sin(x / 110) * 35 + fbm2(x / 160, 3.3, 3, seed + 9) * 18; }
+export function riverZ(x: number, seed: number): number { return -80 + DM.sin(x / 77) * 25 + fbm2(x / 112, 3.3, 3, seed + 9) * 12; }
 
 const RIVER_LEVEL = -0.55;
+/** raio de referência das montanhas da borda (começam a subir em 0,84 dele) */
+const RIM = 336;
 
 function baseHeight(x: number, z: number, seed: number): number {
   let h = fbm2(x / 260, z / 260, 4, seed) * 10 + fbm2(x / 70, z / 70, 3, seed + 1) * 2.2;
-  const r = DM.hypot(x, z) / 480;
+  const r = DM.hypot(x, z) / RIM;
   const rim = smoothstep(0.84, 1.06, r);
   h += DM.pow(rim, 1.4) * 75 + ridged2(x / 110, z / 110, 4, seed + 2) * 22 * rim;
   // morro do castelo: platô com rampa larga ao sul (a estrada sobe por ela)
@@ -91,7 +93,7 @@ export function valleyTerrain(seed: number): Heightfield {
     const sl = slopeAt(t, x, z);
     const n = fbm2(x / 25, z / 25, 3, seed + 7);
     let mud = 0.15 + Math.max(0, n) * 0.6, grass = 0.85 - Math.max(0, n) * 0.4, stone = 0, ash = 0;
-    stone = smoothstep(0.45, 0.8, sl) * 1.5 + smoothstep(0.9, 1.0, DM.hypot(x, z) / 470) * 0.6;
+    stone = smoothstep(0.45, 0.8, sl) * 1.5 + smoothstep(0.9, 1.0, DM.hypot(x, z) / (RIM - 10)) * 0.6;
     const dv = DM.hypot(x - V.x, z - V.z);
     // cinza em manchas (onde as casas arderam), lama pisada entre elas
     const patch = smoothstep(-0.15, 0.3, fbm2(x / 14, z / 14, 3, seed + 8));
@@ -182,7 +184,10 @@ export function valleyWorld(seed = 1): WorldDef {
   const V = VALLEY.village;
   const houses: { x: number; z: number; yaw: number; w: number; d: number; burning: boolean }[] = [];
   for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2 + rng.range(-0.2, 0.2), r = rng.range(22, 52);
+    const a = (i / 11) * Math.PI * 2 + rng.range(-0.2, 0.2);
+    let r = rng.range(22, 52);
+    // nada de casa dentro do rio (o vale menor deixa o rio mais perto da vila)
+    while (r > 18 && Math.abs(V.z + DM.sin(a) * r - riverZ(V.x + DM.cos(a) * r, seed)) < 17) r -= 3;
     houses.push({ x: V.x + DM.cos(a) * r, z: V.z + DM.sin(a) * r, yaw: DM.atan2(-DM.cos(a), -DM.sin(a)) + rng.range(-0.3, 0.3), w: rng.range(3, 4.5), d: rng.range(4, 6), burning: rng.chance(0.55) });
   }
   for (const h of houses) {
@@ -228,6 +233,7 @@ export function valleyWorld(seed = 1): WorldDef {
   }
   for (let i = 0; i < 10; i++) {
     const a = rng.range(0, Math.PI * 2), r = rng.range(8, 58), x = V.x + DM.cos(a) * r, z = V.z + DM.sin(a) * r;
+    if (Math.abs(z - riverZ(x, seed)) < 9) continue;
     const k = rng.int(3);
     const tv = DM.atan2(V.x - x, V.z - z);
     if (k === 0) {
@@ -257,14 +263,18 @@ export function valleyWorld(seed = 1): WorldDef {
     lootBox(x, z, yaw, 'cart', rx, rz, false);
   }
   const camps: { x: number; z: number }[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.42 + lrng.range(-0.15, 0.15);
+  const roadside: { x: number; z: number }[] = [];
+  const NCAMP = 16;
+  for (let i = 0; i < NCAMP; i++) {
+    // dois anéis alternados: um perto de quem nasce na borda, outro a meio caminho do centro
+    const a = (i / NCAMP) * Math.PI * 2 + 0.42 + lrng.range(-0.12, 0.12), inner = i % 2 === 1;
     let x = 0, z = 0, ok = false;
     for (let tries = 0; tries < 12 && !ok; tries++) {
-      const r = lrng.range(215, 330);
+      const r = inner ? lrng.range(110, 175) : lrng.range(175, 245);
       x = DM.cos(a + tries * 0.05) * r; z = DM.sin(a + tries * 0.05) * r;
       ok = slopeAt(terrain, x, z) < 0.3 && Math.abs(z - riverZ(x, seed)) > 14 && roadDist(x, z) > 7 &&
-        DM.hypot(x - C.x, z - C.z) > 70 && DM.hypot(x - V.x, z - V.z) > 80 && DM.hypot(x - F.x, z - F.z) > 75;
+        DM.hypot(x - C.x, z - C.z) > 55 && DM.hypot(x - V.x, z - V.z) > 62 && DM.hypot(x - F.x, z - F.z) > 62 &&
+        camps.every((c) => DM.hypot(x - c.x, z - c.z) > 40);
     }
     if (!ok) continue;
     camps.push({ x, z });
@@ -276,21 +286,43 @@ export function valleyWorld(seed = 1): WorldDef {
     lights.push({ pos: v3(x, H(x, z) + 0.35, z), color: 0xff7a2a, intensity: 22, range: 10, kind: 'fire', size: 0.45, above: 0.35 });
   }
 
+  // carroças e barris abandonados à beira das estradas (saque no caminho entre os lugares)
+  for (const line of ROAD_LINES) for (let i = 0; i + 1 < line.length; i++) {
+    const p0 = line[i], p1 = line[i + 1];
+    const tx = p1.x - p0.x, tz = p1.z - p0.z, len = DM.hypot(tx, tz);
+    if (len < 30) continue;
+    const t = lrng.range(0.3, 0.7), side = lrng.chance(0.5) ? 1 : -1;
+    const x = p0.x + tx * t + (tz / len) * 5.5 * side, z = p0.z + tz * t - (tx / len) * 5.5 * side;
+    if (Math.abs(z - riverZ(x, seed)) < 14 || slopeAt(terrain, x, z) > 0.35) continue;
+    if (DM.hypot(x - C.x, z - C.z) < 40 || DM.hypot(x - V.x, z - V.z) < 60) continue;
+    const tv = DM.atan2(p0.x + tx * t - x, p0.z + tz * t - z);
+    if (lrng.chance(0.5)) {
+      const yaw = DM.atan2(tx, tz) + Math.PI / 2 + lrng.range(-0.3, 0.3);
+      onGround(x, z, 1.3, 0.55, 0.7, 'wood', 'cart', yaw);
+      const [rx, rz] = local(x, z, yaw, 0, 1.5);
+      lootBox(x, z, yaw, 'cart', rx, rz, false);
+    } else {
+      onGround(x, z, 0.4, 0.5, 0.4, 'wood', 'barrel');
+      lootBox(x, z, 0, 'barrel', x + DM.sin(tv) * 1.1, z + DM.cos(tv) * 1.1, false);
+    }
+    roadside.push({ x, z });
+  }
+
   // ---------- árvores ----------
   const trees: TreeDef[] = [];
   const FO = VALLEY.forest;
-  for (let gz = -500; gz <= 500; gz += 7) for (let gx = -500; gx <= 500; gx += 7) {
+  for (let gz = -357; gz <= 357; gz += 7) for (let gx = -357; gx <= 357; gx += 7) {
     const x = gx + (hashFloat(gx, gz, seed) - 0.5) * 6, z = gz + (hashFloat(gz, gx, seed + 1) - 0.5) * 6;
     const r = DM.hypot(x, z);
-    if (r > 485) continue;
+    if (r > RIM + 4) continue;
     const df = DM.hypot(x - FO.x, z - FO.z) / FO.r;
-    let dens = 0.85 * (1 - smoothstep(0.55, 1.1, df)) + 0.045 + smoothstep(0.86, 0.95, r / 480) * 0.35;
+    let dens = 0.85 * (1 - smoothstep(0.55, 1.1, df)) + 0.045 + smoothstep(0.86, 0.95, r / RIM) * 0.35;
     dens *= 0.6 + fbm2(x / 60, z / 60, 2, seed + 11) * 0.8;
     if (hashFloat(x * 3.1, z * 1.7, seed + 2) > dens) continue;
     // nada de árvore em estrada, rio, castelo, vila, campos
     if (roadDist(x, z) < 6 || Math.abs(z - riverZ(x, seed)) < 10) continue;
     if (DM.hypot(x - C.x, z - C.z) < 60 || DM.hypot(x - V.x, z - V.z) < 70 || DM.hypot(x - F.x, z - F.z) < 70) continue;
-    if (camps.some((c) => DM.hypot(x - c.x, z - c.z) < 7)) continue;
+    if (camps.some((c) => DM.hypot(x - c.x, z - c.z) < 7) || roadside.some((c) => DM.hypot(x - c.x, z - c.z) < 4)) continue;
     if (slopeAt(terrain, x, z) > 0.9) continue;
     const kind = df < 0.9 ? (hashFloat(x, z, seed + 5) < 0.82 ? (hashFloat(z, x, seed) < 0.5 ? 0 : 1) : 2) : (hashFloat(x, z, seed + 6) < 0.5 ? 2 : 0);
     trees.push({ x, y: H(x, z), z, s: 0.8 + hashFloat(z, x, seed + 3) * 0.6, kind, yaw: hashFloat(x, x, seed) * 6.28 });
@@ -298,7 +330,7 @@ export function valleyWorld(seed = 1): WorldDef {
 
   // ---------- água, áreas, nascimento ----------
   const pts: { x: number; z: number }[] = [];
-  for (let x = -500; x <= 500; x += 10) pts.push({ x, z: riverZ(x, seed) });
+  for (let x = -360; x <= 360; x += 10) pts.push({ x, z: riverZ(x, seed) });
   const water: WaterDef[] = [{ points: pts, width: 13, level: RIVER_LEVEL }];
   const areas: AreaDef[] = [
     { name: 'castelo', x: C.x, z: C.z, r: 40, acoustic: 'courtyard' },
@@ -309,7 +341,7 @@ export function valleyWorld(seed = 1): WorldDef {
   const spawns: WorldDef['spawns'] = [];
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + 0.1;
-    let x = DM.cos(a) * 385, z = DM.sin(a) * 385;
+    let x = DM.cos(a) * 268, z = DM.sin(a) * 268;
     for (let k = 0; k < 8 && slopeAt(terrain, x, z) > 0.5; k++) { x *= 0.96; z *= 0.96; }
     spawns.push({ pos: v3(x, H(x, z), z), yaw: DM.atan2(-x, -z) });
   }

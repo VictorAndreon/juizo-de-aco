@@ -101,9 +101,12 @@ const _tmpPose = new Pose();
 interface FootTarget { pos: V3; yaw: number; pitch: number }
 const _footR: FootTarget = { pos: v3(), yaw: 0, pitch: 0 };
 const _footL: FootTarget = { pos: v3(), yaw: 0, pitch: 0 };
+/** montado: quanto o joelho abre para fora (o polo da IK da perna vai para o lado e contorna a barriga do cavalo) */
+let _kneeOut = 0;
 
 /** Pelve + pés: postura de guarda misturada com a marcha. */
 function lowerBody(a: AnimInput, pose: Pose) {
+  _kneeOut = 0;
   const vx = a.localVel.x, vz = a.localVel.z;
   const speed = DM.hypot(vx, vz);
   const moving = smoothstep(0.08, 0.6, speed);
@@ -174,10 +177,13 @@ function mountedLegs(a: AnimInput, pose: Pose) {
   // o quadril senta alinhado com o cavalo (as pernas abraçam a sela); só o tronco gira para a mira (upperBody)
   eul(_q, 6 + gal * 14 + a.mountRear * 22 + a.torsoPitch * 0.15, th / DEG, a.mountBank / DEG * 0.8 + a.torsoRoll * 0.2);
   qSlerp(pose.rot[B.Pelvis], pose.rot[B.Pelvis], _q, m);
+  // a barriga do cavalo tem 0,5 m de largura na altura do joelho: o joelho abre para fora e o pé fica no estribo do
+  // lado de fora dela (perna reta do quadril até 0,1 m do chão da pelve atravessava o flanco até 10 cm)
+  _kneeOut = m * 3;
   for (const [ft, sx] of [[_footR, -1], [_footL, 1]] as const) {
-    // assento de cavaleiro de armadura: estribo comprido, a perna desce quase reta do quadril e o pé fica no estribo,
-    // um pouco à frente do quadril (logo atrás do cotovelo do cavalo); no galope ele sobe a pelve e firma o pé à frente
-    const lx = sx * 0.33, lz = 0.2 + gal * 0.06, ly = 0.1;
+    // assento de cavaleiro de armadura: o pé fica no estribo um pouco à frente do quadril (logo atrás do cotovelo do
+    // cavalo); no galope ele sobe a pelve e firma o pé à frente
+    const lx = sx * 0.38, lz = 0.2 + gal * 0.06, ly = 0.24;
     const x = lx * c + lz * sn, z = -lx * sn + lz * c;
     ft.pos.x = lerp(ft.pos.x, x, m);
     ft.pos.z = lerp(ft.pos.z, z, m);
@@ -193,7 +199,8 @@ function legsIK(pose: Pose, wp: WorldPose) {
     vCopy(_hip, wp.pos[thigh]);
     vCopy(_ank, ft.pos);
     // joelho aponta para a frente do pé, um pouco para fora
-    vSet(_pole, DM.sin(ft.yaw) + (thigh === B.ThighR ? -0.15 : 0.15), 0.1, DM.cos(ft.yaw));
+    const side = thigh === B.ThighR ? -1 : 1;
+    vSet(_pole, DM.sin(ft.yaw) + side * (0.15 + _kneeOut), 0.1, DM.cos(ft.yaw));
     solveTwoBone(_hip, _ank, THIGH_LEN, SHIN_LEN, _pole, -1, _tb);
     toLocal(pose.rot[thigh], wp.rot[B.Pelvis], _tb.upper);
     toLocal(pose.rot[shin], _tb.upper, _tb.lower);

@@ -205,8 +205,8 @@ export class Sim {
   }
 
   /** Arma solta no mundo (desarme, morte). */
-  shootArrow(k: Knight, from: V3, yaw: number, pitch: number, draw: number) {
-    this.arrows.shoot(k, from, yaw, pitch, draw);
+  shootArrow(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt = false) {
+    this.arrows.shoot(k, from, yaw, pitch, draw, bolt);
   }
 
   dropItem(item: WeaponItem, pos: V3, rot: Q4, vel: V3): number {

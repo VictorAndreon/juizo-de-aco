@@ -171,6 +171,8 @@ export class ArrowsView {
   private readonly head: THREE.InstancedMesh;
   private readonly mtx = new THREE.Matrix4();
   private readonly s = new THREE.Vector3(1, 1, 1);
+  /** virote: curto e grosso (a mesma malha da flecha, escalada) */
+  private readonly sb = new THREE.Vector3(1.7, 1.7, 0.5);
   private readonly p = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, max = 200) {
@@ -192,7 +194,7 @@ export class ArrowsView {
       if (_m.lengthSq() < 1e-6) _m.set(0, 0, 1);
       _q.setFromUnitVectors(_z.set(0, 0, 1), _m.normalize());
       _z.set(0, 0, 1);
-      this.mtx.compose(this.p, _q, this.s);
+      this.mtx.compose(this.p, _q, a.bolt ? this.sb : this.s);
       this.wood.setMatrixAt(n, this.mtx); this.feather.setMatrixAt(n, this.mtx); this.head.setMatrixAt(n, this.mtx);
       n++;
     }

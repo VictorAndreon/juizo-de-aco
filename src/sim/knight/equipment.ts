@@ -1,11 +1,11 @@
 // Equipamento: 5 slots de armadura, 2 espadas + adaga, bandagens. Camadas por região para o dano.
-import { ARROW, LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
+import { ARROW, BOLT, LAYERS, LOADOUTS, PIECES, QUALITIES, SLOTS, WEAPONS, type ArmorPiece, type GapId, type LayerId, type QualityId, type Slot, type WeaponTypeId } from '../data.ts';
 import { BONES, BONE_COUNT, REGIONS, type Region } from '../skeleton.ts';
 
 let uidCounter = 1;
 export function resetUids(n = 1) { uidCounter = n; }
 
-export interface WeaponItem { kind: 'weapon'; uid: number; type: WeaponTypeId; quality: QualityId; integrity: number }
+export interface WeaponItem { kind: 'weapon'; uid: number; type: WeaponTypeId; quality: QualityId; integrity: number; /** besta armada com um virote */ loaded?: boolean }
 export interface ArmorItem {
   kind: 'armor'; uid: number; piece: string;
   /** Integridade por região coberta. <= 0 = quebrada naquela região (caiu do corpo). */
@@ -13,7 +13,7 @@ export interface ArmorItem {
   /** Amassado visível 0..1 por região. */
   dent: Partial<Record<Region, number>>;
 }
-export type Item = WeaponItem | ArmorItem | { kind: 'bandage'; uid: number } | { kind: 'arrows'; uid: number; n: number };
+export type Item = WeaponItem | ArmorItem | { kind: 'bandage'; uid: number } | { kind: 'arrows'; uid: number; n: number } | { kind: 'bolts'; uid: number; n: number };
 
 export function makeWeapon(type: WeaponTypeId, quality: QualityId = 'common'): WeaponItem {
   return { kind: 'weapon', uid: uidCounter++, type, quality, integrity: WEAPONS[type].durability * QUALITIES[quality].durability };
@@ -38,6 +38,8 @@ export class Equipment {
   bandages = 0;
   /** flechas na aljava (só servem com arco) */
   arrows = 0;
+  /** virotes na bolsa (só servem com besta) */
+  bolts = 0;
 
   static fromLoadout(name: string): Equipment {
     const lo = LOADOUTS[name] ?? LOADOUTS.gambeson;
@@ -47,6 +49,7 @@ export class Equipment {
     if (lo.weapon !== 'dagger') { e.swords[0] = makeWeapon(lo.weapon, lo.quality); e.active = 0; }
     e.bandages = 2;
     if (lo.weapon === 'bow') e.arrows = ARROW.start;
+    if (lo.weapon === 'crossbow') { e.bolts = BOLT.start; e.swords[0]!.loaded = true; }
     return e;
   }
 
@@ -112,3 +115,15 @@ export { REGIONS, LAYERS };
 
 /** Tem arco no cinto (slot de arma, empunhado ou não). */
 export function hasBow(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'bow'); }
+/** Tem besta no cinto. */
+export function hasCrossbow(e: Equipment): boolean { return e.swords.some((w) => w?.type === 'crossbow'); }
+/** Arma de tiro (arco ou besta). */
+export const isRanged = (type: string | undefined) => type === 'bow' || type === 'crossbow';
+/** Munição da arma de tiro (flechas do arco; virotes da besta, contando o armado). */
+export function ammoOf(e: Equipment, w: WeaponItem | null): number {
+  return w?.type === 'bow' ? e.arrows : w?.type === 'crossbow' ? e.bolts + (w.loaded ? 1 : 0) : 0;
+}
+/** Slot da arma de tiro com munição (-1 = nenhuma). */
+export function rangedSlot(e: Equipment): number {
+  return e.swords.findIndex((w) => isRanged(w?.type) && ammoOf(e, w) > 0);
+}

@@ -671,9 +671,9 @@ async function boot() {
     if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson' || scene === 'team') && !m.autopiloted && !p.dead) {
       // arco na mão: sem a trava do corpo a corpo (a mira é sempre o centro da tela). Tab segue o alvo: a câmera acompanha
       // o inimigo do centro da tela e o mouse continua mexendo a mira em volta dele (queda, adiantar); sem ninguém, vira para trás
-      if (p.combat.bow && m.lockTarget >= 0) { m.lockTarget = -1; input.pitch = (0.1 - tp.pitch) * 1.25; }
-      if (!p.combat.bow || (bowTrack >= 0 && (m.sim.knights[bowTrack].dead || m.sim.knights[bowTrack].distanceTo(p) > BOW_TRACK_MAX))) bowTrack = -1;
-      if (input.lockToggle && p.combat.bow) {
+      if (p.combat.ranged && m.lockTarget >= 0) { m.lockTarget = -1; input.pitch = (0.1 - tp.pitch) * 1.25; }
+      if (!p.combat.ranged || (bowTrack >= 0 && (m.sim.knights[bowTrack].dead || m.sim.knights[bowTrack].distanceTo(p) > BOW_TRACK_MAX))) bowTrack = -1;
+      if (input.lockToggle && p.combat.ranged) {
         input.lockToggle = false;
         if (bowTrack >= 0) bowTrack = -1;
         else {
@@ -1081,7 +1081,7 @@ async function boot() {
       if (lp) {
         input.yaw = tp.yaw; input.pitch = lockedPitch(tp.pitch, input.lockAim);
         // arco travado: mira reta no peito do alvo (o mouse vertical sobe e desce a mira para compensar a queda)
-        if (camK.combat.bow) {
+        if (camK.combat.ranged) {
           const mz = bowMuzzle(camK, Math.atan2(lp.x - camK.pos.x, lp.z - camK.pos.z), bowM);
           input.pitch = Math.atan2(lp.y - mz.y, Math.hypot(lp.x - mz.x, lp.z - mz.z)) + input.lockAim * 0.25;
         }
@@ -1094,7 +1094,7 @@ async function boot() {
     xhair = null;
     input.aim = null;
     if (!freeAimOn) softId = -1;
-    if (freeAimOn && p!.combat.bow) {
+    if (freeAimOn && p!.combat.ranged) {
       // arco: a flecha sai na direção do ponto do centro da tela (a queda fica por conta de quem mira)
       gfx.camera.getWorldDirection(aimDir);
       const c = gfx.camera.position;
@@ -1107,7 +1107,7 @@ async function boot() {
       input.aim = { yaw, pitch, zone: null, face: yaw, bow: true };
       const on = ah.onTarget;
       const dr = p!.combat.act === 'draw' && p!.combat.phase === 'wind' ? p!.combat.draw : -1;
-      xhair = { label: dr >= 0 ? `tensão ${Math.round(dr * 100)}%${on ? ` · ${Math.round(dist)} m` : ''}` : on ? `${Math.round(dist)} m` : p!.eq.arrows > 0 ? '' : 'sem flechas', on, reach: dr >= 0.95 };
+      xhair = { label: rangedLabel(p!, dr, on ? `${Math.round(dist)} m` : ''), on, reach: dr >= 0.95 };
       softId = -1;
     } else if (freeAimOn) {
       aimBodies.length = 0; aimIds.length = 0;
@@ -1151,9 +1151,9 @@ async function boot() {
 
     // arco travado (Tab): a mesma mira, presa no peito do alvo, com a tensão
     let xhLock = false;
-    if (!xhair && p && !p.dead && p.combat.bow && m.lockTarget >= 0 && !cine.active && !useOrbit() && camK === p) {
+    if (!xhair && p && !p.dead && p.combat.ranged && m.lockTarget >= 0 && !cine.active && !useOrbit() && camK === p) {
       const dr = p.combat.act === 'draw' && p.combat.phase === 'wind' ? p.combat.draw : -1;
-      xhair = { label: dr >= 0 ? `tensão ${Math.round(dr * 100)}% · peito` : p.eq.arrows > 0 ? 'peito' : 'sem flechas', on: true, reach: dr >= 0.95 };
+      xhair = { label: rangedLabel(p, dr, 'peito'), on: true, reach: dr >= 0.95 };
       xhLock = true;
     }
 
@@ -1174,7 +1174,7 @@ async function boot() {
       }
       if (!shown) hud.lockAt(null);
       const hudOk = !!p && !p.dead && !cine.active && !hud.endVisible && !brhud.resultVisible;
-      hud.aim(hudOk && !xhair && !p!.combat.bow ? m.inputs[p!.id].pitch : null);
+      hud.aim(hudOk && !xhair && !p!.combat.ranged ? m.inputs[p!.id].pitch : null);
       hud.crosshair(hudOk ? xhair : null);
       hud.crosshairAt(xhLock && shown ? lx : null, ly);
       let sx: number | null = null, sy = 0;
@@ -1403,7 +1403,9 @@ async function boot() {
       match.step(null);
       const ev = match.pending;
       // stop=draw: para com o arco do "jogador" tenso (arqueiro mirando)
-      const hit = match.simT > minT && (params.get('stop') === 'draw' ? player.combat.act === 'draw' && player.combat.draw >= 0.92
+      const stop = params.get('stop');
+      const hit = match.simT > minT && (stop === 'draw' ? player.combat.act === 'draw' && player.combat.draw >= 0.92
+        : stop === 'reload' ? player.combat.act === 'reload' && player.combat.t > player.combat.dur * 0.45
         : ev.some((e) => e.type === 'hit' && e.attacker === player.id && e.damage > 6 && !e.deflected));
       gore.onEvents(ev, gfx.camera.position, player.id, match.simT);
       fx.onEvents(ev);
@@ -1540,3 +1542,16 @@ boot().catch((e) => {
   window.__juizo.errors.push(String(e?.stack ?? e));
   document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88;padding:20px">${String(e?.stack ?? e)}</pre>`);
 });
+
+/** Rótulo da mira de tiro: tensão do arco; besta erguida, recarregando ou descarregada; munição acabando. */
+function rangedLabel(p: Knight, dr: number, where: string): string {
+  const c = p.combat, sep = (a: string) => (a && where ? `${a} · ${where}` : a || where);
+  if (c.xbow) {
+    if (c.act === 'reload') return sep(`recarregando ${Math.round(Math.min(1, c.t / Math.max(1e-3, c.dur)) * 100)}%`);
+    if (dr >= 0) return sep(dr >= 1 ? 'pronta: solte para disparar' : 'erguendo');
+    if (c.loaded) return where;
+    return p.eq.bolts > 0 ? sep('descarregada: clique para recarregar') : 'sem virotes';
+  }
+  if (dr >= 0) return sep(`tensão ${Math.round(dr * 100)}%`);
+  return p.eq.arrows > 0 ? where : 'sem flechas';
+}

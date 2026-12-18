@@ -531,3 +531,17 @@
 - Árvores: nada acima de 0,9 do raio da borda nem em chão com declive > 0,6 (antes 0,9): na encosta alta elas flutuavam sobre o
   terreno grosso. O reforço de densidade da borda passou para o pé do morro. Tronco apoiado no ponto mais baixo em volta (−8 cm).
 - Pinheiros de longe (> 70 m): 5–6 saias mais juntas em vez de 3 bem separadas, que pareciam uma pilha de cones soltos.
+
+## Besta
+- Arma nova (data/weapons.json "crossbow", regras em data/damage.json "bolt"): clique com a besta armada ergue até o ombro
+  (0,28 s) e dispara ao soltar; clique descarregada gira a manivela por 2,6 s (anda a 40%, custa fôlego). Golpe, rolagem ou agarrão
+  interrompem a recarga e o virote volta para a bolsa.
+- Virote: 72 m/s, queda menor que a flecha, `pierce` 0,5 tira metade do que placa e malha absorvem (o gibão não). Peito couraçado
+  ~41 de dano (flecha ~5, resvala); sem armadura ~75. Na cabeça com elmo fechado limita a 50, sem crítico. Segura mais o equilíbrio
+  e empurra mais que a flecha. Quebra 40% das vezes; o que fica no chão volta para quem tem besta.
+- Classe Besteiro (capacete de chapéu, brigantina, calças de malha, besta + adaga no 3), 10 virotes (máx. 20). Saque: besta em
+  casa, carroça, acampamento, baú e suporte de armas; virotes em barril, casa, carroça, acampamento e baú. Só uma arma de longe
+  por vez no saque; a troca considera a munição.
+- Modelo próprio (render/crossbow.ts): coronha, arco de aço, estribo, noz, gatilho, corda que estica durante a recarga e virote
+  em cima quando armada. Painel de teclas, mira ("recarregando N%", "pronta: solte para disparar") e HUD com virotes.
+- IA: o bot de besta recua enquanto recarrega, recarrega longe (> 5 m) e mira com a queda do virote. Testes em besta.test.ts.

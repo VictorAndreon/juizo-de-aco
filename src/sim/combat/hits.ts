@@ -315,7 +315,7 @@ export class HitSystem {
     let powerMul = 1;
     if (wt0.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt0.headFrom ?? 0.8)) { kind = 'blunt'; powerMul = HAFT_POWER; }
-      else if (wt0.head === 'mace' || wt0.head === 'bow') kind = 'blunt';
+      else if (wt0.head === 'mace' || wt0.head === 'bow' || wt0.head === 'crossbow') kind = 'blunt';
     }
     // gume: componente do movimento perpendicular à lâmina alinhada ao fio
     const along = vDot(vd, bl.dir);
@@ -376,7 +376,7 @@ export class HitSystem {
     let mul = kind === 'cut' ? wt.cut : kind === 'thrust' ? wt.thrust : wt.blunt;
     if (wt.head && best < N_BLADE) {
       if ((best + 1) / N_BLADE < (wt.headFrom ?? 0.8)) { kind = 'blunt'; mul = wt.blunt * HAFT_POWER; }
-      else if (wt.head === 'mace' || wt.head === 'bow') { kind = 'blunt'; mul = wt.blunt; }
+      else if (wt.head === 'mace' || wt.head === 'bow' || wt.head === 'crossbow') { kind = 'blunt'; mul = wt.blunt; }
     }
     const base = kind === 'thrust' ? 30 : kind === 'cut' ? 26 : 18;
     const dmg = base * Math.max(0.2, mul) * clamp(DM.pow(bestSp / 11, 1.3), 0.25, 2.6) * c.power * (neck ? 1.35 : 1);

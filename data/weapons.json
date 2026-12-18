@@ -21,7 +21,10 @@
       "head": "spear", "headFrom": 0.84 },
     "bow": { "name": "Arco longo", "hands": 2, "bladeLength": 0.82, "reach": 1.2, "bladeWidth": 0.035, "gripLength": 0.12, "guardWidth": 0.04, "mass": 0.8,
       "speed": 1.0, "cut": 0, "thrust": 0.2, "blunt": 0.3, "decap": false, "stamina": 0.7, "durability": 90, "tier": 2,
-      "head": "bow", "headFrom": 0 }
+      "head": "bow", "headFrom": 0 },
+    "crossbow": { "name": "Besta", "hands": 2, "bladeLength": 0.72, "reach": 1.2, "bladeWidth": 0.05, "gripLength": 0.12, "guardWidth": 0.06, "mass": 3.6,
+      "speed": 0.95, "cut": 0, "thrust": 0.2, "blunt": 0.55, "decap": false, "stamina": 0.9, "durability": 120, "tier": 2,
+      "head": "crossbow", "headFrom": 0 }
   },
   "qualities": {
     "rusty": { "name": "enferrujada", "sharp": 0.72, "durability": 0.6, "speed": 0.97, "weight": 1.0 },

@@ -1,7 +1,7 @@
 // Regras do battle royale na sim: muralha de fogo, saque, cadáveres, colocação, abates e fim da partida.
 // Determinístico pela seed; render/UI só leem (zone, containers, placements, kills, winner).
 import { DT } from '../constants.ts';
-import { ARROW, LOOT, PIECES } from '../data.ts';
+import { ARROW, BOLT, LOOT, PIECES } from '../data.ts';
 import { v3, vCopy } from '../math.ts';
 import { Rng } from '../rng.ts';
 import { B, type Region } from '../skeleton.ts';
@@ -242,6 +242,10 @@ export class BattleRoyale {
         const take = Math.min(it.n, ARROW.max - k.eq.arrows);
         k.eq.arrows += take;
         if (take < it.n) c.items.push({ kind: 'arrows', uid: 0, n: it.n - take });
+      } else if (it.kind === 'bolts') {
+        const take = Math.min(it.n, BOLT.max - k.eq.bolts);
+        k.eq.bolts += take;
+        if (take < it.n) c.items.push({ kind: 'bolts', uid: 0, n: it.n - take });
       } else if (it.kind === 'armor') {
         const slot = PIECES[it.piece].slot;
         const old = k.eq.armor[slot];
@@ -265,6 +269,7 @@ export class BattleRoyale {
       const e = dead.eq;
       if (it.kind === 'bandage' && e.bandages > 0) { e.bandages--; return; }
       if (it.kind === 'arrows' && e.arrows > 0) { e.arrows = 0; return; }
+      if (it.kind === 'bolts' && e.bolts > 0) { e.bolts = 0; return; }
       if (it.kind === 'armor') { const s = PIECES[it.piece].slot; if (e.armor[s] === it) { e.armor[s] = null; return; } }
       if (it.kind === 'weapon') {
         if (e.dagger === it) { e.dagger = null; if (e.active === 2) e.active = -1; return; }

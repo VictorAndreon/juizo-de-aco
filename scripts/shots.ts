@@ -54,6 +54,11 @@ export const SCENES: Record<string, string> = {
   'arco-acerto': 'scene=duel&shot=duelo&loadout=archer&foe=gambeson&diff=campeao&seed=3&min=2',
   'arco-perto-lado': 'scene=duel&shot=duelo&loadout=archer&foe=mail&diff=campeao&seed=3&min=3&stop=draw&cam=orbit&oy=1.57&od=2.2',
   'arco-perto-frente': 'scene=duel&shot=duelo&loadout=archer&foe=mail&diff=campeao&seed=3&min=3&stop=draw&cam=orbit&oy=2.6&od=2.4',
+  // besteiro: mirando no ombro (de lado e de frente) e girando a manivela
+  'besta-mira': 'scene=duel&shot=duelo&loadout=crossbowman&foe=mail&diff=campeao&seed=3&min=2&stop=draw',
+  'besta-mira-lado': 'scene=duel&shot=duelo&loadout=crossbowman&foe=mail&diff=campeao&seed=3&min=2&stop=draw&cam=orbit&oy=1.57&od=2.2',
+  'besta-recarga': 'scene=duel&shot=duelo&loadout=crossbowman&foe=mail&diff=campeao&seed=3&min=2&stop=reload&cam=orbit&oy=2.2&od=2.4',
+  'besta-br': 'shot=br&seed=7&at=150&zs=0.3',
   'arco-contra': 'scene=duel&shot=duelo&loadout=duelist&foe=archer&diff=campeao&seed=3&min=9&at=9',
   'menu-duelo': 'shot=menu&panel=duel',
   // defesa: aviso do golpe (anel do tempo do parry) e o instante de um aparo perfeito

@@ -7,5 +7,6 @@
   "axeman": { "pieces": ["coif", "hauberk", "mailsleeves", "gauntlets", "chausses"], "weapon": "axe", "quality": "common" },
   "maceman": { "pieces": ["bascinet", "cuirass", "vambraces", "gauntlets", "greaves"], "weapon": "mace", "quality": "common" },
   "spearman": { "pieces": ["kettle", "brigandine", "mailsleeves", "mailmitts", "chausses"], "weapon": "spear", "quality": "common" },
-  "archer": { "pieces": ["kettle", "chausses"], "weapon": "bow", "quality": "common" }
+  "archer": { "pieces": ["kettle", "chausses"], "weapon": "bow", "quality": "common" },
+  "crossbowman": { "pieces": ["kettle", "brigandine", "chausses"], "weapon": "crossbow", "quality": "common" }
 }

@@ -74,14 +74,32 @@ export function keyRows(c: HintCtx): Row[] {
   if (me.mount >= 0 && c.ride) {
     const r = c.ride;
     g = 'Ataque';
-    add('Esq', !armed ? 'sem arma' : r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : head === 'bow' ? 'segurar: tensionar' : 'golpe montado', armed, r.gallop && fd < 8);
+    add('Esq', !armed ? 'sem arma' : r.gallop ? 'golpe a galope (mais forte)' : head === 'spear' ? 'estocar do cavalo' : head === 'bow' ? 'segurar: tensionar' : head === 'crossbow' ? (me.eq.weapon!.loaded ? 'segurar: mirar, soltar: disparar' : 'recarregar (devagar)') : 'golpe montado', armed, r.gallop && fd < 8);
     add('Espaço', 'empinar e pisotear', true, fd < 3);
     g = 'Defesa';
     add('Dir', 'guarda', armed, false);
     g = 'Cavalo';
     add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.stamina >= 15, r.gallop && fd < 12);
     add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)', r.slow);
-    add('Tab', head === 'bow' ? bowTab : tabText);
+    add('Tab', head === 'bow' || head === 'crossbow' ? bowTab : tabText);
+    return rows;
+  }
+
+  if (head === 'crossbow') {
+    const bolts = me.eq.bolts, loaded = !!me.eq.weapon!.loaded, aiming = cb.act === 'draw' && cb.phase === 'wind';
+    g = 'Besta';
+    if (cb.act === 'reload') add('Esq', `recarregando… (${bolts} virotes na bolsa)`, false);
+    else if (aiming) add('Soltar Esq', cb.draw >= 1 ? 'disparar' : 'disparar (erguendo)', true, cb.draw >= 1);
+    else if (loaded) add('Esq', `segurar: mirar, soltar: disparar (+${bolts} virotes)`, free, fd < 40 && fd > 4);
+    else add('Esq', bolts > 0 ? `recarregar, 2,6 s (${bolts} virotes)` : 'sem virotes: pancada com a besta', free && bolts > 0, bolts > 0 && fd > 6);
+    add('Dir', 'guarda');
+    add('3', me.eq.dagger ? 'sacar a adaga' : 'sem adaga', !!me.eq.dagger && free, fd < 3.5);
+    g = 'Movimento';
+    add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', bowTab, true, !!c.bowTrack);
+    if (c.bowTrack) add('Mouse', 'mira em volta do alvo (queda, adiantar)');
+    if (c.freeCam) add('Alt', 'olhar em volta');
+    g = 'Itens';
+    eRow(); bRow();
     return rows;
   }
 

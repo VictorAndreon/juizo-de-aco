@@ -461,6 +461,13 @@ export class AudioEngine {
           break;
         }
         case 'arrowShot':
+          if (e.bolt) {
+            // besta: o arco de aço estala seco, o virote zune grave
+            this.sfx('clank', e.pos, 0.7, { rate: 1.5, send: 0.2 });
+            this.sfx('creak', e.pos, 0.6, { rate: 1.2, send: 0.15 });
+            this.sfx('whoosh', e.pos, 0.6, { rate: 1.2, send: 0.18 });
+            break;
+          }
           // corda batendo no braço do arco + o assobio da flecha
           this.sfx('creak', e.pos, 0.35 + e.power * 0.3, { rate: 1.9, send: 0.12 });
           this.sfx('whoosh', e.pos, 0.3 + e.power * 0.4, { rate: 1.6, send: 0.15 });

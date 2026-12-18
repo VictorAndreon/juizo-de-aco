@@ -195,7 +195,9 @@ export class Hud {
       const w = me.eq.weapon;
       const grip = me.combat.grip === 'half' ? ' · meia-espada' : me.combat.grip === 'mordschlag' ? ' · mordschlag' : '';
       const bow = me.eq.swords.some((x) => x?.type === 'bow');
-      const quiver = bow ? ` · ${me.eq.arrows} flecha${me.eq.arrows === 1 ? '' : 's'}` : '';
+      const xb = me.eq.swords.find((x) => x?.type === 'crossbow');
+      const quiver = (bow ? ` · ${me.eq.arrows} flecha${me.eq.arrows === 1 ? '' : 's'}` : '')
+        + (xb ? ` · ${me.eq.bolts} virote${me.eq.bolts === 1 ? '' : 's'}${xb.loaded ? ' (+1 armado)' : ''}` : '');
       this.els.weapon.textContent = (w ? `${weaponName(w.type)}${grip}` : 'desarmado') + quiver;
     }
     this.els.foe.classList.toggle('hidden', !foe);
@@ -437,7 +439,7 @@ export class Hud {
 }
 
 function weaponName(t: string): string {
-  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante', axe: 'Machado dinamarquês', mace: 'Maça flangeada', spear: 'Lança', bow: 'Arco longo' } as Record<string, string>)[t] ?? t;
+  return ({ dagger: 'Adaga', arming: 'Espada de armas', bastard: 'Espada de mão e meia', longsword: 'Espada longa', montante: 'Montante', axe: 'Machado dinamarquês', mace: 'Maça flangeada', spear: 'Lança', bow: 'Arco longo', crossbow: 'Besta' } as Record<string, string>)[t] ?? t;
 }
 
 /** Nível médio da armadura em texto (menu). */

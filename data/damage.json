@@ -4,6 +4,9 @@
   "arrow": { "comment": "Arco: segurar o clique tensiona (drawSec até o máximo), soltar atira. Velocidade da flecha de speedMin a speedMax conforme a tensão; o dano usa a tabela de estocada com a velocidade multiplicada por speedScale (flecha leve: 58 m/s pesa como estocada de ~10 m/s) e força power. Segurar tensionado gasta holdCost de fôlego por segundo; sem fôlego a mira treme (sway rad). Flechas no chão: pickup m para pegar de volta, breakChance de quebrar ao cravar.",
     "drawSec": 0.8, "minDraw": 0.3, "speedMin": 20, "speedMax": 58, "speedScale": 0.17, "power": 0.95, "maxDamage": 62, "gravity": 9.81,
     "holdCost": 6, "sway": 0.035, "recover": 0.35, "start": 16, "max": 30, "pickup": 1.1, "breakChance": 0.3, "quiver": [6, 12], "life": 90 },
+  "bolt": { "comment": "Besta: clique com ela descarregada recarrega (reloadSec parado ou andando devagar; golpe recebido interrompe e o virote volta para a bolsa). Carregada: segurar o clique ergue e mira (aimSec), soltar dispara. Virote mais rápido e pesado que a flecha: speed fixo, speedScale e power maiores, e pierce tira essa fração da absorção da malha e da placa (fura a placa onde a flecha resvala). maxDamage fora da cabeça; no elmo de placa (fora do visor) até headMax, para não matar de um tiro só.",
+    "reloadSec": 2.6, "aimSec": 0.28, "speed": 72, "speedScale": 0.17, "power": 1.1, "pierce": 0.5, "maxDamage": 80, "headMax": 50, "gravity": 9.81,
+    "sway": 0.012, "recover": 0.3, "start": 10, "max": 20, "pickup": 1.1, "breakChance": 0.4, "quiver": [4, 8], "life": 90 },
   "kinds": {
     "cut": { "base": 30, "vRef": 12, "expo": 1.6, "minSpeed": 4.5, "balance": 1.0, "impulse": 1.0 },
     "thrust": { "base": 40, "vRef": 7, "expo": 1.4, "minSpeed": 2.5, "balance": 0.7, "impulse": 0.8 },

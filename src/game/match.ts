@@ -80,6 +80,7 @@ export const LOADOUT_INFO: Record<string, { name: string; desc: string }> = {
   maceman: { name: 'Maceiro', desc: 'couraça, maça flangeada: amassa a placa e atordoa' },
   spearman: { name: 'Lanceiro', desc: 'brigantina, lança: estoca de longe' },
   archer: { name: 'Arqueiro', desc: 'chapéu de ferro, arco longo: atira de longe, adaga de perto' },
+  crossbowman: { name: 'Besteiro', desc: 'brigantina, besta: virote que fura a placa, recarga lenta' },
   gambeson: { name: 'Gibão', desc: 'só o gibão acolchoado e a adaga' },
 };
 

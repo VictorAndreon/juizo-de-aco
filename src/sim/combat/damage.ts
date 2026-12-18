@@ -32,6 +32,8 @@ export interface StrikeInput {
   roll: number; roll2: number;
   victimWeight: number;
   closedHelmet: boolean;
+  /** fração da absorção da malha e da placa que o projétil vence (virote de besta); 0 = nada */
+  pierce?: number;
 }
 
 export interface PieceHit { item: ArmorItem; region: Region; amount: number }
@@ -121,7 +123,8 @@ export function computeStrike(s: StrikeInput): StrikeResult {
       const integ = (DMG.integrity as Record<string, number>)[kind] ?? 0.5;
       r.pieces.push({ item: L.item, region: s.region, amount: raw * remaining * integ });
     }
-    const a = (layer as unknown as Record<string, number>)[absorbKind] ?? 0;
+    let a = (layer as unknown as Record<string, number>)[absorbKind] ?? 0;
+    if (s.pierce && L.layer !== 'gambeson') a *= 1 - s.pierce;
     remaining *= 1 - a;
   }
   const regionMul = (DMG.regions as Record<string, number>)[s.region] ?? 1;

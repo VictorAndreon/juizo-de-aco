@@ -49,7 +49,7 @@ export interface KnightHost {
   /** Terminou de descer do cavalo. */
   finishDismount?(k: Knight): void;
   /** Solta uma flecha (arco) de `from` na direção yaw/pitch, tensão 0..1. */
-  shootArrow?(k: Knight, from: V3, yaw: number, pitch: number, draw: number): void;
+  shootArrow?(k: Knight, from: V3, yaw: number, pitch: number, draw: number, bolt?: boolean): void;
 }
 
 /** Marca de golpe na armadura/carne (amassado, corte), em coordenadas locais do osso. */
@@ -219,6 +219,8 @@ export class Knight {
     const wt = w ? WEAPONS[w.type] : null;
     // arco vai na mão esquerda (só visual/IK): a mão direita, que tem a solda da arma, fica com um toco
     if (wt?.head === 'bow') return { bladeLength: 0.14, bladeWidth: 0.02, gripLength: 0.06, guardWidth: 0.02, mass: 0.3 };
+    // besta: a coronha curta na mão (o arco de aço e o resto são visuais)
+    if (wt?.head === 'crossbow') return { bladeLength: 0.3, bladeWidth: 0.04, gripLength: 0.08, guardWidth: 0.05, mass: 1.2 };
     return wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null;
   }
 
@@ -267,7 +269,7 @@ export class Knight {
     const n = Equipment.fromLoadout(loadout), e = this.eq;
     for (const sl of Object.keys(e.armor) as (keyof typeof e.armor)[]) e.armor[sl] = n.armor[sl];
     e.swords[0] = n.swords[0]; e.swords[1] = n.swords[1]; e.dagger = n.dagger;
-    e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows;
+    e.active = n.active; e.bandages = n.bandages; e.arrows = n.arrows; e.bolts = n.bolts;
     this.onArmorChanged();
     // o ragdoll já foi refeito pela armadura, com a arma nova
     this.onWeaponChanged(false);
@@ -364,7 +366,7 @@ export class Knight {
     const lock = input.lockTarget >= 0 ? k.host.knights[input.lockTarget] : null;
     if (lock && !lock.dead && lock !== k) aim = DM.atan2(lock.pos.x - k.pos.x, lock.pos.z - k.pos.z);
     // com arco o tronco gira mais na sela (atirar de lado, como arqueiro montado)
-    const twist = k.combat.bow ? 1.5 : 1.15;
+    const twist = k.combat.ranged ? 1.5 : 1.15;
     const target = h.yaw + clamp(wrapAngle(aim - h.yaw), -twist, twist) * s;
     k.yaw = wrapAngle(k.yaw + clamp(wrapAngle(target - k.yaw), -8 * DT, 8 * DT));
     qFromYaw(k.yawQ, k.yaw);
@@ -635,6 +637,7 @@ export class Knight {
       desired = (sprint ? run : jog ? jogV : walk) * mag * k.speedMul;
       if (k.stun > 0) desired *= 0.35;
       if (k.combat.act === 'draw') desired *= k.combat.phase === 'wind' ? 0.5 : 0.75; // tensionando o arco: passo curto
+      if (k.combat.act === 'reload') desired *= 0.4; // girando a manivela da besta: quase parado
       const limp = Math.max(k.anim.limpR, k.anim.limpL);
       desired *= 1 - limp * 0.45;
       if (mag > 1e-3) { tx = k.moveWorld.x / mag; tz = k.moveWorld.z / mag; }
@@ -731,7 +734,8 @@ export class Knight {
     if (!w || this.severed[B.HandR]) a.sword = null;
     a.freeLeftArm = !!(this.severed[B.HandL] || this.severed[B.ForearmL]);
     a.bowLeft = !!w && WEAPONS[w.type].head === 'bow' && !a.freeLeftArm;
-    a.leftHandOffset = w ? -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45) : -0.1;
+    // besta: a esquerda segura a coronha à frente da direita
+    a.leftHandOffset = w ? (WEAPONS[w.type].head === 'crossbow' ? 0.3 : -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45)) : -0.1;
     a.legless = this.legless();
     if (this.state === 'getup') {
       a.captured = this.captured;

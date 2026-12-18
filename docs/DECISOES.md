@@ -516,3 +516,29 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   resto do corpo já trata a arma na direita. Flechas são simulação pura (determinísticas, rede e replay valem).
 - Equilíbrio: tensão máxima em 0,8 s, fôlego ao segurar, munição limitada e recolhível, dano baixo contra placa e
   corpo-a-corpo fraco (pancada com o arco ou adaga). Ajustes em `data/damage.json` bloco `arrow`.
+
+## Peso do golpe, fluxo do corpo, empunhadura e estribo (18/12/2026)
+- **Ponta fora do chão** (`keepTipOffGround`, animator.ts): no corte baixo o fantasma desenhava a ponta do montante
+  abaixo do chão; a lâmina real raspava, soltava e chicoteava a 29–43 m/s. Agora a ponta fica a ≥ 10 cm do chão
+  (`bladeReach` no AnimInput). Dano igual em 34/42 casos da bancada; só caíram os cortes que tocavam o chão.
+- **"Força máxima no braço" descartada:** limitar a força/torque do assist da mão quase não muda a velocidade da ponta
+  (os motores do braço nem saturam) e o limite de torque deixa o corte alto mais rápido. Sem assist nenhum o montante fica
+  mais lento que a espada, mas o corpo não acompanha (passa 1,5–2,8 m do ponto final).
+- **Correção do centro de massa no assist da mão** (puxar o centro de massa, não a origem do osso) achada e deixada de
+  fora: rastreia melhor (0,47 → 0,33 m) mas muda o dano (+30 %, mais golpes na cabeça) e quebra `comandos.test`.
+- **Tronco antes do braço** (`cutTwist`, moves.ts): o peito gira com smoothstep(0; 0,7) do golpe em vez de 0,2–0,85, e
+  a espada é desenhada contra o giro antigo (`swordTwistYaw/Pitch` giram o referencial do peito em `armsIK`). Assim o
+  caminho da lâmina, o alcance, o instante do contato e o dano não mudam. Varredura (dano em 144 golpes): quanto mais
+  adiantado o peito, mais golpes na cabeça (+33 % no mais forte); o escolhido dá +2 %. Peito no pico da ponta 0,50 → 0,69.
+- **Empunhadura** (`leftArmToHilt` + `holdHilt`): a mão esquerda física ficava 11–14 cm fora do cabo (mediana; pior
+  ~48 cm), porque o braço seguia o fantasma e o pulso físico (junta 70°/40°) dobra menos que os 100° do animador. O braço
+  esquerdo agora é refeito contra o corpo físico mirando o cabo da arma real, com pulso até 60° e um termo integral no
+  referencial do peito (0,15; teto 15 cm), e a mão é puxada para o cabo (ganho 0,9). Mediana 4–6 cm, p95 10–17 cm.
+  Armas de uma mão: dano idêntico; duas mãos: −4 % no total (golpes na borda do alcance). A mão direita tem a mesma
+  diferença de pulso (lâmina parada ~33° fora do fantasma) e ficou como está: mexer nela muda a geometria do combate.
+- `brutalidade.test` (execução pelo visor): a vítima largada caía de bruços ou de costas conforme a pose de pé; o teste
+  agora a empurra para trás depois da queda. Passa no código antigo e no novo.
+- **Estribo** (`mountedLegs`): a barriga do cavalo tem 0,5 m de largura na altura do joelho e a perna descia quase reta
+  do quadril: a canela entrava até 10 cm no flanco (o pé ficava por baixo da barriga). Pé 14 cm mais alto e 5 cm mais
+  para fora, joelho aberto (polo da IK para o lado); estribos do horseview seguem o pé. Canela 3–7 cm fora do flanco no
+  passo, trote e galope (`tests/estribo.test.ts`, mede contra a casca do tronco via `barrelHalfWidth`).

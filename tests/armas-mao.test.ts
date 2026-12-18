@@ -100,4 +100,29 @@ describe('arma na mão', () => {
     expect(gap).toBeLessThan(0.06);
     expect(over).toBe(0);
   }, 120_000);
+
+  it('arco puxado: a corda fica do lado de quem atira (a pé e a cavalo)', async () => {
+    // convenção do render (bow.ts): a corda fica no +Y da mão do arco; o -Y (nós dos dedos) aponta para o alvo.
+    // Antes a pose punha o -Y para o alvo e o modelo desenhava a corda no -Y: ela ia para a frente do arco.
+    for (const mounted of [false, true]) {
+      const sim = await Sim.create({ seed: 3, mode: 'sandbox', world: flatWorld() });
+      const k = sim.addKnight({ x: 0, y: 0, z: 0 }, 0, 'archer', 'A');
+      if (mounted) sim.mountHorse(k, sim.addHorse({ x: 1.2, y: 0, z: 0 }, 0));
+      let n = 0;
+      for (let i = 0; i < 260; i++) {
+        const inp = neutralInput(0);
+        if (i > 40 && i % 100 < 75) inp.buttons |= BTN.ATTACK;
+        inp.pitch = Math.sin(i * 0.03) * 0.6;
+        sim.step([inp]);
+        if (k.combat.act !== 'draw' || k.combat.draw < 0.5) continue;
+        const b = k.body, s = qRot({ x: 0, y: 0, z: 0 }, b.rot[B.HandL], { x: 0, y: 1, z: 0 });
+        const tx = b.pos[B.HandR].x - b.pos[B.HandL].x, ty = b.pos[B.HandR].y - b.pos[B.HandL].y, tz = b.pos[B.HandR].z - b.pos[B.HandL].z;
+        const ang = Math.acos((s.x * tx + s.y * ty + s.z * tz) / Math.hypot(tx, ty, tz)) * 180 / Math.PI;
+        n++;
+        expect(ang, mounted ? 'a cavalo' : 'a pé').toBeLessThan(35);
+      }
+      expect(n).toBeGreaterThan(30);
+      sim.dispose();
+    }
+  }, 120_000);
 });

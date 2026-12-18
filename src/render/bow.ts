@@ -121,9 +121,16 @@ export class BowObject {
     for (const m of [h, u, l, this.strA, this.strB, aw, af, ah]) m.castShadow = true;
     // inclinado como o arqueiro segura (ponta de cima para fora): o braço de cima sai de trás da cabeça
     const cant = new THREE.Group();
-    cant.rotation.y = CANT;
+    cant.rotation.y = -CANT;
     cant.add(h, this.upper, this.lower, this.strA, this.strB, this.nocked);
-    this.group.add(cant);
+    // meia volta no eixo do cabo: o punho fecha com os nós dos dedos para o alvo (-Y da mão, como o fio da espada),
+    // então a corda fica do lado da palma (+Y da mão), voltada para o arqueiro. Sem isso a corda ficava na frente do
+    // arco e era puxada para longe de quem atira.
+    const flip = new THREE.Group();
+    flip.rotation.z = Math.PI;
+    flip.position.y = 2 * GY; // o cabo continua dentro do punho, em (0, GY, 0)
+    flip.add(cant);
+    this.group.add(flip);
     this.update(0, 0, false);
   }
 
@@ -142,7 +149,7 @@ export class BowObject {
     this.span(this.strB, _m, _b);
     this.nocked.visible = arrow;
     // ponta da flecha à frente do cabo; ela corre pelo lado do cabo
-    if (arrow) this.nocked.position.set(0.02, _m.y + ARROW_LEN, 0.035);
+    if (arrow) this.nocked.position.set(-0.02, _m.y + ARROW_LEN, 0.035);
   }
 
   private span(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) {

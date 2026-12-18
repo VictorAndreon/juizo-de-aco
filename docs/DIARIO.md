@@ -503,3 +503,12 @@
   - pulso: algumas poses pediam o pulso dobrado 130–170° (a junta física para muito antes). Acima de 100° a mão rola em torno da lâmina o mínimo necessário: a ponta continua apontando para o mesmo lugar, só o fio gira.
 - Medido (lâmina do corpo × da animação, 6 s golpeando): antes 20–120 quadros com a arma >90° fora, até 180°; agora nenhum, pior desvio < 80°.
 - `tests/armas-mao.test.ts`: troca a pé (adaga→lança, machado→lança, lança→espada, →montante), golpeando de perto, adaga (3) e volta, arco→espada e a cavalo: pulso < 10 cm e nenhuma arma invertida.
+
+## Arco invertido ao puxar
+- Ao tensionar, a corda aparecia na frente do arco e era puxada para longe de quem atira. A pose do arco (combat.ts) põe o -Y da mão
+  (nós dos dedos, como o fio da espada) para o alvo, e o modelo (bow.ts) desenhava a corda justamente no -Y. Medido: o lado da corda
+  apontava ~170° longe da mão direita durante toda a puxada, a pé e a cavalo.
+- Correção no modelo: meia volta no eixo do cabo (o cabo segue dentro do punho, em (0, GY, 0)); inclinação e lado da flecha refeitos
+  para continuar "ponta de cima para fora, flecha à esquerda". Arco em repouso agora com os nós dos dedos para baixo e a corda para cima:
+  a mão física para de brigar com o fantasma (desvio 42° → 0°).
+- Teste novo em armas-mao: com o arco puxado a ≥50%, o +Y da mão do arco aponta para a mão da corda (< 35°), a pé e montado.

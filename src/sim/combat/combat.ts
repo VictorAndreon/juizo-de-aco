@@ -59,8 +59,8 @@ export const COMBO_FINISH = { axe: 1.3, mace: 1.2, spear: 1.35 };
 
 const _tmp = newSwordPose();
 
-/** Arco em repouso: na mão, de lado, a ponta de cima para a frente. */
-const BOW_IDLE: SwordPose = swordPose(v3(-0.2, -0.3, 0.16), v3(-0.15, 0.6, 0.78), v3(0.9, 0.1, 0.1));
+/** Arco em repouso: na mão, de lado, a ponta de cima para a frente; nós dos dedos para baixo, corda para cima. */
+const BOW_IDLE: SwordPose = swordPose(v3(-0.2, -0.3, 0.16), v3(-0.15, 0.6, 0.78), v3(0, -1, 0));
 /** Arco no alto, braço estendido na altura do ombro (antes de girar pela mira). */
 const BOW_AIM_P = v3(-0.09, 0.26, 0.62), BOW_AIM_D = v3(0.05, 1, -0.05), BOW_AIM_E = v3(0, 0, 1);
 /** onde gira a mira vertical (entre os ombros), no referencial do peito */

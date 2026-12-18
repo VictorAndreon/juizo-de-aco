@@ -17,6 +17,8 @@ export interface HintCtx {
   locked: boolean;
   /** câmera livre: mostra o recuo com corte e o travar como modo duelo */
   freeCam?: boolean;
+  /** arco: Tab está seguindo um alvo */
+  bowTrack?: boolean;
   /** cavalo livre ao alcance de E */
   horseNear?: boolean;
   /** montado: andamento e fôlego do cavalo (0..100); slow = devagar o bastante para desmontar */
@@ -59,6 +61,7 @@ export function keyRows(c: HintCtx): Row[] {
   const threat = c.threat;
   const n = me.eq.bandages, bleeding = me.bleed > 0.05;
   const tabText = c.locked ? 'soltar a trava' : fd < 14 ? (c.freeCam ? 'travar (modo duelo)' : 'travar no alvo') : 'virar para trás';
+  const bowTab = c.bowTrack ? 'soltar o alvo' : fd < 25 ? 'seguir o alvo do centro' : 'seguir alvo (ninguém: virar)';
   const eRow = () => {
     // E faz uma coisa por vez: executar > saquear > montar
     if (exec) add('E', 'executar', true, true);
@@ -78,7 +81,7 @@ export function keyRows(c: HintCtx): Row[] {
     g = 'Cavalo';
     add('Shift', r.stamina < 15 ? 'cavalo sem fôlego' : 'galopar (atropela)', r.stamina >= 15, r.gallop && fd < 12);
     add('E', r.slow ? 'desmontar' : 'desmontar (pare antes)', r.slow);
-    add('Tab', head === 'bow' ? 'virar para trás' : tabText);
+    add('Tab', head === 'bow' ? bowTab : tabText);
     return rows;
   }
 
@@ -90,7 +93,8 @@ export function keyRows(c: HintCtx): Row[] {
     add('Dir', drawing ? 'desistir do tiro' : 'guarda');
     add('3', me.eq.dagger ? 'sacar a adaga' : 'sem adaga', !!me.eq.dagger && free, fd < 3.5);
     g = 'Movimento';
-    add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', 'virar para trás');
+    add('Shift', 'correr'); add('Espaço', 'rolar'); add('Tab', bowTab, true, !!c.bowTrack);
+    if (c.bowTrack) add('Mouse', 'mira em volta do alvo (queda, adiantar)');
     if (c.freeCam) add('Alt', 'olhar em volta');
     g = 'Itens';
     eRow(); bRow();

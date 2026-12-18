@@ -38,7 +38,7 @@ export class FireWall {
   /** distância da câmera à borda (áudio, HUD) */
   distance = 1e9;
 
-  constructor(scene: THREE.Scene, t: Heightfield, heights: THREE.Texture, particleScale: number) {
+  constructor(scene: THREE.Scene, t: Heightfield, heights: THREE.Texture, particleScale: number, withLight = true) {
     this.t = t;
     // cortina: u = ângulo (0..1), v = altura (0..1); a posição vem do shader (anel atual + chão)
     const geo = new THREE.PlaneGeometry(1, 1, SEG, 6);
@@ -94,7 +94,7 @@ export class FireWall {
     }
     // brasas: num arco de ~140 m em volta do ponto da borda mais perto da câmera
     {
-      const n = Math.round(700 * Math.max(0.4, Math.min(1.5, particleScale)));
+      const n = Math.round(700 * Math.max(0.25, Math.min(1.5, particleScale)));
       const A = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) A.set([Math.random() * 2 - 1, Math.random(), 0.12 + Math.random() * 0.25, Math.random() * 2 - 1], i * 4);
       const a = instancedBufferAttribute(new THREE.InstancedBufferAttribute(A, 4), 'vec4') as any;
@@ -118,7 +118,8 @@ export class FireWall {
     }
     this.light = new THREE.PointLight(0xff6a1c, 0, 70, 1.6);
     this.light.castShadow = false;
-    this.group.add(this.flames, this.smoke, this.embers, this.light);
+    this.group.add(this.flames, this.smoke, this.embers);
+    if (withLight) this.group.add(this.light);
     scene.add(this.group);
   }
 

@@ -12,7 +12,7 @@ export class Fires {
   private uUp = uniform(new THREE.Vector3(0, 1, 0));
 
   constructor(scene: THREE.Scene, defs: LightDef[], scale: number) {
-    const q = Math.max(0.5, Math.min(1.5, scale));
+    const q = Math.max(0.3, Math.min(1.5, scale));
     const items: number[][] = [];
     const add = (d: LightDef, flames: number, embers: number, size: number, height: number, spread: number) => {
       for (let i = 0; i < Math.round(flames * q); i++) {

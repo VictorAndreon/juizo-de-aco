@@ -77,6 +77,7 @@ export class Environment {
   applyShadowPreset() {
     const p = this.gfx.preset;
     const s = this.sun.shadow;
+    this.sun.castShadow = p.shadowCascades > 0;
     s.mapSize.set(p.shadowMapSize, p.shadowMapSize);
     s.bias = -0.0004;
     s.normalBias = 0.03;

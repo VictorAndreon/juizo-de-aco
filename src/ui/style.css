@@ -381,6 +381,14 @@ label.row input[type=text]:focus, .panel .n-code:focus { outline: none; border-c
 /* painel de teclas: o que dá para fazer agora, à direita */
 #keyhints { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
   pointer-events: none; font-size: 14px; color: var(--ink); text-shadow: 0 1px 2px #000; max-height: 82vh; overflow: hidden; }
+body.br-on #keyhints { top: 60px; transform: none; max-height: calc(100vh - 290px); }
+@media (max-height: 860px) {
+  body.br-on #keyhints { font-size: 12.5px; gap: 0; }
+  body.br-on #keyhints .kh { padding: 1px 3px 1px 10px; }
+  body.br-on #keyhints .kg { margin-top: 3px; font-size: 9.5px; }
+  body.br-on #keyhints kbd { font-size: 11.5px; padding: 0 5px; min-width: 20px; }
+  body.br-on #keyhints .mouse { width: 14px; height: 19px; }
+}
 #keyhints .kh { display: flex; align-items: center; gap: 8px; padding: 2px 3px 2px 12px; background: linear-gradient(to left, rgba(0,0,0,0.5), rgba(0,0,0,0)); transition: opacity 0.12s; }
 #keyhints .kg { font-family: 'Cinzel', serif; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 6px 4px 1px 0; }
 #keyhints .kg:first-child { margin-top: 0; }

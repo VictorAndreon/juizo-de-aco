@@ -210,7 +210,7 @@ export class Gfx {
     let out: any = renderOutput(vec4(color.rgb.mul(this.uFx.exposure), 1));
     if (p.aa === 'fxaa') tryFeature('fxaa', () => { out = fxaa(out); });
     // LUT
-    tryFeature('lut', () => {
+    if (!p.lite) tryFeature('lut', () => {
       this.lut ??= this.makeLUT();
       out = lut3D(out, texture3D(this.lut) as any, 24, float(1));
     });
@@ -227,7 +227,7 @@ export class Gfx {
     rgb = mix(rgb, rgb.mul(vec3(0.45, 0.02, 0.02)), fx.splat.mul(smoothstep(0.45, 0.95, r.add(sin(uv.x.mul(23)).mul(0.04)).add(sin(uv.y.mul(17)).mul(0.04)))));
     rgb = rgb.add(vec3(0.75, 0.8, 0.95).mul(fx.flash));
     const n = fract(sin(dot(uv.add(fract(time.mul(0.37))), vec2(12.9898, 78.233))).mul(43758.5453));
-    rgb = rgb.add(n.sub(0.5).mul(fx.grain));
+    if (!p.lite) rgb = rgb.add(n.sub(0.5).mul(fx.grain));
     let final: any = dbg.includes('screenfx') ? out : vec4(rgb, 1);
     this.pipeline.outputNode = final;
     this.pipeline.needsUpdate = true;

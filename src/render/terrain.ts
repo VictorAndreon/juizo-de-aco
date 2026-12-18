@@ -39,7 +39,7 @@ export class TerrainView {
   lodBias = 1;
   readonly splatTex: THREE.DataTexture;
 
-  constructor(scene: THREE.Scene, t: Heightfield, opts: { normalMaps: boolean }) {
+  constructor(scene: THREE.Scene, t: Heightfield, opts: { normalMaps: boolean; cheap?: boolean }) {
     this.t = t;
     this.normals = computeNormals(t);
     this.splatTex = new THREE.DataTexture(t.splat ?? new Uint8Array(t.res * t.res * 4).fill(64), t.res, t.res, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -47,7 +47,7 @@ export class TerrainView {
     this.splatTex.wrapS = this.splatTex.wrapT = THREE.ClampToEdgeWrapping;
     this.splatTex.generateMipmaps = false;
     this.splatTex.needsUpdate = true;
-    this.material = terrainMaterial(t, this.splatTex, opts.normalMaps);
+    this.material = opts.cheap ? cheapTerrainMaterial(t, this.splatTex) : terrainMaterial(t, this.splatTex, opts.normalMaps);
     const n = Math.ceil((t.res - 1) / CHUNK);
     const c = cellSize(t);
     for (let cj = 0; cj < n; cj++) for (let ci = 0; ci < n; ci++) {
@@ -153,6 +153,32 @@ function computeNormals(t: Heightfield): Float32Array {
     out[(j * r + i) * 3] = nx / l; out[(j * r + i) * 3 + 1] = 1 / l; out[(j * r + i) * 3 + 2] = nz / l;
   }
   return out;
+}
+
+/**
+ * Terreno do preset Mínimo: as quatro cores misturadas direto pelo splat (5 leituras de textura por pixel em vez de ~17),
+ * uma mancha grande para quebrar a repetição, molhado só escurecendo; cinza e brasas fora da muralha continuam.
+ */
+function cheapTerrainMaterial(t: Heightfield, splat: THREE.Texture): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial();
+  const sets = [matSet('mud'), matSet('grass_dead'), matSet('rock'), matSet('ash')];
+  const scales = [3.2, 2.6, 7, 3.6];
+  const p = positionWorld.xz;
+  const suv = p.sub(vec2(t.originX, t.originZ)).div(t.size).mul((t.res - 1) / t.res).add(0.5 / t.res);
+  const w = texture(splat, suv);
+  const sum = w.r.add(w.g).add(w.b).add(w.a).add(1e-4);
+  const alb = sets.map((s, i) => texture(s.map, p.div(scales[i])).rgb);
+  let albedo: any = alb[0].mul(w.r).add(alb[1].mul(w.g)).add(alb[2].mul(w.b)).add(alb[3].mul(w.a)).div(sum);
+  const noise = tex('noise_rgba');
+  albedo = albedo.mul(mix(float(0.85), float(1.25), texture(noise, p.div(60)).r));
+  albedo = albedo.mul(mix(float(1), float(0.6), clamp(wetness.mul(0.8), 0, 1)));
+  const burnt = burntAt(p);
+  albedo = mix(albedo, vec3(0.045, 0.042, 0.04), burnt.mul(0.92));
+  m.emissiveNode = vec3(1.0, 0.32, 0.05).mul(emberBand(p)).mul(1.1);
+  m.colorNode = albedo;
+  m.roughnessNode = mix(float(0.92), float(0.35), clamp(wetness, 0, 1));
+  m.metalnessNode = float(0);
+  return m;
 }
 
 /** Material do terreno. Splat em textura (lama, grama morta, pedra, cinza) + altura das texturas para a borda. */

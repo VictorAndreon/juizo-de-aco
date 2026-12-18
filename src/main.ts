@@ -14,7 +14,8 @@ import { aimCast, bowAimAt, bowMuzzle, type AimHit } from './sim/combat/arrows.t
 import { PerfTuner } from './render/perf.ts';
 import { PRESETS, savedPreset, savePreset, type PresetName } from './render/presets.ts';
 import { Rain } from './render/rain.ts';
-import { wetness } from './render/materials.ts';
+import { matQuality, wetness } from './render/materials.ts';
+import { BlobShadows } from './render/blobshadow.ts';
 import { Fx } from './render/fx.ts';
 import { Gore } from './render/gore.ts';
 import { CineCam } from './render/cinecam.ts';
@@ -50,13 +51,13 @@ import { CHAMPIONS, afterBout, championById, championDiff, currentChampion, newT
 import { TourneyBanner } from './ui/tourneyui.ts';
 import { TeamHud, TEAM_NAMES } from './ui/teamhud.ts';
 import { NetClient } from './net/client.ts';
-import { rayPick, zoneOf, ZONE_LABEL, softPick, heightOnBody, type AimBody } from './ui/freecam.ts';
+import { rayPick, zoneOf, ZONE_LABEL, softPick, heightOnBody, bowTrackStep, type AimBody, type BowTrack } from './ui/freecam.ts';
 import { lockPick, lockSwitch } from './ui/target.ts';
 import { wrapAngle } from './sim/math.ts';
 import { NET_PORT, type NetMode } from './net/proto.ts';
 
 declare global {
-  interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match } }
+  interface Window { __juizo: { ready: boolean; frames: number; errors: string[]; info?: () => unknown; bench?: unknown; sim?: unknown; match?: Match; loop?: { simMs: number } } }
 }
 window.__juizo = { ready: false, frames: 0, errors: [] };
 window.addEventListener('error', (e) => window.__juizo.errors.push(String(e.message)));
@@ -120,6 +121,8 @@ class Views {
   readonly wall: FireWall | null = null;
   readonly bodyFire: BodyFire | null = null;
   readonly loot: LootView | null = null;
+  /** sombra falsa sob cada um quando não há mapa de sombra (Mínimo) */
+  readonly blobs: BlobShadows | null = null;
   readonly ground: (x: number, z: number) => number;
   private heightTex: THREE.DataTexture | null = null;
   constructor(gfx: Gfx, m: Match) {
@@ -129,7 +132,7 @@ class Views {
     this.wv.build(w, this.ground);
     this.wv.drawDistance = pr.drawDistance;
     if (t) {
-      this.terrain = new TerrainView(gfx.scene, t, { normalMaps: pr.name !== 'baixo' });
+      this.terrain = new TerrainView(gfx.scene, t, { normalMaps: pr.name !== 'baixo' && pr.name !== 'minimo', cheap: pr.name === 'minimo' });
       this.terrain.lodBias = pr.lodBias;
       this.heightTex = heightTexture(t);
       const gc = Math.round(9000 * pr.vegetationDensity), gr = 14 + 22 * Math.min(1, pr.vegetationDensity);
@@ -143,6 +146,7 @@ class Views {
     if (w.water?.length) this.water = new WaterView(gfx.scene, w.water);
     if (w.lights.some((l) => l.kind === 'fire')) this.smoke = new Smoke(gfx.scene, w.lights, pr.particleScale);
     this.kv = new KnightsView(gfx.scene);
+    if (pr.shadowCascades === 0) this.blobs = new BlobShadows(gfx.scene);
     this.arrows = new ArrowsView(gfx.scene);
     this.horses = new HorsesView(gfx.scene);
     this.fx = new Fx(gfx);
@@ -150,7 +154,7 @@ class Views {
     this.gore.groundAt = this.ground;
     this.fx.groundAt = this.ground;
     if (m.sim.br && t && this.heightTex) {
-      this.wall = new FireWall(gfx.scene, t, this.heightTex, pr.particleScale);
+      this.wall = new FireWall(gfx.scene, t, this.heightTex, pr.particleScale, pr.maxPointLights > 0);
       this.bodyFire = new BodyFire(gfx.scene);
       this.loot = new LootView(gfx.scene, m.sim.br);
     }
@@ -162,6 +166,7 @@ class Views {
       this.bodyFire?.update(dt, m.sim, cam, (id, b) => this.kv.bonePos(id, b));
       this.loot?.update(dt, cam.position);
     }
+    this.blobs?.update(m.sim, this.ground, (id, b) => this.kv.bonePos(id, b));
     this.terrain?.update(cam.position);
     this.trees?.update(cam);
     this.grass?.update(cam.position);
@@ -172,7 +177,7 @@ class Views {
   dispose() {
     this.wv.dispose(); this.kv.dispose(); this.arrows.dispose(); this.horses.dispose(); this.fx.dispose(); this.gore.dispose();
     this.terrain?.dispose(); this.trees?.dispose(); this.grass?.dispose(); this.water?.dispose(); this.smoke?.dispose(); this.heightTex?.dispose();
-    this.wall?.dispose(); this.bodyFire?.dispose(); this.loot?.dispose();
+    this.wall?.dispose(); this.bodyFire?.dispose(); this.loot?.dispose(); this.blobs?.dispose();
   }
 }
 
@@ -189,6 +194,7 @@ const MENU_PAIRS: [string, string][] = [['duelist', 'fullplate'], ['brute', 'mai
 async function boot() {
   const presetParam = params.get('preset') as PresetName | null;
   const preset: PresetName = presetParam && presetParam in PRESETS ? presetParam : savedPreset() ?? 'baixo';
+  matQuality.lite = preset === 'minimo';
   const gfx = new Gfx({ canvasParent: document.getElementById('app')!, preset });
   await gfx.init((params.get('backend') as Backend | null) ?? 'auto');
   const canvas = gfx.renderer.domElement;
@@ -264,7 +270,7 @@ async function boot() {
   const stats = new StatsOverlay();
   if (params.has('stats')) stats.toggle(true);
   const tuner = new PerfTuner(gfx, !presetParam && savedPreset() === null && !shot && !demo && scene !== 'bench');
-  tuner.onPresetChange = (p) => { env.applyShadowPreset(); menu.setPreset(p); };
+  tuner.onPresetChange = (p) => { env.applyShadowPreset(); menu.setPreset(p); if (p === 'minimo' || p === 'baixo') hud.toast(`Gráficos: ${PRESETS[p].label} (o jogo estava lento; dá para mudar em Opções)`); };
   let audio: AudioEngine | null = null;
 
   const applySettings = (s: Settings) => {
@@ -336,7 +342,7 @@ async function boot() {
       if (match.sim.br) { brhud.setWorld(w); brOverAt = -1; brWatching = false; brFinal = false; }
       teamHud.show(match.cfg.mode === 'team');
       cine.active = false; slowT = 0; slowScale = 1; redFlash = 0; punch = 0; glow = 0; endAt = -1; cineEndT = -1; restartAt = -1;
-      fxFrozen = false; bolts.length = 0;
+      fxFrozen = false; bolts.length = 0; bowTrack = -1;
       window.__juizo.sim = match.sim;
       window.__juizo.match = match;
       const p = match.player;
@@ -663,9 +669,25 @@ async function boot() {
     const m = match, p = m.player;
     let frame: InputFrame | null = null;
     if (p && (scene === 'duel' || scene === 'sandbox' || scene === 'br' || scene === 'lesson' || scene === 'team') && !m.autopiloted && !p.dead) {
-      // arco na mão: sem trava (a mira é sempre o centro da tela, com o mouse livre); Tab só põe a câmera nas costas
+      // arco na mão: sem a trava do corpo a corpo (a mira é sempre o centro da tela). Tab segue o alvo: a câmera acompanha
+      // o inimigo do centro da tela e o mouse continua mexendo a mira em volta dele (queda, adiantar); sem ninguém, vira para trás
       if (p.combat.bow && m.lockTarget >= 0) { m.lockTarget = -1; input.pitch = (0.1 - tp.pitch) * 1.25; }
-      if (input.lockToggle && p.combat.bow) { input.lockToggle = false; turnLeft = Math.PI; }
+      if (!p.combat.bow || (bowTrack >= 0 && (m.sim.knights[bowTrack].dead || m.sim.knights[bowTrack].distanceTo(p) > BOW_TRACK_MAX))) bowTrack = -1;
+      if (input.lockToggle && p.combat.bow) {
+        input.lockToggle = false;
+        if (bowTrack >= 0) bowTrack = -1;
+        else {
+          const foes = lockCands(m.sim, p, BOW_TRACK_MAX);
+          const i = lockPick(p.pos.x, p.pos.z, input.yaw, foes);
+          if (i >= 0) { bowTrack = foes[i].id; bowSt.offYaw = bowSt.offPitch = 0; bowSt.setYaw = input.yaw; bowSt.setPitch = input.pitch; } else turnLeft = Math.PI;
+        }
+      }
+      if (input.lockSwitch && bowTrack >= 0) {
+        const foes = lockCands(m.sim, p, BOW_TRACK_MAX);
+        const i = lockSwitch(p.pos.x, p.pos.z, input.yaw, foes, foes.findIndex((k) => k.id === bowTrack), input.lockSwitch);
+        if (i >= 0) { bowTrack = foes[i].id; bowSt.offYaw = bowSt.offPitch = 0; }
+        input.lockSwitch = 0;
+      }
       if (input.lockToggle) {
         input.lockToggle = false;
         if (m.lockTarget >= 0) m.lockTarget = -1;
@@ -711,13 +733,17 @@ async function boot() {
   };
 
   /** Inimigos vivos a até 14 m (candidatos a trava), com x/z para a escolha pelo centro da tela. */
-  const lockCands = (sim: { knights: Knight[] }, p: Knight) => {
+  const lockCands = (sim: { knights: Knight[] }, p: Knight, range = 14) => {
     const out: { id: number; x: number; z: number }[] = [];
-    for (const k of sim.knights) if (k !== p && !k.dead && !p.isAlly(k) && k.distanceTo(p) < 14) out.push({ id: k.id, x: k.pos.x, z: k.pos.z });
+    for (const k of sim.knights) if (k !== p && !k.dead && !p.isAlly(k) && k.distanceTo(p) < range) out.push({ id: k.id, x: k.pos.x, z: k.pos.z });
     return out;
   };
   /** Tab sem ninguém por perto: falta girar (rad) para olhar para trás */
   let turnLeft = 0, runFov = 0, softId = -1;
+  /** arco: alvo seguido pelo Tab (-1 = nenhum) e o desvio da mira em volta dele que o mouse escolhe */
+  let bowTrack = -1;
+  const bowSt: BowTrack = { offYaw: 0, offPitch: 0, setYaw: 0, setPitch: 0 };
+  const BOW_TRACK_MAX = 60;
   const slow = (sec: number, scale: number) => { if (online()) return; if (scale <= slowScale || slowT <= 0) { slowT = Math.max(slowT, sec); slowScale = scale; } };
   const camV = new THREE.Vector3();
   /** Reação aos eventos: tremor, câmera lenta curta, execução em câmera de cinema, raios, sangue, sons. */
@@ -1031,6 +1057,12 @@ async function boot() {
         input.pitch += (input.lookPitch - input.pitch) * kk;
         if (input.lookReturn <= 0) { input.yaw = input.lookYaw; input.pitch = input.lookPitch; }
       }
+      if (!lp && bowTrack >= 0 && camK === p) {
+        // arco seguindo o alvo: o que o mouse mexeu desde o último quadro vira desvio (até ~20°); a câmera corre atrás
+        // do peito do alvo mais esse desvio, então o centro da tela (a mira) fica onde o jogador escolheu em volta dele
+        const c = views.kv.bonePos(bowTrack, B.Chest);
+        if (c) { const r = bowTrackStep(bowSt, input.yaw, input.pitch, gfx.camera.position, c, dt); input.yaw = r.yaw; input.pitch = r.pitch; }
+      }
       if (!lp) { tp.yaw = input.yaw; tp.pitch = 0.1 - input.pitch * 0.8; } // mouse para cima olha para cima (pitch da câmera > 0 olha para baixo)
       // câmera livre: inimigo perto (sem trava) afasta e centraliza a câmera para enquadrar a luta; correndo, centraliza e abre o FOV
       const fr = m.inputs[camK.id];
@@ -1132,8 +1164,9 @@ async function boot() {
       const diff = m.cfg.mode !== 'duel' ? null : ch ? (ch.boss ? null : championDiff(ch).name) : DIFFICULTIES[m.cfg.difficulty].name;
       hud.update(dt, camK, scene === 'br' || scene === 'team' ? brFoe(camK) : m.foe, diff);
       let shown = false, lx = 0, ly = 0;
-      if (m.lockTarget >= 0 && !cine.active) {
-        const c = views.kv.bonePos(m.lockTarget, B.Chest);
+      const markId = m.lockTarget >= 0 ? m.lockTarget : bowTrack;
+      if (markId >= 0 && !cine.active) {
+        const c = views.kv.bonePos(markId, B.Chest);
         if (c) {
           proj.copy(c).project(gfx.camera);
           if (proj.z < 1) { lx = (proj.x * 0.5 + 0.5) * window.innerWidth; ly = (-proj.y * 0.5 + 0.5) * window.innerHeight; hud.lockAt(lx, ly); shown = true; }
@@ -1163,7 +1196,7 @@ async function boot() {
     }
     // painel de teclas: o que o jogador pode fazer agora
     const khOn = hud.visible && !!p && !cine.active && !hud.endVisible && !brhud.resultVisible && !paused && !replay && input.enabled;
-    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0, freeCam: input.freeCam, horseNear: !!p && !!sim.nearHorse(p), ride: rideHint(sim, p) } : null);
+    keyhints.update(dt, khOn ? { me: p, foe: hintFoe(p!, m.lockTarget >= 0 ? m.lockTarget : bowTrack), threat: tv, loot: brhud.visible ? brHint : null, guardDir: input.guardDir, locked: m.lockTarget >= 0, bowTrack: bowTrack >= 0, freeCam: input.freeCam, horseNear: !!p && !!sim.nearHorse(p), ride: rideHint(sim, p) } : null);
 
     // fim da partida
     if (m.result && endAt < 0) {
@@ -1288,7 +1321,9 @@ async function boot() {
     await load(sandboxCfg());
     if (!shot && !demo) hud.show(true);
   }
-  window.__juizo.info = () => ({ backend: gfx.backend, preset: gfx.preset.name, features: gfx.features, ...gfx.info(), audio: audio?.ctx?.state ?? 'off', sons: audio?.cached });
+  window.__juizo.loop = loop;
+  (window.__juizo as any).input = input; // depuração e scripts de teste no navegador
+  window.__juizo.info = () => ({ backend: gfx.backend, preset: gfx.preset.name, scale: gfx.renderScale, features: gfx.features, ...gfx.info(), audio: audio?.ctx?.state ?? 'off', sons: audio?.cached });
 
   // ---------------- prints (cenas congeladas) ----------------
   const sim = match.sim, player = match.player;

@@ -354,7 +354,7 @@ export class Gore {
   private markBudget = 0;
 
   constructor(gfx: Gfx, statics: StaticBox[]) {
-    const k = Math.max(0.5, gfx.preset.particleScale);
+    const k = Math.max(0.3, gfx.preset.particleScale);
     const atlas = splatAtlas();
     this.drops = new Drops(Math.round(900 * k));
     this.decals = new DecalSet(Math.round(320 * k), atlas, 0);

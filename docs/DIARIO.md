@@ -483,3 +483,14 @@
 - Painel de teclas sem limite de linhas: grupos fixos (Ataque, Defesa, Movimento, Itens; a cavalo Ataque/Defesa/Cavalo; com arco Arco/Movimento/Itens). Cada tecla fica sempre no mesmo lugar; o que não dá para fazer agora fica apagado em vez de sumir (agarrar com C aparece sempre).
 - Tab sem ninguém por perto gira a câmera 180° de verdade (antes só recentralizava). Com o arco na mão não há trava: Tab vira para trás e a mira continua livre (a trava prendia a mira do arco).
 - Cinema da execução: só para quem executa, quem é executado ou quem já está só assistindo (morto/menu). Quem está vivo lutando perto não perde mais a câmera nem o controle, e a câmera lenta do clímax vem junto só para os envolvidos. O replay da morte já era só de quem morreu; no online a câmera lenta segue desligada.
+
+## Tab com o arco segue o alvo
+- O Tab com o arco tinha virado só "olhar para trás". Agora segue o inimigo do centro da tela (até 60 m): a câmera acompanha o peito dele e o mouse continua mexendo a mira em volta (até ~20° para cada lado), para mirar acima pela queda ou adiantar quem corre. O desvio fica enquanto segue. Tab de novo solta; sem ninguém na frente, vira para trás. A marca de alvo aparece nele.
+- `bowTrackStep` em `src/ui/freecam.ts`; teste em `tests/arco-tab.test.ts` (acompanha o alvo andando, o desvio do mouse fica e para no limite, painel mostra seguir/soltar).
+
+## Otimização para PC fraco: preset Mínimo
+- Novo preset Mínimo (abaixo do Baixo): metade da resolução (desce até 34%), sem sombra do sol (mancha escura macia sob cada cavaleiro e cavalo no lugar, uma chamada de desenho), nenhuma luz pontual (tochas e muralha viram brilho falso), sem LUT nem grão, terreno com 5 leituras de textura em vez de ~17, armaduras e paredes sem mapa de normal, metade das partículas e do sangue, grama a 10%, distância de desenho 130 m.
+- Autoajuste: na primeira vez começa no Baixo; se nos primeiros segundos ficar abaixo de ~25 quadros, desce na hora (até o Mínimo). Depois, se mesmo na resolução mínima ficar abaixo de 30 quadros por 10 s, desce um preset sozinho e avisa.
+- Só visual: nada disso entra na sim (online continua igual entre presets).
+- Medido no BR com 16 bots (`node scripts/bench-br.ts`, nuvem sem GPU, 1280×720, WebGL2 por software): Médio 921 ms/quadro, Baixo 634 ms, Mínimo 170 ms (3,7× mais rápido que o Baixo). Desenhos 91 → 82, triângulos 120 mil → 75 mil. A sim de 16 cavaleiros custa ~1,9 ms por passo aqui.
+- BR: o painel de teclas sobe e fica mais compacto em telas baixas para não cobrir o mapa.

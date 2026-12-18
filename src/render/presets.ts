@@ -1,6 +1,6 @@
-// Presets gráficos. O Baixo precisa dar 60 fps numa GPU integrada modesta.
-export type PresetName = 'baixo' | 'medio' | 'alto' | 'ultra';
-export const PRESET_ORDER: PresetName[] = ['baixo', 'medio', 'alto', 'ultra'];
+// Presets gráficos. O Baixo precisa dar 60 fps numa GPU integrada modesta; o Mínimo é para PC fraco (só visual: a sim é a mesma).
+export type PresetName = 'minimo' | 'baixo' | 'medio' | 'alto' | 'ultra';
+export const PRESET_ORDER: PresetName[] = ['minimo', 'baixo', 'medio', 'alto', 'ultra'];
 
 export interface Preset {
   name: PresetName;
@@ -8,10 +8,11 @@ export interface Preset {
   /** Escala de render máxima (a resolução dinâmica pode descer abaixo). */
   renderScale: number;
   minRenderScale: number;
+  /** 0 = sem sombra do sol */
   shadowCascades: number;
   shadowMapSize: number;
   shadowFar: number;
-  aa: 'fxaa' | 'traa';
+  aa: 'none' | 'fxaa' | 'traa';
   ao: 'none' | 'half' | 'full';
   bloom: boolean;
   ssr: boolean;
@@ -25,11 +26,18 @@ export interface Preset {
   /** Distância de desenho (m). */
   drawDistance: number;
   lodBias: number;
+  /** Só o essencial depois da cena: tom, efeitos de dano; sem LUT nem grão. */
+  lite?: boolean;
   /** WebGL2 por padrão nos presets baixos (Ubuntu sem WebGPU). */
   preferWebGPU: boolean;
 }
 
 export const PRESETS: Record<PresetName, Preset> = {
+  minimo: {
+    name: 'minimo', label: 'Mínimo', renderScale: 0.5, minRenderScale: 0.34, shadowCascades: 0, shadowMapSize: 512, shadowFar: 24,
+    aa: 'none', ao: 'none', bloom: false, ssr: false, godrays: false, motionBlur: false, dof: false, torchShadows: false,
+    maxPointLights: 0, particleScale: 0.2, vegetationDensity: 0.1, drawDistance: 130, lodBias: 0.4, preferWebGPU: false, lite: true,
+  },
   baixo: {
     name: 'baixo', label: 'Baixo', renderScale: 0.7, minRenderScale: 0.5, shadowCascades: 1, shadowMapSize: 1024, shadowFar: 40,
     aa: 'fxaa', ao: 'none', bloom: false, ssr: false, godrays: false, motionBlur: false, dof: false, torchShadows: false,

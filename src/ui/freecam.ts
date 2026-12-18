@@ -191,3 +191,26 @@ export function heightOnBody(ox: number, oy: number, oz: number, dx: number, dy:
   const t = Math.max(0, ((b.x - ox) * dx + (b.z - oz) * dz) / hh);
   return (oy + dy * t - b.pelvisY) / Math.max(0.3, b.headY - b.pelvisY);
 }
+
+/** Arco seguindo o alvo (Tab): estado do desvio da mira em volta do alvo. */
+export interface BowTrack { offYaw: number; offPitch: number; setYaw: number; setPitch: number }
+export const BOW_TRACK_LIM = 0.35;
+const wrapA = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
+
+/**
+ * Um quadro do arco seguindo o alvo. O que o mouse mexeu desde o último quadro (yaw/pitch da entrada contra o que foi
+ * posto) vira desvio, até ~20° para cada lado; a câmera corre atrás do peito do alvo mais o desvio. Devolve o novo
+ * yaw/pitch da entrada (pitch no sentido da entrada: câmera olha a `pitch*0.8 - 0.1` rad acima da horizontal).
+ */
+export function bowTrackStep(st: BowTrack, yaw: number, pitch: number, cam: { x: number; y: number; z: number }, chest: { x: number; y: number; z: number }, dt: number): { yaw: number; pitch: number } {
+  st.offYaw = Math.max(-BOW_TRACK_LIM, Math.min(BOW_TRACK_LIM, st.offYaw + wrapA(yaw - st.setYaw)));
+  st.offPitch = Math.max(-BOW_TRACK_LIM, Math.min(BOW_TRACK_LIM, st.offPitch + (pitch - st.setPitch) * 0.8));
+  const dx = chest.x - cam.x, dz = chest.z - cam.z;
+  const wantYaw = Math.atan2(dx, dz) + st.offYaw;
+  const wantV = Math.atan2(chest.y - cam.y, Math.hypot(dx, dz)) + st.offPitch;
+  const k = 1 - Math.exp(-dt * 14);
+  yaw += wrapA(wantYaw - yaw) * k;
+  pitch += ((0.1 + wantV) * 1.25 - pitch) * k;
+  st.setYaw = yaw; st.setPitch = pitch;
+  return { yaw, pitch };
+}

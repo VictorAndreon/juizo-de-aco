@@ -99,6 +99,7 @@ export class BrHud {
   show(v: boolean) {
     this.shown = v;
     this.root.classList.toggle('hidden', !v);
+    document.body.classList.toggle('br-on', v); // painel de teclas sobe para não cobrir o mapa
     if (!v) this.hideResult();
   }
   get visible() { return this.shown; }

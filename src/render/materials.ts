@@ -22,6 +22,8 @@ export function tex(name: string, srgb = false, repeat = true): THREE.Texture {
 
 /** Molhado global (chuva): 0 seco, 1 encharcado. Abaixa a rugosidade e escurece o albedo. */
 export const wetness = uniform(0);
+/** Preset Mínimo: materiais sem mapa de normal e com menos leituras de textura (vale para o que for criado depois). */
+export const matQuality = { lite: false };
 
 /** Muralha de fogo (BR): centro e raio do anel. Fora dele o chão vira cinza, árvores carbonizam, a grama some. */
 export const zoneCenter = uniform(new THREE.Vector2(0, 0));
@@ -61,12 +63,18 @@ export function surfaceMaterial(mat: SurfaceMat, opts: { triplanar?: boolean; sc
     const samp = (t: THREE.Texture) =>
       texture(t, p.zy).mul(wn.x).add(texture(t, p.xz).mul(wn.y)).add(texture(t, p.xy).mul(wn.z));
     const albedo = samp(set.map).rgb;
-    const orm = samp(set.orm);
-    const wet = wetness.mul(float(1).sub(orm.b));
-    m.colorNode = albedo.mul(mix(float(1), float(0.55), wet)).mul(color(opts.tint ?? 0xffffff));
-    m.roughnessNode = mix(orm.g, float(0.08), wet.mul(0.9));
-    m.metalnessNode = orm.b;
-    m.aoNode = orm.r;
+    if (matQuality.lite) {
+      m.colorNode = albedo.mul(mix(float(1), float(0.55), wetness)).mul(color(opts.tint ?? 0xffffff));
+      m.roughnessNode = mix(float(0.85), float(0.12), wetness.mul(0.9));
+      m.metalnessNode = float(0);
+    } else {
+      const orm = samp(set.orm);
+      const wet = wetness.mul(float(1).sub(orm.b));
+      m.colorNode = albedo.mul(mix(float(1), float(0.55), wet)).mul(color(opts.tint ?? 0xffffff));
+      m.roughnessNode = mix(orm.g, float(0.08), wet.mul(0.9));
+      m.metalnessNode = orm.b;
+      m.aoNode = orm.r;
+    }
   } else {
     const st = uv().div(scale);
     const albedo = texture(set.map, st).rgb;
@@ -76,7 +84,7 @@ export function surfaceMaterial(mat: SurfaceMat, opts: { triplanar?: boolean; sc
     m.roughnessNode = mix(orm.g, float(0.08), wet.mul(0.9));
     m.metalnessNode = orm.b;
     m.aoNode = orm.r;
-    m.normalNode = normalMap(texture(set.normalMap, st), float(1.0));
+    if (!matQuality.lite) m.normalNode = normalMap(texture(set.normalMap, st), float(1.0));
   }
   matCache.set(key, m);
   return m;

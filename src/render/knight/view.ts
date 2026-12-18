@@ -7,7 +7,7 @@ import type { Knight } from '../../sim/knight/knight.ts';
 import type { WeaponItem } from '../../sim/knight/equipment.ts';
 import type { Sim } from '../../sim/sim.ts';
 import { WEAPONS } from '../../sim/data.ts';
-import { matSet, wetness } from '../materials.ts';
+import { matSet, matQuality, wetness } from '../materials.ts';
 import { MAT_IDS, ModelBuilder, type Geo, type MatId } from './geo.ts';
 import { buildKnightModel, buildSwordGeometry, lookFor } from './model.ts';
 import { BowObject } from '../bow.ts';
@@ -27,7 +27,7 @@ function makeMaterials(): Record<MatId, THREE.MeshStandardNodeMaterial> {
     m.roughnessNode = mix(orm.g.mul(o.roughMul ?? 1).add(o.roughAdd ?? 0), float(0.12), wet);
     m.metalnessNode = o.metal !== undefined ? orm.b.mul(o.metal) : float(0);
     m.aoNode = orm.r;
-    m.normalNode = normalMap(texture(s.normalMap, st), float(o.normal ?? 1));
+    if (!matQuality.lite) m.normalNode = normalMap(texture(s.normalMap, st), float(o.normal ?? 1));
     return m;
   };
   const plain = (c: number, rough: number, metal: number) => {

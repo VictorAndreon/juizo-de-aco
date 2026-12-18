@@ -38,14 +38,15 @@ export class Fx {
   private flashI = 0;
 
   constructor(gfx: Gfx) {
-    const k = Math.max(0.4, gfx.preset.particleScale);
+    const k = Math.max(0.25, gfx.preset.particleScale);
     this.sparks = makePool(Math.round(420 * k), true);
     gfx.scene.add(this.sparks.mesh);
     this.drops = makePool(Math.round(160 * k), false);
     gfx.scene.add(this.drops.mesh);
     this.flash = new THREE.PointLight(0xffc070, 0, 6, 2);
     this.flash.castShadow = false;
-    gfx.scene.add(this.flash);
+    // no Mínimo nenhuma luz pontual: cada uma pesa em todo pixel iluminado (fica fora da cena, sem custo)
+    if (gfx.preset.maxPointLights > 0) gfx.scene.add(this.flash);
   }
 
   private emit(p: Pool, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number) {

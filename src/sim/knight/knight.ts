@@ -225,7 +225,7 @@ export class Knight {
     // arco vai na mão esquerda (só visual/IK): a mão direita, que tem a solda da arma, fica com um toco
     if (wt?.head === 'bow') return { bladeLength: 0.14, bladeWidth: 0.02, gripLength: 0.06, guardWidth: 0.02, mass: 0.3 };
     // besta: a coronha curta na mão (o arco de aço e o resto são visuais)
-    if (wt?.head === 'crossbow') return { bladeLength: 0.3, bladeWidth: 0.04, gripLength: 0.08, guardWidth: 0.05, mass: 1.2 };
+    if (wt?.head === 'crossbow') return { bladeLength: 0.3, bladeWidth: 0.04, gripLength: 0.08, guardWidth: 0.05, mass: 1.2, flip: true };
     return wt ? { bladeLength: wt.bladeLength, bladeWidth: wt.bladeWidth, gripLength: wt.gripLength, guardWidth: wt.guardWidth, mass: wt.mass } : null;
   }
 
@@ -746,6 +746,8 @@ export class Knight {
     a.bowLeft = !!w && WEAPONS[w.type].head === 'bow' && !a.freeLeftArm;
     // besta: a esquerda segura a coronha à frente da direita
     a.leftHandOffset = w ? (WEAPONS[w.type].head === 'crossbow' ? 0.3 : WEAPONS[w.type].head === 'staff' ? -0.42 : -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45)) : -0.1;
+    a.tightWrist = !!w && WEAPONS[w.type].head === 'staff';
+    a.gripFlip = !!w && WEAPONS[w.type].head === 'crossbow';
     a.bladeReach = w && WEAPONS[w.type].head !== 'bow' ? 0.07 + WEAPONS[w.type].bladeLength : 0;
     a.legless = this.legless();
     if (this.state === 'getup') {

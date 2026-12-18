@@ -42,6 +42,10 @@ export interface AnimInput {
   twoHanded: boolean;
   /** distância da mão esquerda ao longo da lâmina a partir da empunhadura direita (negativo = em direção ao pomo) */
   leftHandOffset: number;
+  /** cajado: o fantasma dobra o pulso direito só até onde a junta física deixa (senão o cajado vira na mão) */
+  tightWrist: boolean;
+  /** besta: a mão segura a coronha por baixo, dedos para cima (a besta vai girada 180° em X na mão; ver handSwordShape) */
+  gripFlip: boolean;
   /** da empunhadura à ponta (m); 0 = sem lâmina. A ponta do fantasma nunca desce para dentro do chão */
   bladeReach: number;
   /** torção extra do tronco (graus) e inclinação, vindas do golpe */
@@ -85,7 +89,7 @@ export interface AnimInput {
 export function newAnimInput(): AnimInput {
   return {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
-    sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, bladeReach: 0, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, swordTwistYaw: 0, swordTwistPitch: 0, crouch: 0, lunge: 0,
+    sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, tightWrist: false, gripFlip: false, bladeReach: 0, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, swordTwistYaw: 0, swordTwistPitch: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
     grabL: v3(), grabAmt: 0, bowLeft: false, elbowR: v3(), elbowL: v3(), twistR: { tw: NaN }, twistL: { tw: NaN }, bowString: false, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
   };
@@ -255,8 +259,10 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
     return;
   }
   // mordschlag: d aponta da mão para a guarda (a forma física da espada já vem invertida na mão)
-  handFromBlade(_hand, _d, _e);
-  solveArm(a, pose, wp, 'R', _p, _hand);
+  // besta: com a mão "de lado" da espada o braço teria de torcer ~170° (antebraço + pulso dão ~97°) e a coronha ficava
+  // em pé na mão física; com a mão por baixo da coronha a torção cabe e a besta fica onde a animação aponta
+  if (a.gripFlip) handFromBlade(_hand, vScale(_w2, _d, -1), vScale(_w3, _e, -1)); else handFromBlade(_hand, _d, _e);
+  solveArm(a, pose, wp, 'R', _p, _hand, undefined, a.tightWrist ? COS_WRIST_TIGHT : COS_WRIST);
   if (grabArm(a, pose, wp, a.twoHanded && !a.freeLeftArm ? _p : null)) return;
   if (a.twoHanded && !a.freeLeftArm) {
     // normal: mão esquerda abaixo no punho; meia-espada: no meio da lâmina; mordschlag: atrás da direita, na lâmina
@@ -370,6 +376,9 @@ function wristFrom(handRot: Q4) {
 /** Dobra máxima do pulso que o fantasma pede. A guarda já usa ~87°; acima de ~100° o corpo não acompanha e a arma
  * parava num meio-termo torto (às vezes invertida). */
 const WRIST_MAX = 100 * DEG, COS_WRIST = DM.cos(WRIST_MAX);
+const _w2 = v3(), _w3 = v3();
+/** cajado: a junta física do pulso dobra 70° num eixo e 40° no outro; pedindo até 45° o cajado fica onde a animação põe */
+const COS_WRIST_TIGHT = DM.cos(45 * DEG);
 const _g = v3(), _bend0 = v3(), _fd = v3(), _hz = v3(), _hd = v3(), _fp = v3(), _rd = v3(), _rq = q4();
 /**
  * Rola a mão em torno da lâmina (eixo +Z da mão) o mínimo para que o eixo da mão (-Y) fique a até WRIST_MAX da

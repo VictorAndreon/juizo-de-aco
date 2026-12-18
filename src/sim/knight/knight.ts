@@ -812,13 +812,16 @@ export class Knight {
       // a posição segue com folga (a física manda), a orientação da lâmina (gume) segue firme
       const ff = this.combat.act === 'mord' && this.combat.phase === 'strike' ? this.prevGhost : null;
       rag.assist(B.HandR, this.ghost.pos[B.HandR], this.ghost.rot[B.HandR], ha, this.body, Math.min(0.85, ha * 2.4), ff);
+      // besta e cajado: a esquerda segue o fantasma como antes (holdHilt é só para o cabo de arma de corte)
+      if (!this.holdsHilt() && this.anim.twoHanded && this.combat.grabAmt <= 0) rag.assist(B.HandL, this.ghost.pos[B.HandL], this.ghost.rot[B.HandL], ha * 0.6, this.body);
     }
     if (this.holdsHilt()) this.holdHilt(rag, Math.max(GRIP_HOLD * Math.min(1, this.strengthMul), ha * 0.6));
   }
 
-  /** Arma de duas mãos na mão, de pé: a mão esquerda segura o cabo da arma real (ver holdHilt e leftArmToHilt). */
+  /** Arma de corte de duas mãos, de pé: a mão esquerda segura o cabo da arma real (ver holdHilt e leftArmToHilt). */
   private holdsHilt() {
-    return this.anim.twoHanded && !this.anim.freeLeftArm && !this.anim.bowLeft && !!this.anim.sword && this.combat.grabAmt <= 0 && this.state === 'stand';
+    const head = this.eq.weapon ? WEAPONS[this.eq.weapon.type].head : null;
+    return this.anim.twoHanded && head !== 'crossbow' && head !== 'staff' && !this.anim.freeLeftArm && !this.anim.bowLeft && !!this.anim.sword && this.combat.grabAmt <= 0 && this.state === 'stand';
   }
   /** cotovelo/giro do braço esquerdo refeito contra o corpo físico (separado do fantasma) e o termo integral */
   private readonly gripHist = newGripHold();

@@ -536,6 +536,9 @@ Registro das escolhas feitas sem consultar o dono (prompt: autonomia total). Mai
   referencial do peito (0,15; teto 15 cm), e a mão é puxada para o cabo (ganho 0,9). Mediana 4–6 cm, p95 10–17 cm.
   Armas de uma mão: dano idêntico; duas mãos: −4 % no total (golpes na borda do alcance). A mão direita tem a mesma
   diferença de pulso (lâmina parada ~33° fora do fantasma) e ficou como está: mexer nela muda a geometria do combate.
+- Besta e cajado ficam fora da empunhadura nova (a esquerda segue o fantasma como antes): o pulso direito físico deixa
+  a besta ~68° e o cajado ~60° fora do que a animação pede (a coronha aponta para cima, "porrete"), e a esquerda indo
+  atrás da coronha real levantava o braço. O pulso deles é um conserto à parte.
 - `brutalidade.test` (execução pelo visor): a vítima largada caía de bruços ou de costas conforme a pose de pé; o teste
   agora a empurra para trás depois da queda. Passa no código antigo e no novo.
 - `besta.test` (bot besteiro): com a mão esquerda no cabo o antebraço do duelista parado não cobre mais o peito; o

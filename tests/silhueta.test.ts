@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { buildKnightModel, HERALDRY, TEAM_COLORS, lookFor, type KnightLook } from '../src/render/knight/model.ts';
 import { Equipment } from '../src/sim/knight/equipment.ts';
-import { B } from '../src/sim/skeleton.ts';
+import { B, REST_POS } from '../src/sim/skeleton.ts';
 
 /** vértices de cada loadout antes da silhueta (lookFor(3, 0)) */
 const BASE: Record<string, number> = {
@@ -23,20 +23,25 @@ function stats(loadout: string, look: KnightLook, mutate?: (eq: Equipment) => vo
   const isHer = (c: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number) =>
     Math.abs(c.getX(i) - her.r) < 1e-4 && Math.abs(c.getY(i) - her.g) < 1e-4 && Math.abs(c.getZ(i) - her.b) < 1e-4;
   let verts = 0, shoulderOut = 0, herOnTorso = 0, herOnChest = 0, herOnHead = 0, nan = 0;
+  let headPlateR = 0, herMinYPelvis = 0, leatherOnArm = 0;
   for (const [mat, g] of geos) {
     const pos = g.getAttribute('position'), col = g.getAttribute('color'), si = g.getAttribute('skinIndex');
     verts += pos.count;
     for (let i = 0; i < pos.count; i++) {
       if (!Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))) nan++;
       const bone = si.getX(i);
-      if (mat === 'plate' && (bone === B.UpperArmR || bone === B.UpperArmL)) shoulderOut = Math.max(shoulderOut, Math.abs(pos.getX(i)) - 0.2);
+      const arm = bone === B.UpperArmR || bone === B.UpperArmL;
+      if (mat === 'plate' && arm) shoulderOut = Math.max(shoulderOut, Math.abs(pos.getX(i)) - 0.2);
+      if (mat === 'plate' && bone === B.Head) headPlateR = Math.max(headPlateR, Math.hypot(pos.getX(i) - REST_POS[bone].x, pos.getZ(i) - REST_POS[bone].z));
+      if (mat === 'leather' && arm) leatherOnArm++;
       if (!isHer(col, i)) continue;
       if (TORSO.has(bone)) herOnTorso++;
       if (bone === B.Chest) herOnChest++;
       if (bone === B.Head) herOnHead++;
+      if (bone === B.Pelvis) herMinYPelvis = Math.min(herMinYPelvis, pos.getY(i) - REST_POS[bone].y);
     }
   }
-  return { verts, shoulderOut, herOnTorso, herOnChest, herOnHead, nan };
+  return { verts, shoulderOut, herOnTorso, herOnChest, herOnHead, nan, headPlateR, herMinYPelvis, leatherOnArm };
 }
 
 const HER = lookFor(3, -1);
@@ -69,5 +74,29 @@ describe('silhueta da placa', () => {
       expect(s.verts, lo).toBeLessThanOrEqual(base * 1.15);
       expect(s.nan, lo).toBe(0);
     }
+  });
+});
+
+describe('silhueta das outras armaduras', () => {
+  it('chapéu de ferro com aba mais larga', () => {
+    for (const lo of ['archer', 'spearman', 'brute']) {
+      const r = stats(lo, HER).headPlateR;
+      expect(r, lo).toBeGreaterThanOrEqual(0.235 * 1.12);
+      expect(r, lo).toBeLessThanOrEqual(0.235 * 1.2);
+    }
+  });
+
+  it('cota de malha com sobreveste até o joelho', () => {
+    for (const lo of ['mail', 'axeman']) expect(stats(lo, HER).herMinYPelvis, lo).toBeLessThanOrEqual(-0.55);
+  });
+
+  it('brigantina com ombreira de couro', () => {
+    for (const lo of ['brute', 'spearman', 'crossbowman']) expect(stats(lo, HER).leatherOnArm, lo).toBeGreaterThan(0);
+    expect(stats('brute', HER, (eq) => { eq.armor.chest!.integrity.torso = 0; }).leatherOnArm).toBe(0);
+  });
+
+  it('bacinete com tufo na cor heráldica', () => {
+    for (const lo of ['duelist', 'maceman']) expect(stats(lo, HER).herOnHead, lo).toBeGreaterThan(0);
+    expect(stats('duelist', HER, (eq) => { eq.armor.helmet!.integrity.head = 0; }).herOnHead).toBe(0);
   });
 });

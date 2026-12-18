@@ -218,17 +218,26 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
     add('mail', B.Head, lathe([[0.106, -0.02], [0.116, 0.06], [0.12, 0.12]], { sz: 1.06, offset: [0, 0, 0.006], phi0: 0.85, phi1: Math.PI * 2 - 0.85 }), MAIL);
     add('mail', B.Neck, lathe([[0.215, -0.1], [0.185, -0.04], [0.12, 0.03], [0.09, 0.09]], { sz: 0.82 }), MAIL);
     add('plate', B.Head, lathe([[0.124, 0.115], [0.13, 0.15], [0.118, 0.21], [0.075, 0.262], [0.012, 0.282], [0, 0.283]], { sz: 1.04 }), STEEL);
-    add('plate', B.Head, twoSided([[0.235, 0.07], [0.215, 0.085], [0.15, 0.112], [0.126, 0.12]], { sz: 1.0 }), STEEL);
+    // aba larga (~15% maior): o chapéu de ferro lido de longe
+    add('plate', B.Head, twoSided([[0.27, 0.066], [0.242, 0.083], [0.158, 0.111], [0.126, 0.12]], { sz: 1.0 }), STEEL);
     add('leather', B.Head, lathe([[0.127, 0.118], [0.129, 0.135]], { sz: 1.04 }), 0x3a2a1c);
   }
   if (helmet === 'bascinet') {
-    add('plate', B.Head, lathe([[0.114, -0.03], [0.126, 0.04], [0.131, 0.11], [0.122, 0.17], [0.095, 0.225], [0.05, 0.275], [0.008, 0.305], [0, 0.307]], { sz: 1.08, offset: [0, 0, -0.012], ridge: 0.04 }), STEEL);
+    // calota com a ponta um pouco mais alta
+    add('plate', B.Head, lathe([[0.114, -0.03], [0.126, 0.04], [0.131, 0.11], [0.122, 0.17], [0.095, 0.228], [0.05, 0.285], [0.008, 0.322], [0, 0.325]], { sz: 1.08, offset: [0, 0, -0.012], ridge: 0.04 }), STEEL);
     // visor de focinho (cão)
     add('plate', B.Head, lathe([[0.125, 0.04], [0.112, 0.09], [0.072, 0.145], [0.03, 0.18], [0, 0.192]], { axis: 'z', sx: 1.0, sz: 0.95, phi0: -2.2, phi1: 2.2, offset: [0, 0.085, 0.02] }), STEEL);
     add('dark', B.Head, [box(0.05, 0.01, 0.06, [-0.036, 0.126, 0.125], [0, -14, 0]), box(0.05, 0.01, 0.06, [0.036, 0.126, 0.125], [0, 14, 0])]);
     add('brass', B.Head, [ellipsoid(0.012, 0.012, 0.008, [-0.118, 0.1, 0.03], { rot: [0, 90, 0] }), ellipsoid(0.012, 0.012, 0.008, [0.118, 0.1, 0.03], { rot: [0, 90, 0] })]);
     // aventail (camal de malha)
     add('mail', B.Neck, lathe([[0.23, -0.1], [0.2, -0.04], [0.14, 0.04], [0.118, 0.1]], { sz: 0.88 }), MAIL);
+    // tufo curto na cor do brasão/time, saindo da nuca da calota
+    const tufts: Geo[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t = i / 2;
+      tufts.push(ellipsoid(0.026 * (1 - 0.25 * t), 0.04, 0.034, [0, 0.235 - 0.06 * t, -0.13 - 0.03 * t], { ws: 10, hs: 6, rot: [-25 - 30 * t, 0, 0] }));
+    }
+    add('cloth', B.Head, tufts, her);
   }
   if (helmet === 'armet') {
     // armet um pouco maior que a cabeça: elmo fechado lido de longe
@@ -267,7 +276,8 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
     add('cloth', B.Pelvis, lathe([[0.19, -0.06], [0.19, -0.02], [0.184, 0.06], [0.18, 0.12]], { sz: 0.78 }), her);
     for (const s of [-1, 1]) {
       const phi0 = s < 0 ? -Math.PI + 0.2 : 0.2, phi1 = s < 0 ? -0.2 : Math.PI - 0.2;
-      add('cloth', B.Pelvis, twoSided([[0.23, -0.47], [0.212, -0.3], [0.198, -0.14], [0.192, -0.05]], { sz: 0.84, phi0, phi1, segs: 12 }), her, skirtBlend(s));
+      // sobreveste até o joelho, abrindo um pouco: a cota de malha lida de longe pela cor
+      add('cloth', B.Pelvis, twoSided([[0.255, -0.58], [0.236, -0.44], [0.214, -0.3], [0.199, -0.14], [0.192, -0.05]], { sz: 0.84, phi0, phi1, segs: 12 }), her, skirtBlend(s));
     }
     add('leather', B.Pelvis, lathe([[0.199, 0.02], [0.2, 0.055]], { sz: 0.8 }), 0x2a1c12);
   }
@@ -298,6 +308,13 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
       rivets.push(ellipsoid(0.008, 0.008, 0.005, [Math.sin(a) * r, y, Math.cos(a) * r * 0.74 + (k === 0 ? 0.012 : 0)], { ws: 6, hs: 4, rot: [0, (a * 180) / Math.PI, 0] }));
     }
     add('brass', B.Chest, rivets);
+    // ombreiras de couro por cima da manga: brigantina lida de longe (some junto com o peito)
+    if ((eq.armor.chest!.integrity.torso ?? 0) > 0) {
+      addSide('leather', B.UpperArmR, B.UpperArmL, (s) => [
+        ellipsoid(0.1, 0.086, 0.106, [s * 0.01, -0.005, 0], { theta1: Math.PI * 0.55, ws: 16, hs: 7 }),
+        lathe([[0.094, -0.065], [0.1, -0.03], [0.098, -0.015]], { phi0: s < 0 ? -Math.PI : -0.3, phi1: s < 0 ? 0.3 : Math.PI, segs: 12, offset: [s * 0.008, 0, 0] }),
+      ], 0x6a4a32);
+    }
     for (const s of [-1, 1]) {
       const phi0 = s < 0 ? -Math.PI + 0.12 : 0.12, phi1 = s < 0 ? -0.12 : Math.PI - 0.12;
       add('mail', B.Pelvis, twoSided([[0.212, -0.38], [0.2, -0.25], [0.19, -0.13]], { sz: 0.82, phi0, phi1, segs: 12 }), MAIL, skirtBlend(s));

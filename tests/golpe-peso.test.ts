@@ -38,3 +38,16 @@ describe('peso do golpe', () => {
     }
   });
 });
+
+describe('fluxo do corpo no golpe', () => {
+  it('o peito já fez a maior parte do giro quando a lâmina chega ao pico (o tronco puxa o braço)', async () => {
+    let s = 0, n = 0;
+    for (const lo of ['mail', 'duelist', 'brute', 'axeman']) {
+      for (const [pitch, mx] of [[0, -1], [0.3, 1], [-0.3, -1], [0.7, 0], [0, 1], [0.3, -1]] as const) {
+        s += (await measureSwing(lo, pitch, mx)).chestAtTipPeak; n++;
+      }
+    }
+    // antes: 0,50 (o peito girava junto ou depois da lâmina); agora ~0,69
+    expect(s / n).toBeGreaterThan(0.62);
+  }, 120_000);
+});

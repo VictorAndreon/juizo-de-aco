@@ -39,6 +39,8 @@ export interface SwingMeasure {
   tipMinY: number;
   /** menor altura da ponta do fantasma em todo o golpe (m) */
   ghostMinY: number;
+  /** fração do giro do peito no golpe já feita quando a ponta real chega ao pico (0..1): tronco antes do braço = alto */
+  chestAtTipPeak: number;
 }
 
 const _l = v3(), _p = v3(), _q = q4(), _q2 = q4(), _rv = v3();
@@ -67,7 +69,7 @@ export async function measureSwing(loadout: string, pitch = 0, moveX = 0): Promi
   const tb = v3(), tg = v3(), tbPrev = v3(), tgPrev = v3();
   let phase = '', t = 0, strikeStart = -1, strikeEnd = -1, windStart = -1, recoverEnd = -1;
   let tipPeak = 0, tipPeakTick = 0, ghostPeak = 0, ghostPeakTick = 0, chestPeak = 0, chestPeakTick = 0;
-  let chestTurn = 0, ghostChestTurn = 0, overshoot = 0, settleTicks = -1, errSum = 0, errN = 0, tipMinY = 9, ghostMinY = 9;
+  let chestTurn = 0, ghostChestTurn = 0, overshoot = 0, settleTicks = -1, errSum = 0, errN = 0, tipMinY = 9, ghostMinY = 9, chestAtPeak = 0;
   const ghostPrevChest = q4(), ghostCurChest = q4();
   let primed = false;
   for (let i = 0; i < 240; i++) {
@@ -92,7 +94,7 @@ export async function measureSwing(loadout: string, pitch = 0, moveX = 0): Promi
       const sb = Math.hypot(tb.x - tbPrev.x, tb.y - tbPrev.y, tb.z - tbPrev.z) / DT;
       const sg = Math.hypot(tg.x - tgPrev.x, tg.y - tgPrev.y, tg.z - tgPrev.z) / DT;
       const rel = t - strikeStart;
-      if (sb > tipPeak) { tipPeak = sb; tipPeakTick = rel; }
+      if (sb > tipPeak) { tipPeak = sb; tipPeakTick = rel; chestAtPeak = chestTurn + (ph === 'strike' ? Math.abs(yawRate(k.body, prevBody)) * DT : 0); }
       if (sg > ghostPeak) { ghostPeak = sg; ghostPeakTick = rel; }
     }
     if (primed && (ph === 'wind' || ph === 'strike')) {
@@ -123,16 +125,16 @@ export async function measureSwing(loadout: string, pitch = 0, moveX = 0): Promi
   return {
     weapon: wt.name ?? '', cut, tipPeak, ghostPeak, tipPeakTick, ghostPeakTick, chestPeakTick,
     chestTurn: (chestTurn * 180) / Math.PI, ghostChestTurn: (ghostChestTurn * 180) / Math.PI, overshoot,
-    windTicks: strikeStart - windStart, strikeTicks: strikeEnd - strikeStart, recoverTicks: recoverEnd - strikeEnd, settleTicks, strikeErr: errN ? errSum / errN : 0, tipMinY, ghostMinY,
+    windTicks: strikeStart - windStart, strikeTicks: strikeEnd - strikeStart, recoverTicks: recoverEnd - strikeEnd, settleTicks, strikeErr: errN ? errSum / errN : 0, tipMinY, ghostMinY, chestAtTipPeak: chestTurn > 0 ? Math.min(1, chestAtPeak / chestTurn) : 0,
   };
 }
 
 /** Dano do primeiro acerto de um corte contra um alvo parado sem armadura, na distância de alcance - 0,3 m. */
-export async function measureHit(loadout: string, pitch = 0, moveX = 0, victim = 'gambeson'): Promise<{ damage: number; speed: number; region: string } | null> {
+export async function measureHit(loadout: string, pitch = 0, moveX = 0, victim = 'gambeson', back = 0.3): Promise<{ damage: number; speed: number; region: string } | null> {
   const { strikeReach } = await import('../src/sim/combat/combat.ts');
   const { LOADOUTS } = await import('../src/sim/data.ts');
   const sim = await Sim.create({ seed: 7, mode: 'sandbox', world: flatWorld() });
-  const dist = strikeReach(LOADOUTS[loadout].weapon) - 0.3;
+  const dist = strikeReach(LOADOUTS[loadout].weapon) - back;
   const a = sim.addKnight({ x: 0, y: 0, z: 0 }, 0, loadout, 'A');
   sim.addKnight({ x: 0, y: 0, z: dist }, Math.PI, victim, 'V');
   const ia = neutralInput(0), iv = neutralInput(Math.PI);

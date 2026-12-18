@@ -42,6 +42,8 @@ export interface AnimInput {
   twoHanded: boolean;
   /** distância da mão esquerda ao longo da lâmina a partir da empunhadura direita (negativo = em direção ao pomo) */
   leftHandOffset: number;
+  /** da empunhadura à ponta (m); 0 = sem lâmina. A ponta do fantasma nunca desce para dentro do chão */
+  bladeReach: number;
   /** torção extra do tronco (graus) e inclinação, vindas do golpe */
   torsoYaw: number; torsoPitch: number; torsoRoll: number;
   /** agachamento extra (m) */
@@ -81,7 +83,7 @@ export interface AnimInput {
 export function newAnimInput(): AnimInput {
   return {
     state: 'stand', t: 0, rollDir: 'f', prone: false, localVel: v3(), sprint: false, gaitPhase: 0, pitch: 0,
-    sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
+    sword: null, grip: 'normal', twoHanded: true, leftHandOffset: -0.11, bladeReach: 0, torsoYaw: 0, torsoPitch: 0, torsoRoll: 0, crouch: 0, lunge: 0,
     limpR: 0, limpL: 0, kick: 0, hitReact: v3(), hitReactAmt: 0, captured: null, capturedBlend: 0, freeLeftArm: false, legless: false, swordInYaw: false,
     grabL: v3(), grabAmt: 0, bowLeft: false, elbowR: v3(), elbowL: v3(), twistR: { tw: NaN }, twistL: { tw: NaN }, bowString: false, mount: 0, mountYaw: 0, mountRear: 0, mountBank: 0, mountGait: 0, mountPhase: 0,
   };
@@ -228,6 +230,7 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
     qRot(_d, chestR, vSet(_w, a.sword.d.x * mx, a.sword.d.y, a.sword.d.z));
     qRot(_e, chestR, vSet(_w, a.sword.e.x * mx, a.sword.e.y, a.sword.e.z));
   }
+  if (a.grip !== 'mordschlag') keepTipOffGround(_p, _d, _e, a.bladeReach);
   if (a.bowLeft) {
     // arco na esquerda estendida; a direita na corda (alvo da "mão do agarrão" espelhado) ou solta
     handFromBlade(_hand, _d, _e);
@@ -252,6 +255,24 @@ function armsIK(a: AnimInput, pose: Pose, wp: WorldPose) {
     qCopy(_handL, _hand);
     solveArm(a, pose, wp, 'L', _w, _handL);
   } else freeArm(pose, 'L', a);
+}
+
+/** altura mínima da ponta (referencial de yaw: o chão está em y = 0) */
+const TIP_MIN_Y = 0.1;
+/**
+ * Corte baixo com lâmina longa (montante, lança) desenhado com a ponta abaixo do chão: a lâmina real raspava e
+ * agarrava no chão e soltava como mola (a ponta chegava a 40 m/s). Levanta a lâmina em torno da empunhadura até a
+ * ponta ficar acima do chão, mantendo o rumo horizontal; o gume volta a ficar perpendicular à lâmina.
+ */
+function keepTipOffGround(p: V3, d: V3, e: V3, reach: number) {
+  if (reach <= 0 || p.y + d.y * reach >= TIP_MIN_Y) return;
+  const dy = Math.max(-1, (TIP_MIN_Y - p.y) / reach);
+  const h = Math.sqrt(d.x * d.x + d.z * d.z);
+  if (h < 1e-4) return;
+  const hs = Math.sqrt(Math.max(0, 1 - dy * dy)) / h;
+  d.x *= hs; d.z *= hs; d.y = dy;
+  const de = vDot(d, e);
+  vNorm(e, vSet(e, e.x - d.x * de, e.y - d.y * de, e.z - d.z * de));
 }
 
 const GRAB_REST = v3(0.24, 0.98, 0.16);

@@ -743,6 +743,7 @@ export class Knight {
     a.bowLeft = !!w && WEAPONS[w.type].head === 'bow' && !a.freeLeftArm;
     // besta: a esquerda segura a coronha à frente da direita
     a.leftHandOffset = w ? (WEAPONS[w.type].head === 'crossbow' ? 0.3 : WEAPONS[w.type].head === 'staff' ? -0.42 : -Math.min(0.11, WEAPONS[w.type].gripLength * 0.45)) : -0.1;
+    a.bladeReach = w && WEAPONS[w.type].head !== 'bow' ? 0.07 + WEAPONS[w.type].bladeLength : 0;
     a.legless = this.legless();
     if (this.state === 'getup') {
       a.captured = this.captured;

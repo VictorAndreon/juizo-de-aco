@@ -435,3 +435,10 @@
 - Arco na câmera real: o tronco gira menos ao tensionar (22°, era 40°), a câmera sobe e abre mais o ombro, braços do
   arco mais grossos e o arco inclinado ~23° (ponta de cima para fora): o braço de cima aparece à esquerda da cabeça.
 - Prints: prints/revisao-6/. Pendente leve: testeira de ferro do cavalo ainda é uma tábua reta.
+
+## Revisão visual 7
+- Testeira do cavalo: placa curva de aço que acompanha a cara (casca própria), com nervura central; topete e crina em mechas cônicas; aço com material próprio (mais claro que o ferro antigo).
+- Rostos descobertos com relevo: arcada, maçãs, nariz com ponta, queixo, orelhas, boca e bigode; barba castanha em vez de preta.
+- Noite: luz de preenchimento fria vinda do lado da câmera (sem sombra) para os lutadores não virarem silhuetas; brilho médio do duelo 18→25.
+- Rótulo da mira maior, mais claro e sobre uma faixa escura.
+- Prints em prints/revisao-7/.

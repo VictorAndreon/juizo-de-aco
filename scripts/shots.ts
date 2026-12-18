@@ -28,6 +28,9 @@ export const SCENES: Record<string, string> = {
   // revisão visual: andaduras de lado e de 3/4, cavaleiro de perto, golpe montado
   'cav-parado-lado': 'shot=cavalo&look=1&gait=0&seed=2&od=3.6',
   'cav-parado-34': 'shot=cavalo&look=10&gait=0&seed=2&dy=-0.7&od=3.8',
+  'cav-cabeca': 'shot=cavalo&look=10&gait=0&seed=2&dy=-0.4&od=1.5&oh=0.35&fw=1.0',
+  'cav-cabeca-lado': 'shot=cavalo&look=5&gait=0&seed=2&dy=0&od=1.4&oh=0.4&fw=1.0',
+  'cav-cabeca-branco': 'shot=cavalo&look=5&gait=0&seed=2&dy=-0.4&od=1.5&oh=0.35&fw=1.0',
   'cav-trote-lado': 'shot=cavalo&look=5&gait=2&seed=2&od=3.6',
   'cav-trote-34': 'shot=cavalo&look=7&gait=2&seed=2&dy=-0.7&od=3.8',
   'cav-galope-lado': 'shot=cavalo&look=5&gait=3&seed=2&od=3.8',

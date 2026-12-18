@@ -150,10 +150,23 @@ export function buildKnightModel(eq: Equipment, look: KnightLook, severed?: Arra
   const closed = (helmet === 'armet' || helmet === 'bascinet') && (eq.armor.helmet!.integrity.head ?? 0) > 0;
   if (!closed) {
     add('skin', B.Head, ellipsoid(0.092, 0.118, 0.102, [0, 0.105, 0.012], { ws: 16, hs: 12 }), look.skin);
-    add('skin', B.Head, box(0.022, 0.045, 0.03, [0, 0.1, 0.112], [-12, 0, 0]), look.skin);
-    add('dark', B.Head, [ellipsoid(0.016, 0.01, 0.01, [-0.034, 0.128, 0.097]), ellipsoid(0.016, 0.01, 0.01, [0.034, 0.128, 0.097])]);
-    add('skin', B.Head, box(0.1, 0.014, 0.02, [0, 0.142, 0.1], [8, 0, 0]), look.skin);
-    if (look.beard) add('cloth', B.Head, ellipsoid(0.075, 0.06, 0.055, [0, 0.045, 0.07], { ws: 12, hs: 8 }), 0x2a1c12);
+    // relevo do rosto: arcada, maçãs, nariz com ponta, queixo, orelhas (sem ele o rosto parece máscara de papelão)
+    add('skin', B.Head, [
+      box(0.024, 0.05, 0.03, [0, 0.106, 0.112], [-16, 0, 0]),
+      ellipsoid(0.019, 0.013, 0.016, [0, 0.084, 0.116]),
+      ellipsoid(0.072, 0.015, 0.024, [0, 0.142, 0.098], { ws: 12, hs: 6 }),
+      ellipsoid(0.03, 0.024, 0.026, [-0.046, 0.094, 0.084]), ellipsoid(0.03, 0.024, 0.026, [0.046, 0.094, 0.084]),
+      ellipsoid(0.052, 0.034, 0.046, [0, 0.036, 0.07], { ws: 12, hs: 8 }),
+      ellipsoid(0.012, 0.028, 0.02, [-0.091, 0.108, 0.006]), ellipsoid(0.012, 0.028, 0.02, [0.091, 0.108, 0.006]),
+    ], look.skin);
+    add('dark', B.Head, [
+      ellipsoid(0.016, 0.01, 0.01, [-0.034, 0.126, 0.099]), ellipsoid(0.016, 0.01, 0.01, [0.034, 0.126, 0.099]),
+      box(0.034, 0.005, 0.006, [0, 0.061, 0.106]),
+    ]);
+    if (look.beard) add('cloth', B.Head, [
+      ellipsoid(0.075, 0.06, 0.055, [0, 0.045, 0.07], { ws: 12, hs: 8 }),
+      ellipsoid(0.04, 0.01, 0.015, [0, 0.07, 0.106], { ws: 10, hs: 6 }),
+    ], 0x47321f);
     add('skin', B.Neck, cylinder(0.055, 0.058, 0.13, 10, [0, 0.04, 0.005]), look.skin);
   } else {
     add('dark', B.Head, ellipsoid(0.112, 0.13, 0.118, [0, 0.1, 0.012], { ws: 14, hs: 10 }));

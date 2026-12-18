@@ -167,7 +167,7 @@ interface Entry {
   lastT: number;
 }
 
-type MatKey = 'coat' | 'hair' | 'iron' | 'leather' | 'bone' | 'eye' | 'hoof';
+type MatKey = 'coat' | 'hair' | 'iron' | 'steel' | 'leather' | 'bone' | 'eye' | 'hoof';
 type Zone = 'body' | 'neck' | 'head' | 'leg' | 'hoof' | 'hair';
 interface Part { geo: THREE.BufferGeometry; zone: Zone; leg: number }
 
@@ -180,6 +180,8 @@ export class HorsesView {
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly mats: THREE.Material[] = [];
   private readonly iron = surfaceMaterial('metal', { scale: 0.6, tint: 0x2b2724 });
+  /** aço polido das peças de barda (testeira, crineira), do mesmo tom da armadura do cavaleiro */
+  private readonly steel = surfaceMaterial('metal', { scale: 0.6, tint: 0xa9adb3 });
   private readonly bone = surfaceMaterial('plaster', { scale: 0.5, tint: 0x8c8274 });
   private readonly leather = surfaceMaterial('wood', { scale: 0.7, tint: 0x24170f });
   private readonly coatMat: THREE.MeshStandardNodeMaterial;
@@ -217,6 +219,10 @@ export class HorsesView {
     return limbGeometry(i < 4 ? [[0.03, r0 * 0.4], [0, r0], [-0.1, (r0 + r1) / 2], [-0.19, r1], [-0.22, r1 * 0.5]]
       : [[0.03, r0 * 0.4], [0, r0], [-0.08, r1], [-0.17, r1 * 0.6], [-0.24, 0.01]], 0.85, 1, 10);
   });
+  /** testeira: casca afunilada (larga na testa, estreita no focinho) aberta atrás */
+  private readonly chanfron = shellGeometry(0.34, [0.098, 0.062], [0.09, 0.078], 1.05);
+  /** mecha de crina: lâmina chata que afina até a ponta (ápice em -Y) */
+  private readonly lock = (() => { const g = new THREE.ConeGeometry(1, 1, 6); g.rotateZ(Math.PI); return g; })();
   /** manta da sela: casca curva sobre o dorso */
   private readonly pad = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true, -1.15, 2.3);
 
@@ -226,7 +232,7 @@ export class HorsesView {
     this.hairMat = this.mat(new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.DoubleSide }));
     this.eyeMat = this.mat(new THREE.MeshStandardNodeMaterial({ color: 0x050403, roughness: 0.12, metalness: 0.1 }));
     for (const g of [this.sph, this.cyl, this.taper, this.cone, this.box, this.hoof, this.ring, this.fUpper, this.fKnee, this.fCannon, this.hUpper, this.hHock,
-      this.hCannon, this.pastern, this.neckA, this.neckB, this.headTube, this.dock, ...this.tailHair, this.pad]) this.geos.push(g);
+      this.hCannon, this.pastern, this.neckA, this.neckB, this.headTube, this.dock, ...this.tailHair, this.pad, this.chanfron, this.lock]) this.geos.push(g);
   }
 
   private mat<T extends THREE.Material>(m: T): T { this.mats.push(m); return m; }
@@ -390,7 +396,7 @@ export class HorsesView {
       // peitoral: correia larga de couro em volta do peito até a sela, com um medalhão de ferro na frente
       // (uma placa escura de lado lia como um buraco no cavalo)
       add(body, ring, 'leather', 'body', 0, 0.97, 0.42, 0.262, 0.06, 0.37, 0.22);
-      add(body, sph, 'iron', 'body', 0, 0.9, 0.785, 0.055, 0.055, 0.022, 0.2);
+      add(body, sph, 'steel', 'body', 0, 0.9, 0.785, 0.055, 0.055, 0.022, 0.2);
     }
     // cauda: sabugo e cinco trechos de crina em mola, cada um mais largo, que caem e balançam
     const tail: THREE.Group[] = [];
@@ -429,7 +435,7 @@ export class HorsesView {
     if (trap === 2) {
       // crineira: lâminas de ferro curvas sobre a crista, seguindo o pescoço
       for (const [g, th, sa, r] of [[neck, 0.464, 0.1, 0.2], [neck, 0.464, 0.3, 0.16], [neck2, 0.695, 0.08, 0.13], [neck2, 0.695, 0.25, 0.104]] as const) {
-        add(g, this.pad, 'iron', 'neck', 0, sa * Math.cos(th), sa * Math.sin(th), r * 0.62 + 0.014, 0.16, r + 0.014, th, Math.PI);
+        add(g, this.pad, 'steel', 'neck', 0, sa * Math.cos(th), sa * Math.sin(th), r * 0.62 + 0.014, 0.16, r + 0.014, th, Math.PI);
       }
     }
     const mane: THREE.Group[] = [];
@@ -439,7 +445,11 @@ export class HorsesView {
       const g = grp(i < 1 ? neck : neck2, 0, i === 0 ? 0.3 : i === 1 ? 0.12 : 0.25, i === 0 ? -0.03 : i === 1 ? -0.07 : 0.08);
       mane.push(g);
       add(g, box, 'hair', 'hair', 0, 0, 0, 0.035, 0.045, 0.26, i === 0 ? 0.464 - Math.PI / 2 : 0.695 - Math.PI / 2);
-      for (let j = 0; j < 5; j++) add(g, box, 'hair', 'hair', -0.055, 0.02 + j * 0.045, j * 0.03, 0.03, 0.2 + ((i + j) % 3) * 0.05, 0.065, 0, 0, -0.35);
+      // mechas em lâmina que afinam, desencontradas no comprimento: a ponta da crina fica irregular, não em degraus
+      for (let j = 0; j < 9; j++) {
+        const len = 0.2 + ((i * 3 + j * 5) % 7) * 0.022;
+        add(g, this.lock, 'hair', 'hair', -0.05 - (j % 2) * 0.012, 0.01 + j * 0.022 - len * 0.42, j * 0.015, 0.034, len, 0.012, 0, 0, -0.32 - (j % 3) * 0.06);
+      }
     }
     const head = grp(neck2, 0, 0.36, 0.3);
     // proporção de cavalo de guerra: a cabeça é ~1/3 do comprimento do tronco, mais longa que larga
@@ -455,7 +465,10 @@ export class HorsesView {
       add(head, sph, 'eye', 'head', s * 0.04, -0.432, 0.37, 0.016, 0.024, 0.018, 0.9); // narinas
       if (!coat.nightmare) add(head, sph, 'eye', 'head', s * 0.088, -0.035, 0.1, 0.021, 0.024, 0.024);
     }
-    add(head, box, 'hair', 'hair', 0, 0.06, 0.08, 0.07, 0.16, 0.025, 0.95);
+    // topete: três mechas que caem da nuca pela testa
+    for (const [x, l, rz] of [[0, 0.17, 0], [0.025, 0.13, 0.25], [-0.025, 0.14, -0.25]] as const) {
+      add(head, this.lock, 'hair', 'hair', x, 0.02 - 0.784 * l * 0.5, 0.1 + 0.62 * l * 0.5, 0.026, l, 0.01, Math.PI - 0.67, 0, rz);
+    }
     const ears: THREE.Group[] = [];
     for (const s of [-1, 1]) {
       const e = grp(head, s * 0.05, 0.08, -0.03);
@@ -466,7 +479,7 @@ export class HorsesView {
     add(head, ring, 'leather', 'head', 0, -0.31, 0.27, 0.072, 0.035, 0.088, 0.9 - Math.PI / 2);
     for (const s of [-1, 1]) {
       add(head, box, 'leather', 'head', s * 0.096, -0.15, 0.1, 0.012, 0.36, 0.022, -0.5);
-      add(head, sph, 'iron', 'head', s * 0.064, -0.43, 0.27, 0.018, 0.018, 0.018);
+      add(head, sph, 'steel', 'head', s * 0.064, -0.43, 0.27, 0.018, 0.018, 0.018);
     }
     if (coat.nightmare) {
       // máscara de osso, chifre de ferro e órbitas com brasa
@@ -474,9 +487,10 @@ export class HorsesView {
       add(head, cone, 'iron', 'head', 0, 0.12, 0.12, 0.035, 0.26, 0.035, 0.5);
       for (const s of [-1, 1]) add(head, sph, 'hair', 'hair', s * 0.1, -0.01, 0.07, 0.036, 0.036, 0.036);
     } else {
-      // testeira de ferro (chanfrão) com crista
-      add(head, box, 'iron', 'head', 0, -0.13, 0.25, 0.13, 0.022, 0.34, 0.9);
-      add(head, box, 'iron', 'head', 0, -0.115, 0.26, 0.02, 0.03, 0.3, 0.9);
+      // testeira de ferro (chanfrão): casca curva que veste a testa e o chanfro e afina até o focinho, com a crista
+      // no meio e a borda dobrada; segue o eixo da cabeça (o mesmo giro do tubo)
+      add(head, this.chanfron, 'steel', 'head', 0, -0.2116, 0.1877, 1, 1, 1, -0.67);
+      add(head, box, 'steel', 'head', 0, -0.1545, 0.2598, 0.014, 0.3, 0.014, -0.67);
     }
 
     // ── patas: ombro/coxa → joelho/jarrete → boleto → quartela e casco
@@ -540,7 +554,7 @@ export class HorsesView {
         for (const p of list) p.geo.dispose();
         if (!merged) continue;
         this.geos.push(merged);
-        const mat = key === 'coat' || key === 'hoof' ? this.coatMat : key === 'hair' ? this.hairMat : key === 'iron' ? this.iron : key === 'leather' ? this.leather : key === 'bone' ? this.bone : this.eyeMat;
+        const mat = key === 'coat' || key === 'hoof' ? this.coatMat : key === 'hair' ? this.hairMat : key === 'iron' ? this.iron : key === 'steel' ? this.steel : key === 'leather' ? this.leather : key === 'bone' ? this.bone : this.eyeMat;
         const mesh = new THREE.Mesh(merged, mat);
         mesh.castShadow = key !== 'eye'; mesh.receiveShadow = true;
         g.add(mesh);
@@ -718,6 +732,33 @@ function curve(pts: [number, number][], z: number): number {
 const TOP: [number, number][] = [[-0.98, 0.98], [-0.94, 1.15], [-0.87, 1.26], [-0.76, 1.32], [-0.62, 1.34], [-0.48, 1.325], [-0.34, 1.27], [-0.12, 1.232], [0.08, 1.245], [0.26, 1.33], [0.4, 1.38], [0.5, 1.36], [0.6, 1.26], [0.7, 1.11], [0.79, 0.96]];
 const BOT: [number, number][] = [[-0.98, 0.94], [-0.93, 0.83], [-0.84, 0.79], [-0.7, 0.83], [-0.55, 0.84], [-0.42, 0.79], [-0.26, 0.72], [-0.08, 0.665], [0.1, 0.625], [0.26, 0.6], [0.4, 0.615], [0.52, 0.68], [0.66, 0.79], [0.79, 0.9]];
 const WID: [number, number][] = [[-0.98, 0.05], [-0.94, 0.15], [-0.86, 0.215], [-0.7, 0.245], [-0.52, 0.24], [-0.34, 0.225], [-0.1, 0.25], [0.12, 0.258], [0.3, 0.24], [0.46, 0.205], [0.62, 0.18], [0.72, 0.14], [0.79, 0.05]];
+
+/**
+ * Casca aberta ao longo de Y (centrada na origem, comprimento `len`), virada para +Z: arco de ±`arc` rad, meia largura
+ * `rx` e profundidade `rz` interpoladas do topo (+Y) para baixo. Dupla face não precisa: a frente é o lado de fora.
+ */
+function shellGeometry(len: number, rx: [number, number], rz: [number, number], arc: number, ny = 6, na = 12): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= ny; i++) {
+    const t = i / ny, y = len / 2 - t * len;
+    const ax = rx[0] + (rx[1] - rx[0]) * t, az = rz[0] + (rz[1] - rz[0]) * t;
+    for (let j = 0; j <= na; j++) {
+      const a = -arc + (j / na) * 2 * arc;
+      pos.push(Math.sin(a) * ax, y, Math.cos(a) * az);
+    }
+  }
+  const row = na + 1;
+  for (let i = 0; i < ny; i++) for (let j = 0; j < na; j++) {
+    const a = i * row + j, b = a + row;
+    idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
 
 function trunkGeometry(): THREE.BufferGeometry {
   const NZ = 30, NR = 22;

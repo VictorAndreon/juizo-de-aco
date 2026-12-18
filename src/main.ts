@@ -1427,7 +1427,9 @@ async function boot() {
       sim.step(ins);
     }
     if (params.has('play')) hud.show(true);
-    orbit.target.set(h.pos.x, h.pos.y + 1.05 + Number(params.get('oh') ?? 0), h.pos.z);
+    // fw=m: alvo m metros à frente do cavalo (close na cabeça)
+    const fw = Number(params.get('fw') ?? 0);
+    orbit.target.set(h.pos.x + Math.sin(h.yaw) * fw, h.pos.y + 1.05 + Number(params.get('oh') ?? 0), h.pos.z + Math.cos(h.yaw) * fw);
     orbit.yaw = h.yaw + Math.PI / 2 + Number(params.get('dy') ?? 0); orbit.pitch = 0.1; orbit.dist = 5.6;
     if (params.has('oy')) orbit.yaw = Number(params.get('oy'));
     if (params.has('op')) orbit.pitch = Number(params.get('op'));
